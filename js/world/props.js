@@ -1,0 +1,88 @@
+// Fák és közvilágítás: alapgeometriák és csempénkénti elhelyezés.
+import * as THREE from 'three';
+import { rng, clamp, noise2, hash2, circleOBB } from '../core/utils.js';
+import { PARKS } from './buildings.js';
+
+function merge(parts) {
+  const P = [], N = [], C = [];
+  for (const { g, col, col2 } of parts) {
+    const q = g.index ? g.toNonIndexed() : g, p = q.attributes.position, n = q.attributes.normal;
+    q.computeBoundingBox();
+    const { min, max } = q.boundingBox, a = new THREE.Color(col), b = new THREE.Color(col2 ?? col);
+    for (let i = 0; i < p.count; i++) {
+      P.push(p.getX(i), p.getY(i), p.getZ(i)); N.push(n.getX(i), n.getY(i), n.getZ(i));
+      const t = (p.getY(i) - min.y) / (max.y - min.y || 1), v = 0.92 + 0.16 * hash2(Math.round(p.getX(i) * 40), Math.round(p.getZ(i) * 40));
+      C.push((a.r + (b.r - a.r) * t) * v, (a.g + (b.g - a.g) * t) * v, (a.b + (b.b - a.b) * t) * v);
+    }
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  return out;
+}
+export { merge as mergeColored };
+
+export function lampGeometry() {
+  const pole = new THREE.CylinderGeometry(0.07, 0.11, 7.4, 6, 1, true); pole.translate(0, 3.6, 0);
+  const arm = new THREE.BoxGeometry(0.08, 0.08, 1.9); arm.translate(0, 7.25, 0.9);
+  const head = new THREE.BoxGeometry(0.32, 0.12, 0.75); head.translate(0, 7.22, 1.85);
+  return merge([{ g: pole, col: 0x5c6468 }, { g: arm, col: 0x5c6468 }, { g: head, col: 0x8c9498 }]);
+}
+
+/** Fák egy csempén. Visszaad: {trees:[{k,x,y,z,s,r}], solids:[OBB]} */
+export function scatterTrees(world, tile, density) {
+  const { geo, net } = world, r = rng(tile.ix * 928371 + tile.iz * 12377 + 7), trees = [];
+  const { x0, z0, size } = tile, C = 9.5, n = Math.floor(size / C);
+  const blocked = (x, z, rad) => world.solids.query(x - rad, z - rad, x + rad, z + rad, (o) => (circleOBB(x, z, rad, o) ? true : undefined));
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = x0 + (i + r()) * C, z = z0 + (j + r()) * C, roll = r();
+    let p = geo.forestAt(x, z) * density, kind = -1;
+    const d2 = Math.hypot(x, z), urban = d2 < 1700 || tile.town;
+    let park = 0;
+    for (const [px, pz, pr] of PARKS) { const d = Math.hypot(x - px, z - pz); if (d < pr) park = Math.max(park, 1 - d / pr * 0.5); }
+    if (urban) p = Math.max(p, 0.13, park * 0.42); else p = Math.max(p, 0.011);
+    const shrub = roll > p && roll < p + (urban ? 0.05 : 0.03 + 0.3 * p * (1 - p)); // aljnövényzet, erdőszéli bokrok
+    if (roll > p && !shrub) continue;
+    const h = geo.heightAt(x, z);
+    if (h < 3 || geo.shoreAt(x, z) < 10 || !net.isClear(x, z, urban ? 2.2 : 4.5) || blocked(x, z, 2.6)) continue;
+    if (shrub) { trees.push({ k: 5, x, y: h, z, s: r.range(0.65, 1.35), r: r() * 6.28, hk: r.range(0.8, 1.15) }); continue; }
+    const con = noise2(x / 300 + 5, z / 300) + (h - 60) / 220, q = r();
+    kind = !urban && r() < con * 0.9 - 0.12 ? 1 : !urban && r() < 0.1 ? 2 : q < 0.3 ? 0 : q < 0.58 ? 6 : q < 0.84 ? 3 : 4;
+    trees.push({ k: kind, x, y: h, z, s: r.range(0.8, 1.5) * (urban && !park ? 0.85 : 1.15), r: r() * 6.28, hk: r.range(0.92, 1.16) });
+  }
+  // utcai fasorok
+  for (const { e, i } of tile.samples) {
+    if (e.cross && e.cross.some((c) => !c.over && Math.abs(c.s - i * e.ds) < 34)) continue; // szabad rálátás az átjáróra
+    if (e.flag[i] || !e.spec.walk) { if (e.cls === 'country' && !e.flag[i] && i % 2 === 0 && noise2(e.id * 3.1, i / 22) > 0.56) for (const sd of [-1, 1]) { const p = net.pose(e, 1, i * e.ds, sd * 9.5); if (geo.shoreAt(p.x, p.z) > 14 && net.isClear(p.x, p.z, 3) && !blocked(p.x, p.z, 1.5)) trees.push({ k: noise2(e.id * 7.7, 3) > 0.5 ? 2 : 3, x: p.x, y: geo.heightAt(p.x, p.z), z: p.z, s: r.range(0.9, 1.3), r: r() * 6, hk: r.range(0.95, 1.12) }); } continue; }
+    if (i % 2 || (e.cls === 'street' && hash2(e.id, 5) < 0.55)) continue;
+    const s = i * e.ds;
+    if (s < e.ta + 16 || s > e.len - e.tb - 16) continue;
+    for (const sd of [-1, 1]) {
+      if (hash2(e.id * 31 + i, sd) < 0.25 || world.inGap(e, s, sd, 5)) continue;
+      const p = net.pose(e, 1, s, sd * (e.spec.half + 0.95));
+      trees.push({ k: hash2(e.id, 9) < 0.55 ? 3 : 6, x: p.x, y: p.y + 0.1, z: p.z, s: r.range(0.72, 0.95), r: r() * 6.28, hk: r.range(1, 1.18), street: true });
+    }
+  }
+  return trees;
+}
+
+/** Lámpaoszlopok egy csempén. */
+export function scatterLamps(world, tile) {
+  const { net } = world, out = [], tmp = {};
+  for (const { e, i } of tile.samples) {
+    if (e.flag[i] === 2 || (!e.spec.walk && !(e.cls === 'highway' && Math.hypot(e.X[i], e.Z[i]) < 1650))) continue;
+    if (i % 4 !== 1) continue;
+    const s = i * e.ds, wide = e.spec.half > 6;
+    if (s < e.ta + 8 || s > e.len - e.tb - 8) continue;
+    const sides = wide ? [-1, 1] : [((i - 1) / 4) % 2 ? 1 : -1];
+    for (const sd of sides) {
+      if (world.inGap(e, s, sd, 1)) continue;
+      const lat = e.spec.walk ? e.spec.half + 0.6 : e.spec.half + 1, p = net.pose(e, 1, s, sd * lat);
+      // a fényfolt az út lejtésére fekszik, különben belevágna az aszfaltba, és a vágás menet közben ugrálna
+      const y = (d) => net.pose(e, 1, clamp(s + d, 0, e.len), 0, tmp).y, sl = (y(8) - y(-8)) / 16; let top = -1e9; for (const d of [-8, -4, 0, 4, 8]) top = Math.max(top, y(d) - sl * d);
+      out.push({ x: p.x, y: p.y, z: p.z, r: Math.atan2(-(-p.tz * sd), -(p.tx * sd)), gy: top + (e.spec.walk ? 0.2 : 0.06), nx: -sl * p.tx, nz: -sl * p.tz });
+    }
+  }
+  return out;
+}

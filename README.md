@@ -1,1 +1,93 @@
-# magyar-mentoauto-szimulator-jatek
+# 104 – Mentőautó-szimulátor
+
+Böngészőben futó 3D-s játék Three.js alapon, build lépés nélkül. Budapest és egy kicsinyített Magyarország útjain kell a sérültekhez, majd egy távolabbi kórházba érni, közben a pénzre, az üzemanyagra és az autó tisztaságára is figyelni.
+
+## Indítás
+
+ES modulokat használ, ezért helyi webszerver kell hozzá (fájlként megnyitva a böngésző letiltja):
+
+```bash
+npx serve .
+```
+
+vagy
+
+```bash
+python3 -m http.server 8000
+```
+
+Ezután nyisd meg a kiírt címet (Python esetén `http://localhost:8000`). A Three.js a jsDelivr CDN-ről töltődik, így internetkapcsolat is kell.
+
+## Irányítás
+
+| Billentyű | Funkció |
+| --- | --- |
+| `W A S D` / nyilak | gáz, fék és tolatás, kormány |
+| `Szóköz` | kézifék |
+| `N` | riasztás fogadása |
+| `E` | sérült felvétele, beteg átadása, tankolás, mosás |
+| `F` / `B` | sziréna / kék fény külön |
+| `G` | szirénahang váltása |
+| `H` | légkürt |
+| `L` / `R` | fényszóró / ablaktörlő |
+| `C` | külső nézet vagy vezetőfülke |
+| `M` / `Esc` | nagy térkép / menü |
+| `K` / `J` | út a legközelebbi benzinkúthoz / autómosóhoz |
+| `V` / `T` | hangos navigáció / vissza az útra |
+
+Minden kapcsoló egérrel is kattintható, érintőképernyőn külön pedálok és kormánygombok jelennek meg. Az egér húzásával körül lehet nézni.
+
+## Jó tudni
+
+- **Idő és állapot:** bal felül fut a visszaszámláló, előbb a betegig, felvétel után újraindulva a kórházig. A beteg állapota végig romlik, de az idő bőven elég. Ha lejár, a sérült meghal.
+- **Pénz:** egy fuvar a távolságtól függően 10 000–20 000 Ft, halálesetért 5 000 Ft levonás jár. Az egyenleg mínuszba is mehet, és a böngésző megjegyzi.
+- **Tank és kosz:** jobb felül látszik. Üres tankkal az autó megáll, ilyenkor kanna gázolaj kérhető. A TANK 24 kutaknál tankolni és mosatni lehet; a jobb felső mérőkre kattintva a navigáció odavezet.
+- **Navigáció:** útra festett nyilak nincsenek, a felső kártya, a kistérkép és a beszélt hang vezet. Szól a dugóról, a lezárásról és a vasúti átjáróról is.
+- **Lezárt szakaszok:** néhány villamosos úton bója zárja el a síneket, a jobb oldali kocsisor pedig csak lassan húzódik le.
+- **Vezetőfülke:** a középső kijelző a navigáció, a kormány mögött a sebesség látszik, ezért nagy képernyőn ilyenkor eltűnik a kistérkép és a sebességmérő.
+- **Dugó:** szirénára a legtöbben félrehúzódnak, páran a sávban maradnak. Mindig marad kerülőút: a sávok között, a villamossínen vagy a szembesávban.
+- **Vasúti átjáró:** pirosnál csak a jobb oldali félsorompó zár, szlalomban kikerülhető. A vonat valódi, érdemes körülnézni.
+- **Terület:** a menüben választható a Budapest, a Bp. + környék és az Országos. A távoli városokba (Debrecen, Miskolc, Balaton) ritkán jön hívás.
+
+## Felépítés
+
+```
+index.html            felület, ikonok, importmap
+css/style.css         áttetsző kezelőfelület, mobilnézet
+js/main.js            játékhurok, állapotok, beállítások
+js/config.js          időjárás, minőség, alapértékek
+js/core/              segédfüggvények, bemenet, kamera
+js/world/             térképadatok, domborzat, úthálózat, vasút, épületek, lámpák, táblák, növényzet, kutak, időjárás
+js/vehicles/          mentőautó (külső, fülke, fények, törlő), 14 járműtípus, vonatok, fizika
+                      (carbody.js: az autók karosszériája, carspecs.js: a 11 autótípus formája és méretei, cars.js: anyagok és kerekek,
+                      cartypes.js: teherautók, buszok és a típuslista, fleet.js: fényezés, üveg, kerékforgás,
+                      vanbody.js: a mentő karosszériája, livery.js: a mentő festése, cockpit.js: vezetőfülke)
+js/traffic/           sávgráf, forgalom, dugók, lezárások, bunkó sofőrök, villamosok, vonatok, szövegbuborékok
+js/game/              küldetések, navigáció, pénz, tankolás és mosás, szereplők
+js/audio/             motor, sziréna, kürt, eső (Web Audio) és a navigáció beszélt hangja
+audio/navi.mp3        a navigáció előre felvett mondatdarabjai
+img/                  növények és talaj képei
+js/ui/                műszerek, kapcsolók, kistérkép, nagytérkép, a fülke navigációs kijelzője
+```
+
+## Hol érdemes hangolni?
+
+- `js/config.js`: tapadás, köd sűrűsége, látótávolság, forgalom mennyisége.
+- `js/world/mapdata.js`: utak, hidak, alagutak, vasutak, városok, kórházak.
+- `js/game/missions.js`: esetek szövege, időkorlát (`LEG`), pontozás.
+- `js/game/economy.js`: fuvardíj, levonás, üzemanyag és mosás ára.
+- `js/traffic/traffic.js`: a sofőrök viselkedése, a dugók és a beszólások.
+
+Ha akadozik, válaszd a menüben az „Alacsony” grafikát.
+
+## Képstabilitás
+
+- A vászon mérete menet közben nem változik; gyenge gépen a kép kisebb felbontásban készül, és ugyanabban a képkockában nagyítódik fel.
+- Minden rajzolt elem egy közeli nullponthoz képest kerül a videokártyára (`js/world/origin.js`), így a térkép szélén sem remeg.
+- Ha a böngésző túlterhelés miatt eldobja a 3D-s képet, a játék megáll, új képet hoz létre, és eggyel lejjebb veszi a grafikát.
+
+## Források
+
+- Lombok és talaj: [ez-tree](https://github.com/dgreenheck/ez-tree), MIT licenc, © 2024 Daniel Greenheck; a kéregképek eredetije texturecan.com és polyhaven.com.
+- Navigációs hang: Piper „anna” magyar beszédmodell, CC0.
+- 3D-motor: [Three.js](https://threejs.org), MIT licenc.

@@ -1,0 +1,30 @@
+// Központi beállítások: úttípusok, grafikai minőség, időjárás, billentyűk.
+
+/**
+ * Úttípusok. half: fél szélesség (m), lanes: sávközepek a tengelytől jobbra,
+ * walk: járda szélessége, speed: megengedett sebesség (m/s), layer: textúraréteg.
+ */
+export const ROAD = {
+  street:  { half: 4.6,  lanes: [2.1],       walk: 3.2, speed: 13.9, layer: 0, carve: 9 },
+  avenue:  { half: 7.6,  lanes: [1.95, 5.5], walk: 4.0, speed: 16.7, layer: 1, carve: 9 },
+  tram:    { half: 11.0, lanes: [5.3, 8.9],  walk: 4.0, speed: 16.7, layer: 2, carve: 9, track: 1.75 },
+  highway: { half: 10.4, lanes: [2.9, 6.7],  walk: 0,   speed: 36.0, layer: 3, carve: 14 },
+  country: { half: 5.2,  lanes: [2.2],       walk: 0,   speed: 25.0, layer: 4, carve: 12 },
+};
+
+export const QUALITY = {
+  low:    { label: 'Alacsony', view: 620,  pixel: 0.8, maxPx: 1.3e6, shadow: 0,    trees: 0.75, leaf: 30, grass: 0, bloom: false, mirror: 0,   cars: 115 },
+  medium: { label: 'Közepes',  view: 950,  pixel: 1.0, maxPx: 2.1e6, shadow: 1536, trees: 1.0, leaf: 38, grass: 23, bloom: false, mirror: 192, cars: 210 },
+  high:   { label: 'Magas',    view: 1350, pixel: 1.5, maxPx: 3.2e6, shadow: 2048, trees: 1.15, leaf: 52, grass: 30, bloom: true,  mirror: 320, cars: 265 },
+};
+
+export const WEATHER = {
+  tiszta: { label: 'Tiszta', grip: 1.0,  fog: 1.0,  wet: 0, snow: 0, rain: 0,   flakes: 0, cloud: 0.35, sun: 1.0,  wind: 0.12 },
+  eso:    { label: 'Eső',    grip: 0.66, fog: 0.55, wet: 1, snow: 0, rain: 1,   flakes: 0, cloud: 0.95, sun: 0.22, wind: 0.4 },
+  ho:     { label: 'Hó',     grip: 0.42, fog: 0.42, wet: 0, snow: 1, rain: 0,   flakes: 1, cloud: 0.9,  sun: 0.4,  wind: 0.3 },
+  kod:    { label: 'Köd',    grip: 0.88, fog: 0.035, wet: 0.3, snow: 0, rain: 0, flakes: 0, cloud: 1.0,  sun: 0.25, wind: 0.05 },
+};
+
+export const PLAYER = { halfL: 3.05, halfW: 1.05, wheelbase: 3.9, maxSpeed: 31, reverse: 4.5 };
+export const STATION_NAME = 'Központi Mentőállomás';
+export const TILE = 320;

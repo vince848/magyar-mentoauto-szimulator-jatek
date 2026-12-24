@@ -1,0 +1,103 @@
+// Közlekedési lámpák: fázisterv, oszlopok geometriája és a lámpatestek színezése.
+import * as THREE from 'three';
+import { L } from './textures.js';
+import { rgb } from './geobuilder.js';
+import { armPose } from './roadmesh.js';
+import { hash2, wrapAngle } from '../core/utils.js';
+
+const GREEN = 9, YELLOW = 2.6, CLEAR = 1.6, PHASE = GREEN + YELLOW + CLEAR;
+export const S = { RED: 0, RED_YELLOW: 1, GREEN: 2, YELLOW: 3 };
+
+export class Signals {
+  constructor(net) {
+    this.net = net;
+    this.time = 0;
+    this.nodes = net.nodes.filter((n) => {
+      if (n.arms.length < 3 || n.junction || n.arms.some((a) => a.e.cls === 'highway' || a.e.cls === 'country')) return false;
+      return (n.town && n.town.center === n) || n.arms.filter((a) => a.e.cls === 'avenue' || a.e.cls === 'tram').length >= 2;
+    });
+    for (const n of this.nodes) {
+      const m = n.arms.length, group = new Array(m).fill(-1);
+      // szemközti karok párosítása közös fázisba
+      let g = 0;
+      const cand = [];
+      for (let i = 0; i < m; i++) for (let j = i + 1; j < m; j++) cand.push([Math.abs(Math.abs(wrapAngle(n.arms[i].ang - n.arms[j].ang)) - Math.PI), i, j]);
+      cand.sort((a, b) => a[0] - b[0]);
+      for (const [d, i, j] of cand) if (d < 0.75 && group[i] < 0 && group[j] < 0) { group[i] = group[j] = g++; }
+      for (let i = 0; i < m; i++) if (group[i] < 0) group[i] = g++;
+      n.signal = { group, phases: Math.max(2, g), off: hash2(n.id, 17) * 40 };
+      n.arms.forEach((a, i) => (a.group = group[i]));
+    }
+  }
+  state(n, arm) {
+    const s = n.signal;
+    if (!s) return S.GREEN;
+    const T = s.phases * PHASE, t = (((this.time + s.off - (s.lag || 0)) % T) + T) % T, k = Math.floor(t / PHASE), u = t - k * PHASE;
+    if (k === arm.group) return u < GREEN ? S.GREEN : u < GREEN + YELLOW ? S.YELLOW : S.RED;
+    if ((k + 1) % s.phases === arm.group && u > PHASE - 1.1) return S.RED_YELLOW;
+    return S.RED;
+  }
+
+  /** Oszlop és lámpaház a csempe statikus hálójába. */
+  emit(gb, n) {
+    n.heads = n.heads || this._heads(n);
+    const grey = rgb(0x7e858a), black = rgb(0x23262a);
+    for (const h of n.heads) {
+      if (h.pole) gb.cyl(h.px, h.y - 0.5, h.pz, 0.09, 0.07, h.top, 6, L.PLAIN, grey);
+      if (h.arm) gb.beam([h.px, h.top, h.pz], [h.x, h.top + 0.3, h.z], 0.06, grey);
+      gb.box(h.x - h.fx * 0.14, h.hy - 0.55, h.z - h.fz * 0.14, 0.12, 0.2, h.hy + 0.55, h.fx, h.fz, L.PLAIN, black);
+    }
+  }
+  _heads(n) {
+    const out = [];
+    n.arms.forEach((a, i) => {
+      const p = armPose(this.net, a), sp = a.e.spec;
+      // a csomópont felé haladó forgalom iránya: -d; jobbra: r
+      const tx = -p.dx, tz = -p.dz, rx = -tz, rz = tx, back = 4.6, y = n.y + 0.16;
+      const px = p.x - tx * back + rx * (sp.half + 0.55), pz = p.z - tz * back + rz * (sp.half + 0.55);
+      const wide = sp.half > 6;
+      out.push({ n, i, pole: true, px, pz, x: px - tx * 0.12, z: pz - tz * 0.12, y, top: y + (wide ? 5.7 : 3.4), hy: y + 2.75, fx: -tx, fz: -tz });
+      if (wide) {
+        const o = sp.lanes[0] - sp.half - 0.4;
+        out.push({ n, i, arm: true, px, pz, x: px + rx * o, z: pz + rz * o, y, top: y + 5.7, hy: y + 5.5, fx: -tx, fz: -tz });
+      }
+    });
+    return out;
+  }
+
+  buildLamps(scene) {
+    this.lamps = [];
+    for (const n of this.nodes) { n.heads = n.heads || this._heads(n); for (const h of n.heads) this.lamps.push(h); }
+    const geo = new THREE.CircleGeometry(0.15, 10), mat = new THREE.MeshBasicMaterial({ toneMapped: false });
+    const im = (this.mesh = new THREE.InstancedMesh(geo, mat, this.lamps.length * 3)), o = new THREE.Object3D();
+    this.lamps.forEach((h, k) => {
+      for (let j = 0; j < 3; j++) {
+        o.position.set(h.x + h.fx * 0.0, h.hy + 0.34 - j * 0.34, h.z + h.fz * 0.0);
+        o.rotation.set(0, Math.atan2(h.fx, h.fz), 0); o.updateMatrix();
+        im.setMatrixAt(k * 3 + j, o.matrix); im.setColorAt(k * 3 + j, new THREE.Color(0x111111));
+      }
+      h.state = -1;
+    });
+    im.frustumCulled = false;
+    scene.add(im);
+    this.C = { r: new THREE.Color(2.2, 0.12, 0.06), y: new THREE.Color(2.2, 1.1, 0.05), g: new THREE.Color(0.08, 1.9, 0.45), off: [new THREE.Color(0x2c0c0a), new THREE.Color(0x2b2008), new THREE.Color(0x08240f)] };
+    this.acc = 1;
+  }
+  update(dt, px, pz) {
+    this.time += dt; this.acc += dt;
+    if (this.acc < 0.15) return;
+    this.acc = 0;
+    let dirty = false;
+    this.lamps.forEach((h, k) => {
+      if (h.state >= 0 && Math.abs(h.x - px) + Math.abs(h.z - pz) > 900) return;
+      const s = this.state(h.n, h.n.arms[h.i]);
+      if (s === h.state) return;
+      h.state = s; dirty = true;
+      const C = this.C;
+      this.mesh.setColorAt(k * 3, s === S.RED || s === S.RED_YELLOW ? C.r : C.off[0]);
+      this.mesh.setColorAt(k * 3 + 1, s === S.YELLOW || s === S.RED_YELLOW ? C.y : C.off[1]);
+      this.mesh.setColorAt(k * 3 + 2, s === S.GREEN ? C.g : C.off[2]);
+    });
+    if (dirty) this.mesh.instanceColor.needsUpdate = true;
+  }
+}

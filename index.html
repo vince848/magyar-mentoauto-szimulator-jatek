@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>104 – Mentőautó-szimulátor</title>
+<meta name="claude:search" content="Böngészőben futó 3D magyar mentőautó-szimulátor: riasztások, Budapest és a mini Magyarország, sziréna, sűrű forgalom, időjárás, beszélő navigáció, fuvardíj, benzinkút és autómosó.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<svg width="0" height="0" class="sprite" aria-hidden="true">
+  <symbol id="i-beacon" viewBox="0 0 24 24"><path d="M7 17v-4a5 5 0 0 1 10 0v4M5 17h14v3H5zM12 2v3M4.5 5l2 2M19.5 5l-2 2M2 12h2.5M19.500 12H22"/></symbol>
+  <symbol id="i-siren" viewBox="0 0 24 24"><path d="M3 9.500v5h3.500L12 19V5L6.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.200a8 8 0 0 1 0 11.600"/></symbol>
+  <symbol id="i-tone" viewBox="0 0 24 24"><path d="M2 12h2.500l2-6 3.500 13 3.500-15 3.500 13 2-5H22"/></symbol>
+  <symbol id="i-horn" viewBox="0 0 24 24"><path d="M3 10h4c5 0 8-2 12-5v14c-4-3-7-5-12-5H3zM7 14l1.500 5H11l-1.200-4.700M22 9.500v5"/></symbol>
+  <symbol id="i-lights" viewBox="0 0 24 24"><path d="M13 5h-2a7 7 0 0 0 0 14h2c1.500-2 2-4.500 2-7s-.5-5-2-7zM18 7l4-1M18.500 12H22M18 17l4 1"/></symbol>
+  <symbol id="i-wiper" viewBox="0 0 24 24"><path d="M2 15C4.500 8.500 8 6 12 6s7.500 2.500 10 9M12 20 6.500 9.500M12 20h.01M4.500 17.500a11 11 0 0 1 5-4"/><circle cx="12" cy="20" r="1.300"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="2.500"/><path d="M3.800 10.500 9.600 11.500M20.200 10.500l-5.800 1M12 14.500v6"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18V6L7.500 9.500zM16 9a4.200 4.200 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18V6L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/></symbol>
+  <symbol id="i-voice" viewBox="0 0 24 24"><path d="M4 5h16v11h-9l-4 4v-4H4zM8 9h8M8 12h5"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.500v2.500M12 19v2.500M2.500 12H5M19 12h2.500M5.300 5.300 7 7M17 17l1.700 1.700M18.700 5.300 17 7M7 17l-1.700 1.700"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z"/></symbol>
+  <symbol id="i-rain" viewBox="0 0 24 24"><path d="M7 14.500a4 4 0 1 1 .8-7.900A5 5 0 0 1 17.500 8a3.300 3.300 0 0 1-.5 6.500zM8.500 17.500l-1 3M12.500 17.500l-1 3M16.500 17.500l-1 3"/></symbol>
+  <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 4.500 12 7l2.500-2.500M9.500 19.500 12 17l2.500 2.500"/></symbol>
+  <symbol id="i-fog" viewBox="0 0 24 24"><path d="M4 8h12M8 12h12M4 16h9M16 16h4M7 20h8M10 4h7"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21c-4-5-6.500-8-6.500-11a6.500 6.500 0 0 1 13 0c0 3-2.500 6-6.500 11z"/><circle cx="12" cy="10" r="2.300"/></symbol>
+  <symbol id="i-stretcher" viewBox="0 0 24 24"><path d="M2 12h20M5 12l3 6M19 12l-3 6M8 18h8M5 9.500a2 2 0 1 0 0-.1M9 10h10"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.500 11.500 12 4l8.500 7.500M6 10v10h12V10M10 20v-5h4v5"/></symbol>
+  <symbol id="i-road" viewBox="0 0 24 24"><path d="M8 3 4 21M16 3l4 18M12 4v3M12 10.500v3M12 17v3"/></symbol>
+  <symbol id="i-fuel" viewBox="0 0 24 24"><path d="M4 21V5a1.5 1.5 0 0 1 1.500-1.500h7A1.5 1.5 0 0 1 14 5v16M2.500 21h13M6.500 6.500h5v4h-5zM14 12h2a1.5 1.5 0 0 1 1.5 1.5v3a1.700 1.700 0 0 0 3.500 0V9l-3.200-3.500"/></symbol>
+  <symbol id="i-wash" viewBox="0 0 24 24"><path d="M3 18v-3.500l2.200-5A2 2 0 0 1 7 8.300h10a2 2 0 0 1 1.800 1.200l2.200 5V18zM3.500 14.500h17M6 18v2M18 18v2M8 2.500v2.500M12 1.500v3.500M16 2.500v2.500"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M4 7.500V18a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 18V9a1.5 1.5 0 0 0-1.500-1.500zM4 7.500A2 2 0 0 1 6 5.500h10.500v2M20 12h-4a1.700 1.700 0 0 0 0 3.500h4"/></symbol>
+  <symbol id="n-egyenes" viewBox="0 0 24 24"><path d="M12 21V4M6 10l6-6 6 6"/></symbol>
+  <symbol id="n-jobb" viewBox="0 0 24 24"><path d="M6 21v-8a4 4 0 0 1 4-4h9M14 4l5.500 5L14 14"/></symbol>
+  <symbol id="n-bal" viewBox="0 0 24 24"><path d="M18 21v-8a4 4 0 0 0-4-4H5M10 4 4.500 9l5.500 5"/></symbol>
+  <symbol id="n-jobb-enyhe" viewBox="0 0 24 24"><path d="M8 21v-7l8.500-8.500M9.500 4.500h8v8"/></symbol>
+  <symbol id="n-bal-enyhe" viewBox="0 0 24 24"><path d="M16 21v-7L7.500 5.500M14.500 4.500h-8v8"/></symbol>
+  <symbol id="n-jobb-eles" viewBox="0 0 24 24"><path d="M6 21V5l11 11M18 8.500V17H9.500"/></symbol>
+  <symbol id="n-bal-eles" viewBox="0 0 24 24"><path d="M18 21V5L7 16M6 8.500V17h8.500"/></symbol>
+  <symbol id="n-uturn" viewBox="0 0 24 24"><path d="M17 21V9a5 5 0 0 0-10 0v9M2.500 13.500 7 18.500l4.500-5"/></symbol>
+  <symbol id="n-cel" viewBox="0 0 24 24"><path d="M6 21V4M6 5h12l-3 4 3 4H6"/></symbol>
+  <symbol id="star" viewBox="-50 -50 100 100"><g fill="currentColor" stroke="none"><rect x="-11" y="-46" width="22" height="92"/><rect x="-11" y="-46" width="22" height="92" transform="rotate(60)"/><rect x="-11" y="-46" width="22" height="92" transform="rotate(-60)"/></g><path d="M0-34V34M-6-24c10-6 14 4 6 9s-10 10 0 14 8 10 0 14-4 8 1 9" fill="none" stroke="#fff" stroke-width="4"/></symbol>
+</svg>
+
+<div id="stage"></div>
+<div id="fade"></div>
+
+<div id="hud" hidden>
+  <section id="job" class="panel" aria-live="polite"></section>
+  <section id="nav" class="panel" hidden>
+    <svg class="ico"><use id="navIcon" href="#n-egyenes"/></svg>
+    <div><b id="navBig"></b><strong id="navMain"></strong><span id="navSub"></span></div>
+    <i id="navThen" hidden>majd<svg class="ico"><use id="navThenIcon" href="#n-jobb"/></svg></i>
+  </section>
+  <div id="alert" hidden><canvas id="alertPin" width="64" height="64"></canvas><b id="alertText"></b><span id="alertDist"></span></div>
+  <nav id="tools" class="panel">
+    <button data-act="weather" title="Időjárás és napszak"><svg class="ico"><use id="wIcon" href="#i-sun"/></svg></button>
+    <button data-act="voice" title="Hangos navigáció (V)" aria-pressed="true"><svg class="ico"><use href="#i-voice"/></svg></button>
+    <button data-act="mute" title="Hang" aria-pressed="true"><svg class="ico"><use id="sIcon" href="#i-sound"/></svg></button>
+    <button data-act="map" title="Térkép (M)"><svg class="ico"><use href="#i-map"/></svg></button>
+    <button data-act="menu" title="Menü (Esc)"><svg class="ico"><use href="#i-menu"/></svg></button>
+  </nav>
+  <section id="car" class="panel">
+    <button data-act="toFuel" id="fuel" title="Út a legközelebbi benzinkúthoz (K)"><svg class="ico"><use href="#i-fuel"/></svg><span class="meter"><i id="fuelBar"></i></span><b id="fuelText"></b></button>
+    <button data-act="toWash" id="wash" title="Út a legközelebbi autómosóhoz (J)"><svg class="ico"><use href="#i-wash"/></svg><span class="meter"><i id="washBar"></i></span><b id="washText"></b></button>
+    <div id="money"><svg class="ico"><use href="#i-wallet"/></svg><b id="moneyText"></b></div>
+  </section>
+  <section id="weatherPop" class="panel" hidden></section>
+  <div id="toasts" aria-live="polite"></div>
+
+  <div id="mini"><canvas id="miniMap"></canvas><div id="limit"></div><div id="street"></div><div id="eta"><span><b id="etaMin"></b> perc</span><span id="etaKm"></span><span id="etaAt"></span></div></div>
+  <section id="switches" class="panel">
+    <button class="sw blue" data-act="beacons"><i></i><svg class="ico"><use href="#i-beacon"/></svg><span>Kék fény</span><kbd>B</kbd></button>
+    <button class="sw red" data-act="siren"><i></i><svg class="ico"><use href="#i-siren"/></svg><span>Sziréna</span><kbd>F</kbd></button>
+    <button class="sw" data-act="tone"><svg class="ico"><use href="#i-tone"/></svg><span id="toneLabel">Né-nó</span><kbd>G</kbd></button>
+    <button class="sw" data-hold="horn"><svg class="ico"><use href="#i-horn"/></svg><span>Légkürt</span><kbd>H</kbd></button>
+    <button class="sw green" data-act="lights"><i></i><svg class="ico"><use href="#i-lights"/></svg><span>Fényszóró</span><kbd>L</kbd></button>
+    <button class="sw yellow" data-act="wiper"><i></i><svg class="ico"><use href="#i-wiper"/></svg><span id="wiperLabel">Ablaktörlő</span><kbd>R</kbd></button>
+    <button class="sw" data-act="camera"><svg class="ico"><use href="#i-camera"/></svg><span id="camLabel">Vezetőfülke</span><kbd>C</kbd></button>
+  </section>
+  <div id="speed"><canvas id="gauge" width="360" height="360"></canvas></div>
+
+  <button id="alarm" class="cta" data-act="alarm" hidden><svg class="ico"><use href="#i-beacon"/></svg><span><b>Riasztás fogadása</b><small>Indulás a következő esethez</small></span><kbd>N</kbd></button>
+  <button id="prompt" class="cta" data-act="act" hidden><svg class="ico"><use id="promptIcon" href="#i-stretcher"/></svg><span><b id="promptText"></b><small id="promptSub"></small></span><kbd>E</kbd></button>
+  <div id="progress" class="panel" hidden><span></span><div><i></i></div></div>
+
+  <div id="touch">
+    <div><button data-hold="left" aria-label="Balra"><svg class="ico"><use href="#n-bal"/></svg></button><button data-hold="right" aria-label="Jobbra"><svg class="ico"><use href="#n-jobb"/></svg></button></div>
+    <div><button data-hold="down">Fék</button><button data-hold="up" class="gas">Gáz</button></div>
+  </div>
+</div>
+
+<div id="result" class="panel" role="dialog" aria-label="Küldetés vége" hidden></div>
+
+<div id="lost" class="panel" role="status" hidden><b>A kép helyreállítása…</b><span>A videokártya egy pillanatra leállt, a játék addig megáll.</span><button class="btn red" id="lostBtn" type="button" hidden>Oldal újratöltése</button></div>
+
+<div id="big" hidden>
+  <canvas id="bigMap"></canvas>
+  <div class="panel legend"><b>Magyarország</b><span>Görgő: nagyítás · húzás: mozgatás</span></div>
+  <button class="btn" data-act="map">Vissza a játékhoz <kbd>M</kbd></button>
+</div>
+
+<main id="menu" hidden>
+  <div class="sheet">
+    <header><svg class="star"><use href="#star"/></svg><div><h1>Mentőautó-szimulátor</h1><p>Budapest és egy kicsinyített Magyarország útjain</p></div></header>
+    <div class="opts" id="opts"></div>
+    <div class="go"><button class="cta big" data-act="start"><svg class="ico"><use href="#i-beacon"/></svg><span><b id="startText">Szolgálat kezdése</b><small id="startSub">Indulás a Központi Mentőállomásról</small></span></button>
+    <button class="btn" data-act="toRoad" id="resetBtn" hidden>Vissza az útra <kbd>T</kbd></button></div>
+    <dl class="keys">
+      <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>vezetés (vagy nyilak)</dd></div>
+      <div><dt><kbd class="w">Szóköz</kbd></dt><dd>kézifék</dd></div>
+      <div><dt><kbd>F</kbd><kbd>B</kbd></dt><dd>sziréna, kék fény</dd></div>
+      <div><dt><kbd>H</kbd></dt><dd>légkürt</dd></div>
+      <div><dt><kbd>E</kbd></dt><dd>felvétel, átadás, tankolás, mosás</dd></div>
+      <div><dt><kbd>C</kbd></dt><dd>külső vagy belső nézet</dd></div>
+      <div><dt><kbd>R</kbd><kbd>L</kbd></dt><dd>ablaktörlő, fényszóró</dd></div>
+      <div><dt><kbd>T</kbd></dt><dd>vissza az útra</dd></div>
+      <div><dt><kbd>K</kbd><kbd>J</kbd></dt><dd>út a kúthoz, a mosóhoz</dd></div>
+      <div><dt><kbd>V</kbd><kbd>M</kbd></dt><dd>navigáció hangja, térkép</dd></div>
+    </dl>
+  </div>
+</main>
+
+<div id="load"><svg class="star"><use href="#star"/></svg><h2>Mentőautó-szimulátor</h2><div class="bar"><i id="loadBar"></i></div><p id="loadText">Betöltés…</p></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+// Külső követőkamera, vezetőfülke-nézet és a menü körbejáró kamerája.
+import * as THREE from 'three';
+import { EYE } from '../vehicles/ambulance.js';
+import { circleOBB, clamp, damp, lerp, wrapAngle } from './utils.js';
+
+export class CameraRig {
+  constructor(camera, world, canvas) {
+    this.cam = camera; this.world = world; this.h = 0; this.lx = 0; this.ly = 0; this.idle = 9; this.dist = 1; this.shake = 0; this.y = null; this.t = 0;
+    this._e = new THREE.Euler(0, 0, 0, 'YXZ'); this._q = new THREE.Quaternion(); this._v = new THREE.Vector3(); this._w = new THREE.Vector3();
+    let p = null;
+    canvas.addEventListener('pointerdown', (e) => { p = [e.clientX, e.clientY]; });
+    window.addEventListener('pointermove', (e) => { if (!p) return; this.lx = clamp(this.lx - (e.clientX - p[0]) * 0.006, -Math.PI, Math.PI); this.ly = clamp(this.ly + (e.clientY - p[1]) * 0.004, -0.5, 0.8); this.idle = 0; p = [e.clientX, e.clientY]; });
+    for (const t of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(t, () => (p = null));
+  }
+  snap(d) { this.h = d.h; this.y = null; this.lx = this.ly = 0; this.dist = 1; }
+
+  update(dt, d, amb, cockpit, service) {
+    const c = this.cam, sp = Math.abs(d.v); this.t += dt; this.idle += dt;
+    if (this.idle > 1.6 && (sp > 3 || this.idle > 5)) { this.lx = damp(this.lx, 0, 3.5, dt); this.ly = damp(this.ly, 0, 3.5, dt); }
+    this.shake = Math.max(0, this.shake - dt * 1.9); const sh = this.shake * this.shake * 0.11, w = this.t * 31, sx = Math.sin(w) * sh, sy = Math.sin(w * 0.83 + 1.7) * sh; // sima, lecsengő lengés
+    const asp = c.aspect, wj = service && service.job && service.job.kind === 'wash' ? service.job : null;
+    if (wj && !cockpit) { // mosás közben a kijárat felől nézzük a kocsit
+      const s = Math.sin(d.h), q = Math.cos(d.h), k = wj.t / wj.T, f = 8.8 - k * 1.2, l = 1.9 - k * 1.5; c.position.set(d.x + s * f + q * l, d.y + 1.9 + k * 0.5, d.z + q * f - s * l); c.lookAt(this._w.set(d.x + s * 0.4, d.y + 1.45, d.z + q * 0.4)); this._set(asp < 0.9 ? 74 : 56, 0.3); this.y = null; c.updateMatrixWorld(); return;
+    }
+    const low = service && (service.at === 'tunnel' || service.at === 'wash'); this.low = damp(this.low || 0, low ? 1 : 0, 3, dt);
+    if (cockpit) {
+      const e = this._v.copy(EYE); e.x += clamp(d.v * d.yaw * 0.006, -0.05, 0.05); e.z -= clamp(d.ax * 0.006, -0.05, 0.05);
+      amb.body.updateWorldMatrix(true, false); amb.body.localToWorld(e); c.position.copy(e);
+      amb.body.getWorldQuaternion(this._q); this._e.set(-(0.19 + this.ly * 0.7), Math.PI + clamp(this.lx, -1.9, 1.9) + d.steer * 0.22, 0); // a kamera -Z felé néz
+      c.quaternion.copy(this._q).multiply(new THREE.Quaternion().setFromEuler(this._e));
+      this._set(asp < 1.2 ? 78 : 64 + sp * 0.12, 0.28);
+    } else {
+           this.h = this.h + wrapAngle(d.h - this.h) * (1 - Math.exp(-(2.6 + sp * 0.09) * dt));
+      const a = this.h + this.lx + Math.PI, D = (11.8 + sp * 0.06) * (asp < 0.9 ? 1.3 : 1), H = 4.7 + this.ly * 7, ty = d.y + 1.95;
+      this.y = this.y === null ? ty : damp(this.y, ty, 10, dt);
+      const tun = d.inTunnel, fx = d.x + Math.sin(d.h) * 1.2, fz = d.z + Math.cos(d.h) * 1.2;
+      // épületek kikerülése: közelebb húzódik
+      let k = 1; const S = Math.sin(a), C = Math.cos(a);
+      if (!tun) for (; k > 0.3; k -= 0.07) { const x = fx + S * D * k, z = fz + C * D * k; if (!this.world.solids.query(x - 1, z - 1, x + 1, z + 1, (o) => (!o.cone && circleOBB(x, z, 0.7, o) ? true : undefined))) break; }
+      this.dist = k < this.dist ? damp(this.dist, k, 14, dt) : damp(this.dist, k, 2.2, dt);
+      const r = D * this.dist, x = fx + S * r, z = fz + C * r; let y = this.y + (H - 1.95 + 0.0) * lerp(1.25, 1, this.dist);
+      const g = this.world.ground(x, z, d.y, this._g || (this._g = {})); y = Math.max(y, g.y + 0.9); if (tun) y = Math.min(y, d.y + 4.4); if (this.low > 0.01) y = lerp(y, Math.min(y, d.y + 2.7), this.low);
+      c.position.set(x + Math.cos(a) * sx, y + sy, z - Math.sin(a) * sx);
+      c.lookAt(this._w.set(d.x + Math.sin(d.h) * 4.2, this.y - 0.55, d.z + Math.cos(d.h) * 4.2));
+      this._set(56 + sp * 0.32, 0.8);
+    }
+    c.updateMatrixWorld();
+  }
+  menu(dt, lot, d) {
+    this.t += dt; const c = this.cam, a = Math.atan2(-lot.vx, -lot.vz) + 0.55 + Math.sin(this.t * 0.09) * 0.42, wide = c.aspect > 1.15;
+    c.position.set(d.x + Math.sin(a) * 13.5, d.y + 3.0 + Math.sin(this.t * 0.13) * 0.5, d.z + Math.cos(a) * 13.5);
+    // a kocsi a képernyő jobb felére kerül, hogy a menü ne takarja
+    const s = wide ? 3.7 : 0; c.lookAt(this._w.set(d.x - Math.cos(a) * s, d.y + (wide ? 1.9 : 0.4), d.z + Math.sin(a) * s)); this._set(48, 0.5); c.updateMatrixWorld();
+  }
+  _set(fov, near) { const c = this.cam; if (Math.abs(c.fov - fov) > 0.05 || c.near !== near) { c.fov = fov; c.near = near; c.updateProjectionMatrix(); } }
+}
