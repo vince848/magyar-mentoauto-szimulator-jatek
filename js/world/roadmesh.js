@@ -3,9 +3,10 @@ import { L } from './textures.js';
 import { rgb } from './geobuilder.js';
 import { TRAM_LINES } from './mapdata.js';
 import { clamp } from '../core/utils.js';
+import { WALK_H, conflicts, clipRoad, clipWalk, emitJunction } from './csomopont.js';
 
 const WHITE = [1, 1, 1], CURB = rgb(0xc9c6bf), RAIL = rgb(0xb9bec4), SKIRT = rgb(0x8d8268);
-export const WALK_H = 0.16;
+export { WALK_H };
 
 /** Állomáspontok az él mentén: minden szakaszhoz megadja a burkolat rétegét is. */
 export function stations(e) {
@@ -24,6 +25,7 @@ export function stations(e) {
     if (i < e.n && e.TX[i] * e.TX[i + 1] + e.TZ[i] * e.TZ[i + 1] < 0.985 && s + e.ds / 2 > lo && s + e.ds / 2 < hi) list.push([s + e.ds / 2, -1]); // éles ívben sűrűbb
   }
   list.push(...b);
+  for (const c of e.cuts || []) { const i = list.findIndex((q) => q[0] > c + 0.02); if (i > 0 && c - list[i - 1][0] > 0.02) list.splice(i, 0, [c, list[i - 1][1]]); } // a kapubehajtó és az átjáró széle pontosan ott van, ahol a járda véget ér
   return list;
 }
 
@@ -45,11 +47,6 @@ export function railPieces(net, e, gaps) {
   return out;
 }
 
-/** Egy másik út burkolata van-e ezen a ponton, azonos szinten? (egymásba érő pályák a valódi hálózaton) */
-function covered(net, e, p, lat, m = 0) {
-  const x = p.x - p.tz * lat, z = p.z + p.tx * lat, o = net.nearest(x, z, 14, p.y, (q) => q !== e && !q.tunnel); if (!o || o.d > o.e.spec.half + m || o.s < o.e.ta - 1 || o.s > o.e.len - o.e.tb + 1) return null;
-  return Math.abs(net.pose(o.e, 1, o.s, 0).y - p.y) < 1.1 ? o.e : null;
-}
 export function emitStrip(gb, net, e, A, B, gaps) {
   const [sa, layA] = A, [sb] = B, half = e.spec.half, walk = e.spec.walk;
   if (sb - sa < 0.02) return;
@@ -61,21 +58,22 @@ export function emitStrip(gb, net, e, A, B, gaps) {
   if (layer === L.ZEBRA) u1 = (half * 2) / 8;
   if (e.rails && layA < 0) { layer = L.TRAM; u0 = 0.5 - half / 22; u1 = 0.5 + half / 22; } // villamossín a keskenyebb úton
   if (layer === L.STOP) { if (e.ow) { u0 = 0.55; u1 = 0.95; } else if (mid < e.len / 2) { u0 = 1; u1 = 0; } }
-  const real = !!net.spans && fl !== 2, c0 = real && net.pose(e, 1, mid, 0), over = real && [covered(net, e, c0, half * 0.55), covered(net, e, c0, -half * 0.55)].some((o) => o && (o.rank > e.rank || (o.rank === e.rank && o.id > e.id))), up = over ? 0.04 : 0; // két egymáson futó burkolat ne villogjon
-  gb.quad(at(p, -half, up), at(p, half, up), at(q, half, up), at(q, -half, up), layer, WHITE, [u0, v0, u1, v1], fl === 2 ? 90.2 : 0, [0, 1, 0]);
+  const hit = fl === 2 ? null : conflicts(net, e, sa, sb, p, q), ground = fl === 1 ? () => 1e9 : (x, z) => net.geo.groundAt(x, z); // egymásba érő utak: minden pont csak egy burkolaté
+  if (!hit || !clipRoad(gb, hit, p, q, half, layer, 0, u0, v0, u1, v1)) gb.quad(at(p, -half, 0), at(p, half, 0), at(q, half, 0), at(q, -half, 0), layer, WHITE, [u0, v0, u1, v1], fl === 2 ? 90.2 : 0, [0, 1, 0]);
 
   const bridge = fl === 1, tunnel = fl === 2;
   for (const sd of [1, -1]) {
     const F = (o, lat, h) => at(o, lat * sd, h);
     const Q = (a, b, c, d, ...r) => (sd === 1 ? gb.quad(a, b, c, d, ...r) : gb.quad(b, a, d, c, ...r));
-    const gap = (gaps && gaps.some((g) => g.side === sd && mid > g.s0 && mid < g.s1)) || (real && !!covered(net, e, c0, sd * (half + 0.8), 0.3));
+    const open = !!(gaps && gaps.some((g) => g.side === sd && mid > g.s0 && mid < g.s1)), cut = walk && !open && !!hit && clipWalk(gb, hit, p, q, sd, half, walk, ground), gap = open || cut || (!!hit && !!(sd > 0 ? hit.R : hit.L));
     let edge = half, top = 0;
-    if (walk && !gap) {
+    if (walk && !open && !cut) {
       Q(F(p, half, 0), F(p, half, WALK_H), F(q, half, WALK_H), F(q, half, 0), L.CONCRETE, CURB, [0, v0 * 3, 0.1, v1 * 3]);
       Q(F(p, half, WALK_H), F(p, half + 0.22, WALK_H), F(q, half + 0.22, WALK_H), F(q, half, WALK_H), L.CONCRETE, CURB, [0, v0 * 3, 0.1, v1 * 3], 0, [0, 1, 0]);
       Q(F(p, half + 0.22, WALK_H), F(p, half + walk, WALK_H), F(q, half + walk, WALK_H), F(q, half + 0.22, WALK_H), L.WALK, WHITE, [0, v0 * 3, walk / 4, v1 * 3], tunnel ? 90.22 : 0, [0, 1, 0]);
       edge = half + walk; top = WALK_H;
-    } else if (walk) edge = half;
+      if (gaps) for (const g of gaps) if (g.side === sd) for (const [o, at0, end] of [[p, g.s1 - sa, 0], [q, g.s0 - sb, 1]]) if (Math.abs(at0) < 0.05) { const a = F(o, half, WALK_H), b = F(o, edge, WALK_H), c = F(o, edge, -0.6), d = F(o, half, -0.6); if (!end === (sd === 1)) gb.quad(a, b, c, d, L.CONCRETE, CURB, [0, 0, 0.3, 1]); else gb.quad(b, a, d, c, L.CONCRETE, CURB, [0, 0, 0.3, 1]); } // a járda bütüje
+    }
     if (tunnel) {
       const w = half + walk, H = 5.0, C = 6.6, col = rgb(0xb8b2a4), dark = rgb(0x77736a);
       Q(F(p, w, top), F(p, w, H), F(q, w, H), F(q, w, top), L.STONE, col, [0, v0 * 3, 1.2, v1 * 3], 90.42);
@@ -84,7 +82,7 @@ export function emitStrip(gb, net, e, A, B, gaps) {
       if (Math.floor(mid / e.ds) % 2 === 0) Q(F(p, w * 0.7, C - 0.45), F(p, w * 0.55, C - 0.12), F(q, w * 0.55, C - 0.12), F(q, w * 0.7, C - 0.45), L.PLAIN, rgb(0xffe2ae), null, 93);
       continue;
     }
-    if (bridge && real && gap) continue;
+    if (bridge && gap) continue;
     if (bridge) {
       const col = e.bridge === 'szabadsag' ? rgb(0x3f7a58) : e.bridge === 'margit' ? rgb(0xc9b98a) : e.bridge ? rgb(0xb9bdbf) : rgb(0xaeb0ae);
       const w = edge + 0.35, H = top + 1.05;
@@ -94,7 +92,8 @@ export function emitStrip(gb, net, e, A, B, gaps) {
       Q(F(p, w, -1.7), F(p, 0, -1.9), F(q, 0, -1.9), F(q, w, -1.7), L.CONCRETE, rgb(0x8f9190), [0, 0, 3, 3]);
       continue;
     }
-    if (gap) continue;
+    if (walk ? open || cut : open) continue;
+    if (gap && !walk) { const D = -0.6 - hit.deep; Q(F(p, half, 0), F(p, half, D), F(q, half, D), F(q, half, 0), L.CONCRETE, CURB, [0, v0 * 3, 0.9, v1 * 3]); continue; } // mélyebben futó szomszédos út: támfal a rézsű helyett
     // a rézsű mindig leér a terepig
     const down = (o, lat, h) => { const a = F(o, lat, 0); return Math.min(h, net.geo.groundAt(a[0], a[2]) - o.y - 0.4); };
     if (e.cls === 'drive') { // szegélykő, mögötte a kert
@@ -118,79 +117,22 @@ export function emitStrip(gb, net, e, A, B, gaps) {
   }
 }
 
-function lineHit(px, pz, dx, dz, qx, qz, ex, ez) {
-  const den = dx * ez - dz * ex;
-  if (Math.abs(den) < 0.12) return null;
-  const t = ((qx - px) * ez - (qz - pz) * ex) / den, u = ((qx - px) * dz - (qz - pz) * dx) / den;
-  return t > 0 && u > 0 ? [px + dx * t, pz + dz * t] : null;
-}
-
 export function armPose(net, a) {
   const e = a.e, s = a.dir === 1 ? e.ta : e.len - e.tb, p = net.pose(e, 1, s, 0);
   return { x: p.x, z: p.z, y: p.y, dx: p.tx * a.dir, dz: p.tz * a.dir };
 }
 
-/** Körforgalom: gyűrű alakú pálya, füves sziget, járda a karok között. */
-function emitRing(gb, net, n) {
-  const y = n.y, P = n.arms.map((a) => armPose(net, a)), R = n.rnd + 4, N = 40, I = Math.max(1.5, n.rnd - 3.4), pt = (r, k, h = 0) => { const a = (k / N) * Math.PI * 2; return [n.x + Math.cos(a) * r, y + h, n.z + Math.sin(a) * r]; }, UP = [0, 1, 0], uv = (q) => [q[0] / 12, q[2] / 12], green = rgb(0xa4cf6e);
-  for (let k = 0; k < N; k++) {
-    const a = pt(R, k), b = pt(R, k + 1), c = [n.x, y, n.z]; gb.tri(c, b, a, L.ASPHALT, WHITE, [uv(c), uv(b), uv(a)], 0, UP);
-    const i0 = pt(I, k), i1 = pt(I, k + 1), up = (q, h) => [q[0], y + h, q[2]]; gb.quad(i1, i0, up(i0, 0.18), up(i1, 0.18), L.CONCRETE, CURB); const m0 = pt(I - 0.3, k, 0.18), m1 = pt(I - 0.3, k + 1, 0.18); gb.quad(up(i1, 0.18), up(i0, 0.18), m0, m1, L.CONCRETE, CURB, null, 0, UP); gb.tri([n.x, y + 0.5, n.z], m1, m0, L.GRAVEL, green, [[0, 0], [1, 0], [1, 1]], 0, UP);
-    const wk = pt(R + 1.4, k + 0.5); if (P.some((p, j) => { const dx = wk[0] - n.x, dz = wk[2] - n.z, u = dx * p.dx + dz * p.dz, w = Math.abs(dx * p.dz - dz * p.dx); return u > 0 && w < n.arms[j].e.spec.half + 0.9; })) continue;
-    const o0 = pt(R + 2.8, k, WALK_H), o1 = pt(R + 2.8, k + 1, WALK_H); gb.quad(a, b, up(b, WALK_H), up(a, WALK_H), L.CONCRETE, CURB); gb.quad(up(b, WALK_H), o1, o0, up(a, WALK_H), L.WALK, WHITE, [0, 0, 1, 1], 0, UP); gb.quad(o1, pt(R + 2.8, k + 1, -0.9), pt(R + 2.8, k, -0.9), o0, L.CONCRETE, CURB); gb.quad(o0, pt(R + 2.8, k, -0.9), pt(R + 2.8, k + 1, -0.9), o1, L.CONCRETE, CURB);
-  }
-  n.arms.forEach((q, j) => { const p = P[j], h = q.e.spec.half, A = [p.x + p.dz * h, y, p.z - p.dx * h], B = [p.x - p.dz * h, y, p.z + p.dx * h], C = [n.x, y, n.z]; gb.tri(C, B, A, L.ASPHALT, WHITE, [uv(C), uv(B), uv(A)], 0, UP); });
+/** A körforgalom füves középszigete. */
+function emitIsland(gb, net, n) {
+  const N = 40, I = Math.max(1.5, n.rnd - 3.4), pt = (r, k, h = 0) => { const a = (k / N) * Math.PI * 2, x = n.x + Math.cos(a) * r, z = n.z + Math.sin(a) * r; return [x, net.nodeHeight(n, x, z) + h, z]; }, UP = [0, 1, 0], green = rgb(0xa4cf6e), c = [n.x, n.y + 0.5, n.z];
+  for (let k = 0; k < N; k++) { gb.quad(pt(I, k + 1), pt(I, k), pt(I, k, 0.18), pt(I, k + 1, 0.18), L.CONCRETE, CURB); gb.quad(pt(I, k + 1, 0.18), pt(I, k, 0.18), pt(I - 0.3, k, 0.18), pt(I - 0.3, k + 1, 0.18), L.CONCRETE, CURB, null, 0, UP); gb.tri(c, pt(I - 0.3, k + 1, 0.18), pt(I - 0.3, k, 0.18), L.GRAVEL, green, [[0, 0], [1, 0], [1, 1]], 0, UP); }
 }
 
-export function emitNode(gb, net, n) {
-  if (n.rnd) return emitRing(gb, net, n);
-  const y = n.y, arms = n.arms, m = arms.length;
-  const P = arms.map((a) => armPose(net, a));
-  if (m === 1) {
-    const p = P[0], h = arms[0].e.spec.half, N = 10;
-    let prev = null;
-    for (let i = 0; i <= N; i++) {
-      const a = Math.PI / 2 + (Math.PI * i) / N, c = Math.cos(a) * h, s = Math.sin(a) * h;
-      const q = [n.x + p.dx * c - p.dz * s, y, n.z + p.dz * c + p.dx * s];
-      if (prev) gb.tri([n.x, y, n.z], q, prev, L.ASPHALT, WHITE, [[0, 0], [1, 0], [1, 1]], 0, [0, 1, 0]);
-      prev = q;
-    }
-    return;
-  }
-  const uv = (q) => [q[0] / 12, q[2] / 12];
-  const fan = (a, b) => gb.tri([n.x, y, n.z], b, a, L.ASPHALT, WHITE, [uv([n.x, 0, n.z]), uv(b), uv(a)], 0, [0, 1, 0]);
-  for (let i = 0; i < m; i++) {
-    const a = P[i], b = P[(i + 1) % m], sa = arms[i].e.spec, sb = arms[(i + 1) % m].e.spec;
-    const bridge = arms[i].e.bridge || arms[(i + 1) % m].e.bridge;
-    // a kar bal széle → jobb széle
-    fan([a.x + a.dz * sa.half, y, a.z - a.dx * sa.half], [a.x - a.dz * sa.half, y, a.z + a.dx * sa.half]);
-    const curve = (wa, wb) => {
-      const p0 = [a.x - a.dz * wa, a.z + a.dx * wa], p2 = [b.x + b.dz * wb, b.z - b.dx * wb];
-      const c = lineHit(p0[0], p0[1], -a.dx, -a.dz, p2[0], p2[1], -b.dx, -b.dz) || [(p0[0] + p2[0]) / 2, (p0[1] + p2[1]) / 2];
-      const out = [], N = 7;
-      for (let k = 0; k <= N; k++) { const t = k / N, u = 1 - t; out.push([u * u * p0[0] + 2 * u * t * c[0] + t * t * p2[0], y, u * u * p0[1] + 2 * u * t * c[1] + t * t * p2[1]]); }
-      return out;
-    };
-    const inn = curve(sa.half, sb.half), up = (q, h) => [q[0], y + h, q[2]];
-    for (let k = 0; k < inn.length - 1; k++) fan(inn[k], inn[k + 1]);
-    if (sa.walk || sb.walk) {
-      const out = curve(sa.half + sa.walk, sb.half + sb.walk);
-      for (let k = 0; k < inn.length - 1; k++) {
-        const p0 = inn[k], p1 = inn[k + 1], q0 = out[k], q1 = out[k + 1];
-        gb.quad(up(p1, 0), up(p0, 0), up(p0, WALK_H), up(p1, WALK_H), L.CONCRETE, CURB, [0, 0, 1, 0.1]);
-        const w = gb.count;
-        gb.quad(up(p1, WALK_H), up(p0, WALK_H), up(q0, WALK_H), up(q1, WALK_H), L.WALK, WHITE, [0, 0, 1, 1], 0, [0, 1, 0]);
-        [p1, p0, q0, q1].forEach((q, j) => { gb.d[(w + j) * 4] = q[0] / 4; gb.d[(w + j) * 4 + 1] = q[2] / 4; });
-        gb.quad(up(q0, WALK_H), up(q0, -0.9), up(q1, -0.9), up(q1, WALK_H), L.CONCRETE, CURB, [0, 0, 1, 0.3]);
-        gb.quad(up(q1, WALK_H), up(q1, -0.9), up(q0, -0.9), up(q0, WALK_H), L.CONCRETE, CURB, [0, 0, 1, 0.3]);
-      }
-    } else if (!bridge) {
-      for (let k = 0; k < inn.length - 1; k++) {
-        const ex = (q) => { const dx = q[0] - n.x, dz = q[2] - n.z, l = Math.hypot(dx, dz) || 1; return [q[0] + (dx / l) * 1.8, y - 0.55, q[2] + (dz / l) * 1.8]; };
-        gb.quad(inn[k + 1], inn[k], ex(inn[k]), ex(inn[k + 1]), L.GRAVEL, SKIRT, [0, 0, 1, 0.5], 0, [0, 1, 0]);
-      }
-    }
-  }
+export function emitNode(gb, net, n) { for (const s of nodeSteps(gb, net, n)) void s; }
+/** Egy csomópont felülete, lépésenként. */
+export function* nodeSteps(gb, net, n) {
+  yield* emitJunction(gb, net, n); if (n.rnd) return emitIsland(gb, net, n); if (!n.trams) return;
+  const arms = n.arms, P = arms.map((a) => armPose(net, a)), H = (x, z, h) => net.nodeHeight(n, x, z) + h + (n.flat ? 0 : 0.015);
   // villamossínek átvezetése
   for (const [ea, eb] of n.trams || []) {
     const a = P[arms.findIndex((q) => q.e === ea)], b = P[arms.findIndex((q) => q.e === eb)];
@@ -207,7 +149,7 @@ export function emitNode(gb, net, n) {
         if (prev) {
           const dx = x - prev[0], dz = z - prev[1], l = Math.hypot(dx, dz) || 1, rx = (-dz / l), rz = dx / l;
           for (const [hw, h, col] of [[0.12, 0.02, rgb(0x2c2b2b)], [0.05, 0.03, rgb(0xc4c7cc)]])
-            gb.quad([prev[0] - rx * hw, y + h, prev[1] - rz * hw], [prev[0] + rx * hw, y + h, prev[1] + rz * hw], [x + rx * hw, y + h, z + rz * hw], [x - rx * hw, y + h, z - rz * hw], L.PLAIN, col, null, 0, [0, 1, 0]);
+            { const y0 = H(prev[0], prev[1], h), y1 = H(x, z, h); gb.quad([prev[0] - rx * hw, y0, prev[1] - rz * hw], [prev[0] + rx * hw, y0, prev[1] + rz * hw], [x + rx * hw, y1, z + rz * hw], [x - rx * hw, y1, z - rz * hw], L.PLAIN, col, null, 0, [0, 1, 0]); }
         }
         prev = [x, z];
       }

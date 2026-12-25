@@ -49,21 +49,21 @@ export class BpGeo {
   _make(a, b) {
     this.ready[b * BX + a] = 1; const net = this.net, i0 = a * TC, j0 = b * TC, ni = a === BX - 1 ? NX - i0 : TC, nj = b === BZ - 1 ? NZ - j0 : TC, N = TC, { _W: W, _Y: Y, _E: E, _C: C } = this; if (ni > N || nj > N) { this._edge(i0, j0, ni, nj); }
     W.fill(0); Y.fill(0); E.fill(1e9); C.fill(1e9); const x0 = minX + i0 * cell, z0 = minZ + j0 * cell, x1 = x0 + (N - 1) * cell, z1 = z0 + (N - 1) * cell, s0 = ++this.stamp;
-    const strip = (ax, az, ay, bx, bz, by, flat, core) => {
+    const strip = (ax, az, ay, bx, bz, by, flat, core, deck = false) => { // deck: hídpálya; a terepet nem emeli meg, csak nem engedi a pálya fölé nőni
       const m = flat + REACH, p0 = Math.max(0, Math.ceil((Math.min(ax, bx) - m - x0) / cell)), p1 = Math.min(N - 1, Math.floor((Math.max(ax, bx) + m - x0) / cell)), q0 = Math.max(0, Math.ceil((Math.min(az, bz) - m - z0) / cell)), q1 = Math.min(N - 1, Math.floor((Math.max(az, bz) + m - z0) / cell)), dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
       for (let j = q0; j <= q1; j++) for (let i = p0; i <= p1; i++) {
         const px = x0 + i * cell - ax, pz = z0 + j * cell - az; let t = (px * dx + pz * dz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = px - dx * t, ez = pz - dz * t, d = Math.sqrt(ex * ex + ez * ez), e = d - flat; if (e > REACH) continue;
-        const k = j * N + i, w0 = 1 / ((d + 1.5) * (d + 1.5)), w = w0 * w0, y = ay + (by - ay) * t; W[k] += w; Y[k] += w * y; if (e < E[k]) E[k] = e; const D = Math.max(0, d - core); if (D < 13.4) { const c = y - 0.57 + 0.25 / (1 - D / 14.2); if (c < C[k]) C[k] = c; }
+        const k = j * N + i, w0 = 1 / ((d + 1.5) * (d + 1.5)), w = w0 * w0, y = ay + (by - ay) * t; if (!deck) { W[k] += w; Y[k] += w * y; if (e < E[k]) E[k] = e; } const D = Math.max(0, d - core); if (D < 13.4) { const c = y - 0.57 + 0.25 / (1 - D / 14.2); if (c < C[k]) C[k] = c; }
       }
     };
     net.hash.query(x0 - 95, z0 - 95, x1 + 95, z1 + 95, (o) => {
       if (o.st === s0) return; o.st = s0; const { e, i } = o, sp = e.spec, F = e.f0 || e.flag; for (const n of [e.a, e.b]) if (n.st !== s0) { n.st = s0; if (n.arms.every((q) => (q.e.f0 || q.e.flag)[q.dir === 1 ? 0 : q.e.n] === 1)) continue; strip(n.x, n.z, n.y, n.x + 0.1, n.z, n.y, n.maxHalf + 14, n.maxHalf + (n.fast ? 0 : 3.2)); }
-      if (F[i] || F[i + 1]) return; strip(e.X[i], e.Z[i], e.Y[i], e.X[i + 1], e.Z[i + 1], e.Y[i + 1], sp.half + sp.walk + sp.carve, sp.half + sp.walk);
+      if (F[i] === 2 || F[i + 1] === 2) return; strip(e.X[i], e.Z[i], e.Y[i], e.X[i + 1], e.Z[i + 1], e.Y[i + 1], sp.half + sp.walk + sp.carve, sp.half + sp.walk, !!(F[i] || F[i + 1]));
     });
     this.extra.query(x0 - 95, z0 - 95, x1 + 95, z1 + 95, (o) => { if (o.st === s0) return; o.st = s0; strip(o.ax, o.az, o.ay, o.bx, o.bz, o.by, o.flat, o.core); });
     for (let j = 0; j < Math.min(N, nj); j++) for (let i = 0; i < Math.min(N, ni); i++) {
       const k = j * N + i, q = (j0 + j) * NX + i0 + i, h = this.naturalAt(x0 + i * cell, z0 + j * cell), e = E[k]; this.road[q] = e > 250 ? 250 : Math.max(0, e); let y = h;
-      if (e < REACH) { const g = Y[k] / W[k] - 0.32; y = e <= 0 ? g : lerp(g, h, smoothstep(0, clamp(Math.abs(h - g) * 1.9, 12, REACH), e)); if (C[k] < y) y = C[k]; } this.height[q] = y;
+      if (e < REACH) { const g = Y[k] / W[k] - 0.32; y = e <= 0 ? g : lerp(g, h, smoothstep(0, clamp(Math.abs(h - g) * 1.9, 12, REACH), e)); } if (C[k] < y) y = C[k]; this.height[q] = y;
     }
   }
   /** A világ legszélső rácssora. */

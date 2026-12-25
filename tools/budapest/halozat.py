@@ -143,6 +143,11 @@ def dual(g, wide=46):
     t = q1 - q0; t /= np.maximum(np.hypot(t[:, 0], t[:, 1]), 1e-9)[:, None]; r = q - P[a]; h = H[a]; left = r[:, 0] * h[:, 1] - r[:, 1] * h[:, 0]; fwd = (r * h).sum(1)  # z délre nő: bal = (tz, -tx)
     dist = np.hypot(r[:, 0], r[:, 1]); lim = np.array([wide if X[j].cls >= 4 else 30 for j in b]); good = ((t * h).sum(1) < -.8) & (left > 2.5) & (np.abs(fwd) < np.maximum(4, dist * .45)) & (dist < lim)
     a, q, dist = a[good], q[good], dist[good]; o = np.lexsort((dist, a)); a, q = a[o], q[o]; f = np.unique(a, return_index=True)[1]; M = np.full((len(P), 2), np.nan); M[a[f]] = (P[a[f]] + q[f]) / 2 - P[a[f]]
+    # ha a két pálya között egy másik út fut (pl. a főút két oldalán a szervizutak), nem szabad középre húzni: ráesne arra
+    O = [e for e in g.alive() if not e.link and e.cls >= 3 and not e.tun and e.len > 60]; so = np.array([LineString(e.p) for e in O], dtype=object); mid = P[a[f]] + M[a[f]]; i, j = STRtree(so).query(shapely.points(mid), predicate='dwithin', distance=5.5); own = [X[W[k]] for k in a[f]]; pair = [X[k] for k in b[good][o][f]]
+    d2 = shapely.line_locate_point(so[j], shapely.points(mid[i])); w0 = shapely.get_coordinates(shapely.line_interpolate_point(so[j], np.maximum(0, d2 - 2))); w1 = shapely.get_coordinates(shapely.line_interpolate_point(so[j], d2 + 2)); w1 -= w0; w1 /= np.maximum(np.hypot(w1[:, 0], w1[:, 1]), 1e-9)[:, None]; al = np.abs((w1 * H[a[f]][i]).sum(1)) > .9
+    third = {k for k, l, v in zip(i, j, al) if v and O[l] is not own[k] and O[l] is not pair[k] and key(O[l]) != key(own[k]) or v and O[l] is not own[k] and O[l] is not pair[k] and not O[l].ow}; block = np.zeros(len(P), bool); block[a[f][sorted(third)]] = True
+    share = np.bincount(W, block, len(X)) / np.bincount(W, minlength=len(X)); M[share[W] > .25] = np.nan; log('középen másik út fut:', int((share > .25).sum()), 'él')
     n = 0; k0 = 0
     for i, e in enumerate(X):
         m = int((W == i).sum()) if False else None

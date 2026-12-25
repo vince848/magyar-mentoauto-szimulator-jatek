@@ -65,12 +65,16 @@ js/config.js          időjárás, minőség, alapértékek
 js/terkep.js          a választott térkép (Budapest 1:1 vagy ország)
 data/                 Budapest úthálózata és domborzata, tömörítve
 tools/budapest/       a térképadat előállítása és ellenőrzése (Python)
+tools/ellenorzes/     a teljes térkép hibakeresője (Node): sh tools/ellenorzes/futtat.sh
+docs/TERKEPHIBAK.md   a talált térképhibák, okuk és a maradék helyek listája
 docs/BUDAPEST-TERV.md a budapesti térkép terve és állapota
 js/core/              segédfüggvények, bemenet, kamera
 js/world/             térképadatok, domborzat, úthálózat, vasút, épületek, lámpák, táblák, növényzet, kutak, időjárás
                       (houses.js: tízféle családi ház udvarral és kerítéssel, churches.js: templomok, pen.js: falak, ablakok, tetők,
                       buildings.js: városi házak és a telkek beépítése, treegen.js: fafajok, boltok.js: üzletek és cégérek,
                       utcakep.js: parkoló autók és utcabútorok, jarokelok.js: járókelők)
+js/world/csomopont.js  kereszteződések, egymásba érő utak és járdák felülete (terulet.js: síkbeli területszámítás)
+js/lib/clipper.js     sokszögek egyesítése és kivonása
 js/core/ao.js         puha sarokárnyékok (csak Magas minőségnél)
 tools/feluletek/      a fényképes felületek összeállítása (Python)
 js/vehicles/          mentőautó (külső, fülke, fények, törlő), 14 járműtípus, vonatok, fizika
@@ -109,6 +113,7 @@ Ha akadozik, válaszd a menüben az „Alacsony” grafikát.
 - Lombok és talaj: [ez-tree](https://github.com/dgreenheck/ez-tree), MIT licenc, © 2024 Daniel Greenheck; a kéregképek eredetije texturecan.com és polyhaven.com.
 - Burkolatok, téglák, vakolatok, tetők: [ambientCG](https://ambientcg.com), CC0.
 - Navigációs hang: Piper „anna” magyar beszédmodell, CC0.
+- Sokszögműveletek: [Clipper / clipper-lib 6.4.2](https://sourceforge.net/projects/jsclipper/), Boost licenc, © Angus Johnson, Timo.
 - 3D-motor: [Three.js](https://threejs.org), MIT licenc.
 
 ## Térképadatok

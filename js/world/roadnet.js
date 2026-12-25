@@ -286,6 +286,20 @@ export class RoadNet {
     }
   }
 
+  /** A csomópont felszíne: sík, vagy a karok emelkedéséhez simuló felület. */
+  nodeHeight(n, x, z) {
+    if (n.flat === undefined) { n.flat = true; for (const a of n.arms) for (let i = 0; i <= a.e.n; i++) { const k = a.dir === 1 ? i : a.e.n - i; if (Math.abs(a.e.Y[k] - n.y) > 0.015) n.flat = false; if (i * a.e.ds >= a.trim) break; } }
+    if (n.flat) return n.y; let W = 0, S = 0;
+    for (const a of n.arms) {
+      const { e, dir, trim } = a, h = e.spec.half; let bd = 1e9, by = n.y, bs = 0;
+      for (let i = 0; i < e.n; i++) {
+        if (i && i * e.ds >= trim) break; const k = dir === 1 ? i : e.n - i, j = k + dir, ax = e.X[k], az = e.Z[k], dx = e.X[j] - ax, dz = e.Z[j] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, Math.min(1, trim / e.ds - i)), d = Math.hypot(x - ax - dx * t, z - az - dz * t); if (d < bd) { bd = d; by = lerp(e.Y[k], e.Y[j], t); bs = (i + t) * e.ds; }
+      }
+      const o = Math.max(0, bd - h * 0.95), u = trim > 0.1 ? bs / trim : 0, w = (1 + 60 * u * u * u * u) / (0.03 + o * o); W += w; S += w * by;
+    }
+    return S / W;
+  }
+
   /** Magassági vonalvezetés. flats: {e, s0, s1} vízszintes szakaszok; overs: {e, s, y, half} felüljárók (vasút fölött). */
   elevate(flats = [], overs = []) {
     const g = this.geo;
@@ -393,6 +407,22 @@ export class RoadNet {
     });
     return best;
   }
+
+  /** Melyik út burkolatán van a pont (a megadott magasság közelében)? Több közül a legmagasabb rendűé: így rajzolódik ki is. */
+  carriage(x, z, y, m = 0, skip = null, at = 0) { // skip: ennek az útnak az at hely körüli darabja nem számít
+    let best = null, bh = 0; const r = m + 0.5; this.hash.query(x - r, z - r, x + r, z + r, ({ e, i }) => {
+      if ((e === skip && Math.abs(i * e.ds - at) < 32) || e.flag[i] === 2 || (best && (best.rank > e.rank || (best.rank === e.rank && best.id > e.id)))) return; const ax = e.X[i], az = e.Z[i], dx = e.X[i + 1] - ax, dz = e.Z[i + 1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), h = lerp(e.Y[i], e.Y[i + 1], t), w = e.spec.half + m, u = x - ax - dx * t, v = z - az - dz * t;
+      if (u * u + v * v < w * w && Math.abs(h - y) < 2.2) { best = e; bh = h; }
+    }); return best && { e: best, y: bh };
+  }
+  /** Egymás fölött futó utak közül az, amelyiknek a pályája a pontnál van, és szintben a legközelebb esik y-hoz. */
+  deckAt(x, z, y) {
+    let best = null, bd = 1.6; this.hash.query(x, z, x, z, ({ e, i }) => {
+      const ax = e.X[i], az = e.Z[i], dx = e.X[i + 1] - ax, dz = e.Z[i + 1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz), h = lerp(e.Y[i], e.Y[i + 1], t), k = Math.abs(h - y) + d * 0.01;
+      if (d > e.spec.half + e.spec.walk + 0.1 || k > bd) return; bd = k; best = { e, i, t, s: (i + t) * e.ds, lat: ((x - px) * -dz + (z - pz) * dx) / (Math.hypot(dx, dz) || 1), d, y: h, flag: t < 0.5 ? e.flag[i] : e.flag[i + 1] };
+    }); return best;
+  }
+  onRoad(x, z, y, m = 0) { return !!this.carriage(x, z, y, m); }
 
   /** Igaz, ha a pont egyetlen út burkolatára/járdájára sem esik rá. */
   isClear(x, z, margin = 0) {

@@ -7,6 +7,7 @@ import { STATION_NAME } from '../config.js';
 import { BP } from '../terkep.js';
 import { BpData } from './bpadat.js';
 import { listCampuses } from './korhaz.js';
+import { stations } from './roadmesh.js';
 
 function frame(net, e, s, side) {
   const p = net.pose(e, 1, s, 0);
@@ -38,7 +39,7 @@ function place(net, geo, taken, at, w, d) {
       if (dd < sd) { sd = dd; s = q; }
     }
     if (sd > FAR) continue;
-    if (BP) { let a = Infinity, b = -Infinity, up = 0; for (let i = Math.floor((s - w / 2 - 8) / e.ds); i <= Math.ceil((s + w / 2 + 8) / e.ds); i++) { const k = clamp(i, 0, e.n); a = Math.min(a, e.Y[k]); b = Math.max(b, e.Y[k]); up |= e.flag[k]; } if (up || b - a > 2.6) continue; }
+    let steep = 0; if (BP) { let a = Infinity, b = -Infinity, up = 0; for (let i = Math.floor((s - w / 2 - 8) / e.ds); i <= Math.ceil((s + w / 2 + 8) / e.ds); i++) { const k = clamp(i, 0, e.n); a = Math.min(a, e.Y[k]); b = Math.max(b, e.Y[k]); up |= e.flag[k]; } if (up || b - a > 2.6) continue; const m = (a + b) / 2, la = s - w / 2 - 4 - e.ta, lb = e.len - e.tb - s - w / 2 - 4, Y = (q) => net.pose(e, 1, q, 0).y; steep = Math.max(0, Math.abs(Y(e.ta) - m) - 0.15 - 0.05 * la, Math.abs(Y(e.len - e.tb) - m) - 0.15 - 0.05 * lb); } // a vízszintes telek és a kereszteződés közt is elférjen a szintkülönbség
     for (const side of [1, -1]) {
       const f = frame(net, e, s, side), l = { e, s, side, w, d, ...f };
       let free = 40, hs = [];
@@ -52,7 +53,7 @@ function place(net, geo, taken, at, w, d) {
       const c = lotPoint(l, 0, d / 2), obb = makeOBB(c[0], c[1], w / 2 + 2, d / 2 + 1, f.ux, f.uz);
       if (free < 2 || taken.some((t) => Math.hypot(t.x - obb.x, t.z - obb.z) < t.r + obb.r)) continue;
       const slope = Math.max(...hs) - Math.min(...hs);
-      const score = -sd - slope * 6 + Math.min(free, 25);
+      const score = -sd - steep * 2000 - slope * 6 + Math.min(free, 25);
       if (score > bs) { bs = score; best = { ...l, obb }; }
     }
   }
@@ -83,7 +84,10 @@ export function finishLot(net, l) {
   l.y = net.pose(l.e, 1, l.s, 0).y;
   const [x, z] = lotPoint(l, l.zone.u, l.zone.v);
   l.zx = x; l.zz = z;
-  l.gap = { side: l.side, s0: l.s - l.w / 2, s1: l.s + l.w / 2 };
+  // a behajtó addig tart, amíg az (esetleg ívben futó) út a telek előtt halad
+  const at = (s, w = 0) => { const p = net.pose(l.e, 1, s, l.side * (l.e.spec.half + w)), dx = p.x - l.x0, dz = p.z - l.z0; return [dx * l.ux + dz * l.uz, dx * l.vx + dz * l.vz, p.y - l.y]; }, end = (dir) => { let s = l.s; for (; Math.abs(s - l.s) < l.w; s += dir * 0.25) { const [u, v] = at(s + dir * 0.25); if (Math.abs(u) > l.w / 2 || v < -l.e.spec.walk) break; } return s; };
+  l.gap = { side: l.side, s0: end(-1), s1: end(1) };
+  l.front = () => { const st = stations(l.e).map((q) => q[0]).filter((s) => s >= l.gap.s0 - 0.03 && s <= l.gap.s1 + 0.03); return { edge: st.map((s) => at(s)), ends: [l.gap.s0, l.gap.s1].map((s) => at(s, l.e.spec.walk)) }; }; // az út szélének pontjai a telek felől: [u, v, magasság], és a két járdavég külső sarka
 }
 export function lotStrip(l) {
   const a = lotPoint(l, -l.w / 2 + 8, l.d / 2), b = lotPoint(l, l.w / 2 - 8, l.d / 2);
@@ -100,12 +104,15 @@ export function emitLot(gb, l, net) {
   };
   const box = (u, v, hl, hw, h0, h1, layer, col, o) => { const p = lotPoint(l, u, v); gb.box(p[0], y + h0, p[1], hl, hw, y + h1, l.ux, l.uz, layer, col, o); };
   const W = l.w / 2, white = [1, 1, 1];
-  flat(-W, 0, W, l.d, 0.02, L.ASPHALT, white, [0, 0, l.w / 12, l.d / 12]);
+  const { edge: F, ends: [K0, K1] } = l.front(), c0 = Math.max(0, F[0][1]), c1 = Math.max(0, F[F.length - 1][1]), V = Math.max(0, ...F.map((q) => q[1])) + 1.5, E = F[F.length - 1], at0 = [Math.max(-W - 2, Math.min(F[0][0], K0[0])), clamp(K0[1], c0 - 0.4, V - 0.1), 0.02], at1 = [Math.min(W + 2, Math.max(E[0], K1[0])), clamp(K1[1], c1 - 0.4, V - 0.1), 0.02], line = [...(at0[0] > -W ? [[-W, c0, 0.02]] : []), at0, ...F, at1, ...(at1[0] < W ? [[W, c1, 0.02]] : [])];
+  flat(-W, V, W, l.d, 0.02, L.ASPHALT, white, [0, V / 12, l.w / 12, l.d / 12]);
+  for (let i = 0; i < line.length - 1; i++) { // a telek eleje pontosan az úttest széléhez illeszkedik, ívben is
+    const p = line[i], q = line[i + 1]; if (Math.abs(q[0] - p[0]) < 0.01) continue; const a = P(...p), b = P(...q), c = P(clamp(q[0], -W, W), V, 0.02), d = P(clamp(p[0], -W, W), V, 0.02), uv = [(p[0] + W) / 12, p[1] / 12, (q[0] + W) / 12, V / 12];
+    if (flip) gb.quad(a, b, c, d, L.ASPHALT, white, uv, 0, [0, 1, 0]); else gb.quad(b, a, d, c, L.ASPHALT, white, uv, 0, [0, 1, 0]);
+  }
   // támfal a telek szélén, ha a környező terep mélyebben van
   const g = net.geo, wall = (u0, v0, u1, v1) => { const n = Math.ceil(Math.hypot(u1 - u0, v1 - v0) / 6); for (let i = 0; i < n; i++) { const a = P(u0 + ((u1 - u0) * i) / n, v0 + ((v1 - v0) * i) / n), b = P(u0 + ((u1 - u0) * (i + 1)) / n, v0 + ((v1 - v0) * (i + 1)) / n), lo = (p) => [p[0], Math.min(p[1] - 0.6, g.groundAt(p[0], p[2]) - 0.6), p[2]], up = (p) => [p[0], p[1] + 0.02, p[2]], q = [lo(a), lo(b), up(b), up(a)], d = (y - Math.min(q[0][1], q[1][1])) / 4; if (flip) q.reverse(); gb.quad(...q, L.STONE, [0.9, 0.88, 0.84], flip ? [0, d, 1.5, 0] : [0, 0, 1.5, d]); } };
-  wall(-W, 0, -W, l.d); wall(-W, l.d, W, l.d); wall(W, l.d, W, 0);
-  // az út íve és a telek közti rés kitöltése
-  flat(-W, -1.2, W, 0, -0.02, L.ASPHALT, white, [0, 0, l.w / 12, 0.1]);
+  wall(-W, c0, -W, l.d); wall(-W, l.d, W, l.d); wall(W, l.d, W, c1); if (F[0][0] > -W + 0.05) wall(F[0][0], c0, -W, c0); if (F[F.length - 1][0] < W - 0.05) wall(W, c1, F[F.length - 1][0], c1);
   const bay = (u, v, hu, hv, col) => { for (const [a, b, c, d] of [[-hu, -hv, hu, -hv + 0.15], [-hu, hv - 0.15, hu, hv], [-hu, -hv, -hu + 0.15, hv], [hu - 0.15, -hv, hu, hv]]) flat(u + a, v + b, u + c, v + d, 0.04, L.PLAIN, col, null); };
   if (l.type === 'service') { emitService(gb, l, { P, flat, box, bay, y }); return; }
   if (l.type === 'station') {

@@ -11,7 +11,7 @@ import { RoadNet } from './roadnet.js';
 import { Railway } from './railway.js';
 import { emitRail, emitCrossing, emitHall, hallWalls, hallAreas } from './railmesh.js';
 import { GeoB, rgb } from './geobuilder.js';
-import { stations, emitStrip, emitNode, resolveTrams, railPieces } from './roadmesh.js';
+import { stations, emitStrip, nodeSteps, resolveTrams, railPieces } from './roadmesh.js';
 import { placeLots, finishLot, lotStrip, emitLot, lotObstacles, lotPoint, SERVICE } from './lots.js';
 import { campusArea, campusRoofs, campusSolids, campusStrip, emitEntrance, emitGate } from './korhaz.js';
 import { PARKS, placeBuildings, buildingPlacer, emitBuilding } from './buildings.js';
@@ -23,6 +23,7 @@ import { Flora } from './flora.js';
 import { Signals } from './signals.js';
 import { RoadSigns } from './signs.js';
 import { M, U } from './materials.js';
+import { inside } from './terulet.js';
 import { labelTexture, priceTexture } from './textures.js';
 import { SpatialHash, makeOBB, circleOBB, clamp, lerp, smoothstep, fbm, noise2 } from '../core/utils.js';
 
@@ -58,6 +59,7 @@ export class World {
     // az átjáróknál megszakad a járda és a szegély
     for (const c of rail.level) this.gaps.set(c.e, [...(this.gaps.get(c.e) || []), ...[1, -1].map((side) => ({ side, s0: c.s - c.ext, s1: c.s + c.ext }))]);
     for (const l of real) if (l.gate) this.gaps.set(l.e, [1, -1].map((side) => ({ side, s0: l.e.len - 13, s1: l.e.len + 1 })));
+    for (const [e, L] of this.gaps) e.cuts = [...new Set(L.flatMap((g) => [g.s0, g.s1]))].sort((a, b) => a - b);
     this.station = this.lots.find((l) => l.type === 'station');
     this.hospitals = this.lots.filter((l) => l.type === 'hospital');
     await step(0.36, 'Terep igazítása…');
@@ -295,7 +297,7 @@ export class World {
     grp.add(this._terrain(t)); yield;
     const gb = new GeoB();
     for (const [e, a, b] of t.strips) { emitStrip(gb, net, e, a, b, this.gaps.get(e)); if (++k0 % 8 === 0) yield; }
-    for (const n of t.nodes) { emitNode(gb, net, n); if (n.signal) this.signals.emit(gb, n); if (n.border) this._borderPost(gb, n); yield; }
+    for (const n of t.nodes) { yield* nodeSteps(gb, net, n); if (n.signal) this.signals.emit(gb, n); if (n.border) this._borderPost(gb, n); yield; }
     for (const f of t.items) { f(gb); yield; }
     const g = gb.build(t.cx, t.cz); yield;
     if (g) { const m = new THREE.Mesh(g, M.static); m.castShadow = m.receiveShadow = true; grp.add(m); t.staticMesh = m; }
@@ -450,30 +452,38 @@ export class World {
     for (const m of this.signs) m.visible = Math.abs(m.position.x - cx) < 520 && Math.abs(m.position.z - cz) < 520;
   }
 
+  /** A kirajzolt csomópont területe a pontnál: úttest, járda vagy semmi. */
+  _area(x, z, y, e, out) {
+    for (const n of [e.a, e.b]) {
+      const q = n.area; if (!q || Math.abs(n.x - x) > q.r || Math.abs(n.z - z) > q.r) continue; const A = inside(q.A, x, z, q.ox, q.oz), W = !A && inside(q.W, x, z, q.ox, q.oz); if (!A && !W) continue;
+      const h = this.net.nodeHeight(n, x, z); if (Math.abs(h - y) > 2.5) continue; out.y = h + (W ? q.top : 0); out.type = W ? 'walk' : 'road'; return out;
+    }
+    return null;
+  }
   /**
    * Járófelület-magasság. y: a test jelenlegi magassága (híd/alagút szintjének eldöntéséhez).
    * out: {y, road (közeli útszakasz vagy null), type: 'road'|'walk'|'lot'|'ground'|'water'}
    */
   ground(x, z, y, out = {}) {
     const { net, geo } = this;
-    const nr = net.nearest(x, z, 26, y), rl = this.rail.nearest(x, z, 2.1);
+    let nr = net.nearest(x, z, 26, y); if (nr && Math.abs(nr.y - y) > 1.2) nr = net.deckAt(x, z, y) || nr; const rl = this.rail.nearest(x, z, 2.1);
     out.near = nr; out.type = 'ground';
     const t = geo.heightAt(x, z);
     out.y = t;
     if (nr) {
-      const a = Math.abs(nr.lat), sp = nr.e.spec, w = sp.half + sp.walk;
-      if (nr.flag && a < w + 0.6 && Math.abs(nr.y - y) < 4.5) { out.y = nr.y + (sp.walk && a > sp.half ? 0.16 : 0); out.type = a > sp.half ? 'walk' : 'road'; return out; }
+      const sp = nr.e.spec, w = sp.half + sp.walk, tip = nr.s < 0.01 || nr.s > nr.e.len - 0.01, a = tip ? Math.max(Math.abs(nr.lat), nr.d) : Math.abs(nr.lat); // az út végén túl a távolság számít
+      if (nr.flag && a < w + 0.6 && Math.abs(nr.y - y) < 4.5) { const c = a > sp.half ? net.carriage(x, z, nr.y) : null; out.y = c ? c.y : nr.y + (sp.walk && a > sp.half ? 0.16 : 0); out.type = a > sp.half && !c ? 'walk' : 'road'; return out; }
       if (!nr.flag) {
-        // csomópontok sík területe
-        for (const n of [nr.e.a, nr.e.b]) if (Math.hypot(n.x - x, n.z - z) < n.maxHalf + 3 && Math.abs(n.y - y) < 5) { out.y = n.y; out.type = 'road'; return out; }
-        if (a < sp.half + 0.1) { out.y = nr.y; out.type = 'road'; return out; }
+        const ar = this._area(x, z, y, nr.e, out); if (ar) return ar;
+        const e = nr.e, n = nr.s < e.ta ? e.a : nr.s > e.len - e.tb ? e.b : null, near = n && Math.hypot(n.x - x, n.z - z), h = n ? net.nodeHeight(n, x, z) : nr.y; // a csomópont saját, a karokhoz simuló felszíne
+        if (a < sp.half + (n && n.arms.length > 2 ? 0.9 : 0.1) || (n && n.rnd && near < n.rnd + 4)) { out.y = h; out.type = 'road'; return out; }
         const side = Math.sign(nr.lat);
         for (const l of this.lots) if (l.e === nr.e || Math.hypot(l.zx - x, l.zz - z) < 60) {
           const dx = x - l.x0, dz = z - l.z0, u = dx * l.ux + dz * l.uz, v = dx * l.vx + dz * l.vz;
-          if (Math.abs(u) < l.w / 2 && v > -0.5 && v < l.d) { out.y = l.y + 0.02; out.type = 'lot'; return out; }
+          if (Math.abs(u) < l.w / 2 && v < l.d && (v > -0.5 || (l.e === nr.e && this.inGap(nr.e, nr.s, side)))) { out.y = l.y + 0.02; out.type = 'lot'; return out; }
           if (l.pads) for (const d of l.pads) if (circleOBB(x, z, 0.05, d)) { out.y = l.y + 0.02; out.type = 'lot'; return out; }
         }
-        if (sp.walk && a < w && !this.inGap(nr.e, nr.s, side)) { out.y = nr.y + 0.16; out.type = 'walk'; return out; }
+        if (sp.walk && a < w && !this.inGap(nr.e, nr.s, side)) { const c = net.carriage(x, z, h); out.y = c ? c.y : h + 0.16; out.type = c ? 'road' : 'walk'; return out; } // a járda csak ott van meg, ahol nem ér bele másik út
       }
     }
     // vasúti pályatest: ágyazat, talpfák, hídpálya

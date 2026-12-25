@@ -60,7 +60,7 @@ export class BpNet extends RoadNet {
     }
     this._junctions();
     for (const n of this.nodes) { n.fast = n.arms.some((q) => q.e.spec.fast); n.mark = n.arms.filter((q) => q.e.cls !== 'drive').length > 2 && !n.rnd && n.arms.filter((q) => q.e.rank >= 2).length > 1; }
-    this._soften(); this.hash = new LazyHash(this); this._bridges();
+    if (!meta.sima) this._soften(); this.hash = new LazyHash(this); this._bridges();
   }
   /** A lejtők éles töréseinek lekerekítése, hogy a kocsi ne ugorjon meg rajtuk; a csomópontok és a hidak magassága nem változik. */
   _soften() {
@@ -69,11 +69,11 @@ export class BpNet extends RoadNet {
       if (sharp) for (let k = 0; k < 8; k++) { let p = Y[a - 1]; for (let i = a; i <= b; i++) { const y = Y[i]; if (!e.flag[i]) Y[i] = (p + 2 * y + Y[i + 1]) / 4; p = y; } }
     }
   }
-  /** Úttesten van-e a pont (a megadott magasság közelében)? */
-  onRoad(x, z, y, m = 0) { const r = this.nearest(x, z, 14, y); return !!r && r.d < r.e.spec.half + m; }
-  elevate(flats) { // a telkek előtt az út vízszintes
-    for (const { e, s0, s1 } of flats) {
-      const a = clamp(Math.floor(s0 / e.ds), 1, e.n - 1), b = clamp(Math.ceil(s1 / e.ds), a, e.n - 1), Y = e.Y; let s = 0; for (let i = a; i <= b; i++) s += Y[i]; s /= b - a + 1; const da = s - Y[a], db = s - Y[b], ka = Math.ceil((e.ta + 3) / e.ds), kb = e.n - Math.ceil((e.tb + 3) / e.ds);
+  elevate(flats) { // a telkek előtt és a vasúti átjáróban az út vízszintes; a két végéig legfeljebb G lejtéssel simul vissza
+    const G = 0.06; for (const { e, s0, s1 } of flats) {
+      const n = e.n, a = clamp(Math.floor(s0 / e.ds), 1, n - 1), b = clamp(Math.ceil(s1 / e.ds), a, n - 1), Y = e.Y, la = a * e.ds * G, lb = (n - b) * e.ds * G; let s = 0; for (let i = a; i <= b; i++) s += Y[i]; s /= b - a + 1;
+      const lo = Math.max(Y[0] - la, Y[n] - lb), hi = Math.min(Y[0] + la, Y[n] + lb); s = lo <= hi ? clamp(s, lo, hi) : (lo + hi) / 2;
+      const da = s - Y[a], db = s - Y[b], need = (d) => Math.ceil(Math.abs(d) / (G * e.ds)) + 1, ka = Math.max(0, Math.min(Math.ceil((e.ta + 3) / e.ds), a - need(da))), kb = Math.min(n, Math.max(n - Math.ceil((e.tb + 3) / e.ds), b + need(db)));
       for (let i = a; i <= b; i++) Y[i] = s; for (let i = ka; i < a; i++) Y[i] += (da * (i - ka)) / (a - ka); for (let i = kb; i > b; i--) Y[i] += (db * (kb - i)) / (kb - b);
     }
   }

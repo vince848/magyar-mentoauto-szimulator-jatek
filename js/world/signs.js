@@ -58,7 +58,7 @@ export class RoadSigns {
   constructor(world, scene) {
     this.world = world; this.scene = scene; this.cells = new Map(); this.boards = []; this.list = []; this.lazy = !!world.lazy; if (this.lazy) this._lots(); else this._collect(); this.tex = atlas();
     const m = (this.mat = new THREE.MeshStandardMaterial({ map: this.tex, emissiveMap: this.tex, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.5, metalness: 0 })); this.bmat = []; void m;
-    const by = new Map(); for (const s of this.list) { const k = Math.floor(s.x / CS) + ':' + Math.floor(s.z / CS); if (!by.has(k)) by.set(k, []); by.get(k).push(s); }
+    const by = new Map(); if (!this.lazy) for (const s of this.list) { /* igény szerinti betöltésnél a sort() szűri és sorolja be őket */ const k = Math.floor(s.x / CS) + ':' + Math.floor(s.z / CS); if (!by.has(k)) by.set(k, []); by.get(k).push(s); }
     for (const [k, L] of by) { const [i, j] = k.split(':').map(Number), cx = (i + 0.5) * CS, cz = (j + 0.5) * CS; this.cells.set(k, { cx, cz, L, mesh: null }); }
     this.t = 0;
   }
@@ -78,7 +78,7 @@ export class RoadSigns {
   }
   _collect() {
     const { net } = this.world; for (const n of net.nodes) this.node(n); for (const e of net.edges) this.edge(e); this._lots();
-    this._guide(); const solid = (x, z, r) => this.world.solids.query(x - r, z - r, x + r, z + r, (o) => (circleOBB(x, z, r, o) ? true : undefined)); this.boards = this.boards.filter((b) => !solid(b.x, b.z, b.w / 2)); this.list = this.list.filter((q) => !solid(q.x, q.z, 0.3));
+    this._guide(); const solid = (x, z, r) => this.world.solids.query(x - r, z - r, x + r, z + r, (o) => (circleOBB(x, z, r, o) ? true : undefined)); this.boards = this.boards.filter((b) => !solid(b.x, b.z, b.w / 2)); this.list = this.list.filter((q) => !solid(q.x, q.z, 0.3) && !net.onRoad(q.x, q.z, q.y, 0.25));
   }
   /** Csomópont táblái: elsőbbség, stop, főútvonal, zebra, körforgalom, behajtani tilos. */
   node(n) {
@@ -119,6 +119,11 @@ export class RoadSigns {
     for (const l of this.world.lots) if (l.type !== 'station' && !l.real) for (const dir of l.e.ow ? [1] : [1, -1]) { const s = dir === 1 ? l.s : l.e.len - l.s; this._put(l.type === 'hospital' ? 'hosp' : 'fuel', l.e, dir, Math.max((dir === 1 ? l.e.ta : l.e.tb) + 14, s - 78)); }
   }
   /** Útbaigazító táblák: minden irányhoz a legközelebbi és egy távolabbi úti cél. */
+  /** Nagy tábla helye az út mentén: ha ott egy szomszédos út futna, odébb kerül (step: merre), amíg szabad helyet talál. */
+  _clear(e, dir, s, lat, w, step) {
+    const { net } = this.world; for (let k = 0; k < 24; k++) { const q = s + step * k * 8; if (q < 20 || q > e.len - 20) break; const p = net.pose(e, dir, q, lat); if (![-0.5, 0, 0.5].some((t) => net.onRoad(p.x - p.tz * w * t, p.z + p.tx * w * t, p.y, 0.3))) return p; }
+    return net.pose(e, dir, s, lat);
+  }
   _guide() {
     const { net } = this.world, T = []; let bp = null; for (const n of net.nodes) if (!n.junction && n.edges.length > 2 && (!bp || Math.hypot(n.x - 200, n.z) < Math.hypot(bp.x - 200, bp.z))) bp = n; T.push(['Budapest', bp, 3]);
     const seen = new Set(); for (const n of net.nodes) if (n.town && n.town.center && !seen.has(n.town)) { seen.add(n.town); T.push([n.town.name, n.town.center, /Győr|Szeged|Debrecen|Pécs|Miskolc|Kecskemét|Székesfehérvár|Szombathely|Szolnok|Eger|Nyíregyháza/.test(n.town.name) ? 2 : 1]); }
@@ -128,7 +133,7 @@ export class RoadSigns {
       if (e.town || !['country', 'highway', 'avenue'].includes(e.cls) || e.len < 160) continue;
       for (const [n, dir] of [[e.a, -1], [e.b, 1]]) {
         const cap = n.city && !n.auto && Math.hypot(n.x, n.z) > 1200 && e.cls !== 'avenue' && !n.town; if (!n.town && !cap) continue; const name = n.town ? n.town.name : 'Budapest', hw = e.cls === 'highway', w = hw ? 4.6 : clamp(1.1 + name.length * 0.17, 1.9, 3.4);
-        for (const out of [false, true]) { const d = out ? -dir : dir, p = net.pose(e, d, out ? 66 : e.len - 72, e.spec.half + (hw ? 1.9 : 1.2) + w / 2); this.boards.push({ x: p.x, y: p.y, z: p.z, ry: Math.atan2(-p.tx, -p.tz), w, town: name, out, bg: hw ? '#0b57a4' : WHITE, hw, mesh: null }); }
+        for (const out of [false, true]) { const d = out ? -dir : dir, p = this._clear(e, d, out ? 66 : e.len - 72, e.spec.half + (hw ? 1.9 : 1.2) + w / 2, w, out ? 1 : -1); this.boards.push({ x: p.x, y: p.y, z: p.z, ry: Math.atan2(-p.tx, -p.tz), w, town: name, out, bg: hw ? '#0b57a4' : WHITE, hw, mesh: null }); }
       }
     }
     for (const n of net.nodes) {
@@ -138,7 +143,7 @@ export class RoadSigns {
         for (const b of n.arms) { if (b === a) continue; const m = b.e.a === n ? b.e.b : b.e.a, via = []; T.forEach(([name, , big], i) => { const dn = dist[i].get(n) ?? 1e9, dm = dist[i].get(m) ?? 1e9; if (Math.abs(dn - dm - b.e.len) < 1 && dn > 200) via.push([name, dn, big]); }); if (!via.length) continue; via.sort((p, q) => p[1] - q[1]); const near = via[0], far = via.filter((v) => v !== near && v[2] > 1)[0];
           const o = net.pose(b.e, b.dir, b.dir === 1 ? b.e.ta : b.e.tb, 0, {}), cr = inn.tx * o.tz - inn.tz * o.tx, dt = inn.tx * o.tx + inn.tz * o.tz, ang = Math.atan2(cr, dt), way = ang > 0.55 ? 'r' : ang < -0.55 ? 'l' : 'u'; rows.push({ way, names: far ? [near, far] : [near], hw: b.e.cls === 'highway' }); }
         if (!rows.length) return; rows.sort((p, q) => 'ulr'.indexOf(p.way) - 'ulr'.indexOf(q.way)); const s = end - (hw ? 130 : 75), S = Math.max((dir === 1 ? e.ta : e.tb) + 20, s), i = clamp(Math.round((dir === 1 ? S : e.len - S) / e.ds), 0, e.n); if (e.flag[i]) return;
-        const w = hw ? 5.2 : 3.3, p = net.pose(e, dir, S, e.spec.half + (hw ? 1.9 : 1.2) + w / 2); this.boards.push({ x: p.x, y: p.y, z: p.z, ry: Math.atan2(-p.tx, -p.tz), w, rows, bg: hw ? '#0b57a4' : '#0c6b3c', hw, mesh: null });
+        const w = hw ? 5.2 : 3.3, p = this._clear(e, dir, S, e.spec.half + (hw ? 1.9 : 1.2) + w / 2, w, -1); this.boards.push({ x: p.x, y: p.y, z: p.z, ry: Math.atan2(-p.tx, -p.tz), w, rows, bg: hw ? '#0b57a4' : '#0c6b3c', hw, mesh: null });
       });
     }
   }

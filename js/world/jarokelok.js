@@ -52,7 +52,7 @@ export class Walkers {
       const q = net.nearest(x, z, 26, null, (e) => e.spec.walk > 0 && !e.tunnel); if (!q || q.flag || q.s < q.e.ta + 4 || q.s > q.e.len - q.e.tb - 4) continue;
       const out = this.world.geo.kindAt ? this.world.geo.kindAt(q.x ?? x, q.z ?? z) : 2; if (out > 2 && Math.random() < 0.6) continue; // kertvárosban kevesebben járnak
       const v = Math.floor(Math.random() * WHO.length), W = WHO[v], w = { v, e: q.e, s: q.s, side: Math.random() < 0.5 ? 1 : -1, dir: Math.random() < 0.5 ? 1 : -1, dl: (Math.random() - 0.5) * 0.12, sp: W.old ? 0.8 + Math.random() * 0.2 : 1.1 + Math.random() * 0.45, stand: Math.random() < (W.pose ? 0.45 : 0.1) ? 4 + Math.random() * 14 : 0, ph: Math.random() * 6.28, am: 0, top: TC[Math.floor(Math.random() * TC.length)], pant: PC[Math.floor(Math.random() * PC.length)], k: (W.female ? 0.94 : 1) * (0.95 + Math.random() * 0.09), hd: 0, off: 0, x: 0, y: 0, z: 0 };
-      this._at(w); if (near ? false : Math.hypot(w.x - px, w.z - pz) < 85) continue; if (this._hit(w)) continue; w.hd = this._head(w); this.list.push(w); return true;
+      this._at(w); if (near ? false : Math.hypot(w.x - px, w.z - pz) < 85) continue; if (this._hit(w) || net.onRoad(w.x, w.z, w.y, 0.25)) continue; w.hd = this._head(w); this.list.push(w); return true;
     }
     return false;
   }
@@ -71,7 +71,7 @@ export class Walkers {
       if (w.stand > 0) w.stand -= dt; if (danger) { w.flee = 0.9; w.fd = lt > 0 === w.tx * ch - w.tz * sh > 0 ? 1 : -1; }
       if (w.flee > 0) { w.flee -= dt; sp = 2.6; w.off = damp(w.off, 0.45, 5, dt); if (w.fd) w.dir = w.dir; } else w.off = damp(w.off, 0, 1.2, dt);
       w.s += w.dir * sp * dt; const lo = w.e.ta + 1.5, hi = w.e.len - w.e.tb - 1.5; if (w.s < lo) { w.s = lo; w.dir = 1; } if (w.s > hi) { w.s = hi; w.dir = -1; }
-      this._at(w); const k = d < 7 ? circleOBB(w.x, w.z, 0.4, pl.obb) : null; if (k) { w.x += k.nx * k.depth; w.z += k.nz * k.depth; }
+      this._at(w); if (sp > 0 && this.world.net.onRoad(w.x, w.z, w.y, 0.2)) { w.s -= w.dir * sp * dt; if (w.flee > 0) w.stand = 0.3; else w.dir = -w.dir; this._at(w); } const k = d < 7 ? circleOBB(w.x, w.z, 0.4, pl.obb) : null; if (k) { w.x += k.nx * k.depth; w.z += k.nz * k.depth; }
       let hd = this._head(w); if (w.stand > 0) hd += w.side * -1.2; w.hd += clamp(wrapAngle(hd - w.hd), -4.2 * dt, 4.2 * dt); w.am = damp(w.am, sp > 0 ? 0.62 + sp * 0.24 : 0, 6, dt); w.ph = (w.ph + (sp * dt * 6.283) / (1.16 + sp * 0.2)) % 6.2832;
     }
   }
