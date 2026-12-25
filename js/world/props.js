@@ -48,20 +48,23 @@ export function scatterTrees(world, tile, density) {
     if (h < 3 || geo.shoreAt(x, z) < 10 || !net.isClear(x, z, urban ? 2.2 : 4.5) || blocked(x, z, 2.6)) continue;
     if (shrub) { trees.push({ k: 5, x, y: h, z, s: r.range(0.65, 1.35), r: r() * 6.28, hk: r.range(0.8, 1.15) }); continue; }
     const con = noise2(x / 300 + 5, z / 300) + (h - 60) / 220, q = r();
-    kind = !urban && r() < con * 0.9 - 0.12 ? 1 : !urban && r() < 0.1 ? 2 : q < 0.3 ? 0 : q < 0.58 ? 6 : q < 0.84 ? 3 : 4;
-    trees.push({ k: kind, x, y: h, z, s: r.range(0.8, 1.5) * (urban && !park ? 0.85 : 1.15), r: r() * 6.28, hk: r.range(0.92, 1.16) });
+    // erdőben magasabb, karcsúbb fák; parkban, réten a terebélyes tölgy is elfér
+    kind = !urban && r() < con * 0.9 - 0.12 ? 1 : !urban && r() < 0.06 ? 2 : q < 0.34 ? 0 : q < 0.66 ? 3 : q < 0.84 ? 4 : 0;
+    if ((park || (!urban && geo.forestAt(x, z) < 0.25)) && r() < 0.45 && net.isClear(x, z, 8) && !blocked(x, z, 8.5) && !trees.some((t) => t.k !== 5 && Math.hypot(t.x - x, t.z - z) < 7)) kind = 6;
+    if (urban && !park && kind === 0 && blocked(x, z, 4.2)) kind = 3;
+    trees.push({ k: kind, x, y: h, z, s: kind === 6 ? r.range(0.8, 1.05) : kind === 2 ? r.range(0.85, 1.1) : r.range(0.72, 1.3) * (urban && !park ? 0.8 : 1.06), r: r() * 6.28, hk: r.range(0.94, 1.14) });
   }
   // utcai fasorok
   for (const { e, i } of tile.samples) {
     if (e.cross && e.cross.some((c) => !c.over && Math.abs(c.s - i * e.ds) < 34)) continue; // szabad rálátás az átjáróra
-    if (e.flag[i] || !e.spec.walk) { if (e.cls === 'country' && !e.flag[i] && i % 2 === 0 && noise2(e.id * 3.1, i / 22) > 0.56) for (const sd of [-1, 1]) { const p = net.pose(e, 1, i * e.ds, sd * 9.5); if (geo.shoreAt(p.x, p.z) > 14 && net.isClear(p.x, p.z, 3) && !blocked(p.x, p.z, 1.5)) trees.push({ k: noise2(e.id * 7.7, 3) > 0.5 ? 2 : 3, x: p.x, y: geo.heightAt(p.x, p.z), z: p.z, s: r.range(0.9, 1.3), r: r() * 6, hk: r.range(0.95, 1.12) }); } continue; }
+    if (e.flag[i] || !e.spec.walk) { if (e.cls === 'country' && !e.flag[i] && i % 2 === 0 && noise2(e.id * 3.1, i / 22) > 0.56) for (const sd of [-1, 1]) { const p = net.pose(e, 1, i * e.ds, sd * 9.5); if (geo.shoreAt(p.x, p.z) > 14 && net.isClear(p.x, p.z, 3) && !blocked(p.x, p.z, 1.5)) trees.push({ k: noise2(e.id * 7.7, 3) > 0.5 ? 2 : 3, x: p.x, y: geo.heightAt(p.x, p.z), z: p.z, s: r.range(0.8, 1.05), r: r() * 6, hk: r.range(0.95, 1.12) }); } continue; }
     if (i % 2 || (e.cls === 'street' && hash2(e.id, 5) < 0.55)) continue;
     const s = i * e.ds;
     if (s < e.ta + 16 || s > e.len - e.tb - 16) continue;
     for (const sd of [-1, 1]) {
       if (hash2(e.id * 31 + i, sd) < 0.25 || world.inGap(e, s, sd, 5)) continue;
       const p = net.pose(e, 1, s, sd * (e.spec.half + 0.95));
-      trees.push({ k: hash2(e.id, 9) < 0.55 ? 3 : 6, x: p.x, y: p.y + 0.1, z: p.z, s: r.range(0.72, 0.95), r: r() * 6.28, hk: r.range(1, 1.18), street: true });
+      trees.push({ k: hash2(e.id, 9) < 0.55 ? 3 : 0, x: p.x, y: p.y + 0.1, z: p.z, s: r.range(0.72, 0.92) * (hash2(e.id, 9) < 0.55 ? 1 : 0.86), r: r() * 6.28, hk: r.range(1.04, 1.2), street: true });
     }
   }
   return trees;

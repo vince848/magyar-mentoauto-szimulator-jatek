@@ -2,80 +2,13 @@
 // Közel részletes, ágas fa látszik, távolabb ugyanannak a fának a képe; a kettő között fokozatos az átmenet.
 import * as THREE from 'three';
 import { U } from './materials.js';
-import { rng, clamp, lerp, hash2 } from '../core/utils.js';
+import { rng, clamp, hash2 } from '../core/utils.js';
+import { GRID, SPECIES, growTree } from './treegen.js';
 import { ORIGIN, localInstances, toOrigin } from './origin.js';
 
-const ATLAS = 2048, GRID = 4; // 4×4 mező, mezőnként 512 képpont
-export const CELL = { oak: 0, ash: 1, aspen: 2, pine: 3, barkOak: 4, barkPine: 5, barkBirch: 6, grass: 7, tree: 8 };
-/** Fajok: a kép mérete (m) és a törzs sugara. A sorrend egyben a képmezők sorrendje. */
-export const SPECIES = [
-  { n: 'tölgy', size: 9.2, leaf: 0, bark: 4, c: [0, 5.05, 0], r: [2.55, 2.3], tr: 0.23, fork: 2.3, cl: 19, card: 1.95, tint: [0.62, 0.7, 0.5], seed: 11 },
-  { n: 'lucfenyő', size: 9.6, leaf: 3, bark: 5, conifer: true, h: 9, tr: 0.19, tint: [0.62, 0.72, 0.66], seed: 5 },
-  { n: 'nyárfa', size: 10.4, leaf: 2, bark: 4, c: [0, 5.7, 0], r: [1.12, 4.1], tr: 0.18, fork: 1.5, cl: 20, card: 1.45, tint: [0.62, 0.72, 0.5], up: 1.1, seed: 23 },
-  { n: 'kőris', size: 9.6, leaf: 1, bark: 4, c: [0, 5.45, 0], r: [2.15, 2.95], tr: 0.2, fork: 2.2, cl: 20, card: 1.9, tint: [0.72, 0.78, 0.6], seed: 37 },
-  { n: 'nyír', size: 9.3, leaf: 2, bark: 6, c: [0, 5.2, 0], r: [1.7, 3.0], tr: 0.12, fork: 2.0, cl: 17, card: 1.5, tint: [0.74, 0.8, 0.55], up: -0.35, seed: 41 },
-  { n: 'bokor', size: 3.7, leaf: 1, bark: 4, c: [0, 0.85, 0], r: [1.05, 0.72], tr: 0, fork: 0, cl: 17, card: 1.0, tint: [0.6, 0.68, 0.5], seed: 53 },
-  { n: 'tölgy 2', size: 9, leaf: 0, bark: 4, c: [0.15, 4.7, 0.1], r: [2.9, 1.95], tr: 0.26, fork: 1.9, cl: 20, card: 1.9, tint: [0.56, 0.66, 0.46], seed: 77 },
-];
+const ATLAS = 2048; // 4×4 mező, mezőnként 512 képpont
+export const CELL = { round: 0, ash: 1, aspen: 2, pine: 3, barkOak: 4, barkPine: 5, barkBirch: 6, grass: 7, tree: 8 };
 export const DROP = 0.3; // ennyivel a talaj alatt kezdődik a kép
-
-// ───────── a fák felépítése ─────────
-class Plant {
-  constructor(seed) { this.r = rng(seed); this.p = []; this.n = []; this.uv = []; this.c = []; this.i = []; }
-  vert(x, y, z, nx, ny, nz, cell, u, v, c) {
-    const m = 0.012; u = clamp(u, m, 1 - m); v = clamp(v, m, 1 - m);
-    this.p.push(x, y, z); this.n.push(nx, ny, nz); this.uv.push(((cell % GRID) + u) / GRID, (Math.floor(cell / GRID) + 1 - v) / GRID); this.c.push(c[0], c[1], c[2]); return this.p.length / 3 - 1;
-  }
-  /** Kérges ág a megadott pontok mentén. */
-  tube(pts, rad, sides, cell, shade) {
-    let prev = null, l = 0;
-    pts.forEach((q, k) => {
-      const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)]; let dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2]; const L = Math.hypot(dx, dy, dz) || 1; dx /= L; dy /= L; dz /= L;
-      let ux = -dz, uz = dx; const ul = Math.hypot(ux, uz); if (ul < 0.05) { ux = 1; uz = 0; } else { ux /= ul; uz /= ul; } const wx = dy * uz, wy = dz * ux - dx * uz, wz = -dy * ux; if (k) l += Math.hypot(q[0] - pts[k - 1][0], q[1] - pts[k - 1][1], q[2] - pts[k - 1][2]);
-      const t = l / 3.2, v = Math.abs(((t + 1) % 2) - 1), ring = [];
-      for (let i = 0; i <= sides; i++) { const f = (i / sides) * 6.2832, C = Math.cos(f), S = Math.sin(f), nx = ux * C + wx * S, ny = wy * S, nz = uz * C + wz * S, g = shade * (0.8 + 0.2 * (i % 2)); ring.push(this.vert(q[0] + nx * rad[k], q[1] + ny * rad[k], q[2] + nz * rad[k], nx, ny, nz, cell, 1 - Math.abs((i / sides) * 2 - 1), v, [g, g, g])); }
-      if (prev) for (let i = 0; i < sides; i++) this.i.push(prev[i], ring[i], ring[i + 1], prev[i], ring[i + 1], prev[i + 1]); prev = ring;
-    });
-  }
-  /** Lombos ágacska egy lapon. m: a csomó közepe, c: a korona közepe – ezekből adódik a lágy árnyalás. */
-  card(p, d, size, roll, cell, tint, m, c, droop = 0) {
-    let [dx, dy, dz] = d; const L = Math.hypot(dx, dy, dz) || 1; dx /= L; dy /= L; dz /= L; let ux = -dz, uy = 0, uz = dx; const ul = Math.hypot(ux, uz); if (ul < 0.05) { ux = 1; uz = 0; } else { ux /= ul; uz /= ul; }
-    const wx = dy * uz - dz * uy, wy = dz * ux - dx * uz, wz = dx * uy - dy * ux, C = Math.cos(roll), S = Math.sin(roll), sx = ux * C + wx * S, sy = uy * C + wy * S, sz = uz * C + wz * S, q = [];
-    for (const [a, b] of [[-0.5, -0.12], [0.5, -0.12], [0.5, 0.88], [-0.5, 0.88]]) {
-      const x = p[0] + (sx * a + dx * b) * size, y = p[1] + (sy * a + dy * b) * size - (b > 0 ? droop * size : 0), z = p[2] + (sz * a + dz * b) * size; let nx = (x - m[0]) * 0.8 + (x - c[0]) * 0.55, ny = (y - m[1]) * 0.8 + (y - c[1]) * 0.45 + 0.25, nz = (z - m[2]) * 0.8 + (z - c[2]) * 0.55; const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
-      q.push(this.vert(x, y, z, nx, ny, nz, cell, a + 0.5, b + 0.12, tint));
-    }
-    this.i.push(q[0], q[1], q[2], q[0], q[2], q[3]);
-  }
-  build() {
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setIndex(this.i); g.computeBoundingSphere(); return g;
-  }
-}
-/** Egy faj részletes geometriája. */
-export function growTree(sp) {
-  const T = new Plant(sp.seed), r = T.r, R = (a, b) => a + (b - a) * r();
-  if (sp.conifer) {
-    T.tube([[0, -0.6, 0], [0, 0.5, 0], [0.03, 3, 0.02], [0, 6, 0], [0, sp.h - 0.4, 0]], [sp.tr * 1.35, sp.tr, sp.tr * 0.8, sp.tr * 0.45, 0.02], 6, sp.bark, 0.75);
-    const W = 13; for (let k = 0; k < W; k++) {
-      const t = k / (W - 1), y = lerp(1.05, sp.h - 1.0, Math.pow(t, 0.92)), len = lerp(2.75, 0.85, Math.pow(t, 0.85)), n = Math.round(lerp(8, 4, t)), o = R(0, 6.28);
-      for (let i = 0; i < n; i++) { const a = o + (i / n) * 6.2832 + R(-0.2, 0.2), l = len * R(0.82, 1.08), el = lerp(-0.12, 0.75, t * t) + R(-0.1, 0.1), g = lerp(0.55, 0.95, t) * R(0.85, 1.1), d = [Math.cos(a), el, Math.sin(a)]; for (const w of [0.35, -0.35]) T.card([d[0] * 0.12, y + R(-0.12, 0.12), d[2] * 0.12], d, l, w + R(-0.15, 0.15), sp.leaf, sp.tint.map((q) => q * g), [0, y - 0.7, 0], [0, y - 1.4, 0], 0.1); }
-    }
-    for (const w of [0, 1.57]) T.card([0, sp.h - 1.3, 0], [0.02, 1, 0], 1.5, w, sp.leaf, sp.tint, [0, sp.h - 2, 0], [0, sp.h - 3, 0]);
-    return T.build();
-  }
-  const [cx, cy, cz] = sp.c, [rh, rv] = sp.r, G = 2.39996, bend = R(-0.18, 0.18), top = [cx + bend, cy + rv * 0.45, cz - bend];
-  if (sp.tr) T.tube([[0, -0.6, 0], [0, 0.25, 0], [bend * 0.4, sp.fork * 0.6, 0.02], [bend, sp.fork, -bend * 0.4], [(bend + top[0]) / 2, (sp.fork + top[1]) / 2, top[2] * 0.6], top], [sp.tr * 1.55, sp.tr, sp.tr * 0.86, sp.tr * 0.74, sp.tr * 0.42, sp.tr * 0.1], 7, sp.bark, 0.85);
-  for (let k = 0; k < sp.cl; k++) {
-    const f = (k + 0.5) / sp.cl, ny = 1 - 2 * f, h = Math.sqrt(1 - ny * ny), a = k * G + R(-0.25, 0.25), q = R(0.55, 0.78), m = [cx + Math.cos(a) * h * rh * q, cy + ny * rv * q, cz + Math.sin(a) * h * rh * q];
-    if (sp.tr) { const y0 = clamp(lerp(sp.fork * 0.9, m[1] - 0.5, 0.62), sp.fork * 0.75, top[1]), t = (y0 - sp.fork) / Math.max(0.1, top[1] - sp.fork), b0 = [lerp(bend, top[0], clamp(t, 0, 1)), y0, lerp(-bend * 0.4, top[2], clamp(t, 0, 1))], mid = [lerp(b0[0], m[0], 0.55), lerp(b0[1], m[1], 0.42), lerp(b0[2], m[2], 0.55)]; T.tube([b0, mid, m], [sp.tr * 0.26, sp.tr * 0.15, sp.tr * 0.05], 4, sp.bark, 0.6); }
-    const N = 8; for (let i = 0; i < N; i++) {
-      const u = R(-1, 1), w = Math.sqrt(1 - u * u), b = R(0, 6.28), v = [w * Math.cos(b), u, w * Math.sin(b)], o = [m[0] - cx, m[1] - cy, m[2] - cz], ol = Math.hypot(...o) || 1, d = [v[0] * 0.75 + (o[0] / ol) * 0.75, v[1] * 0.7 + (o[1] / ol) * 0.6 + 0.22 + (sp.up || 0), v[2] * 0.75 + (o[2] / ol) * 0.75], size = sp.card * R(0.82, 1.18), p = [m[0] + v[0] * 0.18, m[1] + v[1] * 0.18, m[2] + v[2] * 0.18];
-      const ex = [(p[0] + d[0] * size * 0.4 - cx) / rh, (p[1] + d[1] * size * 0.4 - cy) / rv, (p[2] + d[2] * size * 0.4 - cz) / rh], out = clamp(Math.hypot(...ex), 0, 1.2), ao = clamp(0.34 + 0.55 * out + 0.16 * ex[1], 0.3, 1.05) * R(0.88, 1.1);
-      T.card(p, d, size, R(0, 3.14), sp.leaf, [sp.tint[0] * ao * R(0.94, 1.08), sp.tint[1] * ao, sp.tint[2] * ao], m, [cx, cy, cz], sp.up < 0 ? 0.25 : 0.04);
-    }
-  }
-  return T.build();
-}
 
 // ───────── mintaatlasz ─────────
 /** Kicsinyített változatok, amelyekben a lomb távolról sem ritkul ki. */
@@ -100,7 +33,7 @@ async function picture(url) {
 /** Tartalék: rajzolt lomb, ha a képek nem érhetők el. */
 function sketch() {
   const c = document.createElement('canvas'); c.width = c.height = ATLAS; const g = c.getContext('2d', { willReadFrequently: true }), r = rng(9), W = ATLAS / GRID;
-  for (let k = 0; k < 15; k++) { const x = (k % GRID) * W, y = Math.floor(k / GRID) * W; if (k > 3 && k < 7) { g.fillStyle = k === 6 ? '#c9c8c2' : '#6b5642'; g.fillRect(x, y, W, W); continue; } for (let i = 0; i < 420; i++) { const t = r(), px = x + W / 2 + (r() - 0.5) * W * 0.7, py = y + W * (0.12 + 0.8 * t); g.fillStyle = `hsl(${95 + r() * 20},45%,${24 + r() * 18}%)`; g.beginPath(); g.ellipse(px, py, 15, 9, r() * 3, 0, 7); g.fill(); } }
+  for (let k = 0; k < 16; k++) { const x = (k % GRID) * W, y = Math.floor(k / GRID) * W; if (k > 3 && k < 7) { g.fillStyle = k === 6 ? '#c9c8c2' : '#6b5642'; g.fillRect(x, y, W, W); continue; } for (let i = 0; i < 420; i++) { const t = r(), px = x + W / 2 + (r() - 0.5) * W * 0.7, py = y + W * (0.12 + 0.8 * t); g.fillStyle = `hsl(${95 + r() * 20},45%,${24 + r() * 18}%)`; g.beginPath(); g.ellipse(px, py, 15, 9, r() * 3, 0, 7); g.fill(); } }
   return g.getImageData(0, 0, ATLAS, ATLAS).data;
 }
 /** A képek betöltése: noveny.jpg felső fele a szín, alsó fele az átlátszóság; talaj.jpg: fű és föld. */
