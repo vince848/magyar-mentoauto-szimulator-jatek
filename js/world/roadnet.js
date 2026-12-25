@@ -468,6 +468,7 @@ export class RoadNet {
       if (n === to.e.a) { const c = G[id] + to.s / speed(to.e); if (c < bestT) { bestT = c; endN = n; } }
       if (n === to.e.b) { const c = G[id] + (to.e.len - to.s) / speed(to.e); if (c < bestT) { bestT = c; endN = n; } }
       for (const e of n.edges) {
+        if (e.shut && e.known && e !== to.e) continue;
         const m = e.a === n ? e.b : e.a;
         const pe = prev[id] && prev[id].e;
         const g = G[id] + e.len / speed(e) + 1.2 + (pe && pe.name !== e.name ? 1.5 : 0) + (pe === e ? 12 : 0);

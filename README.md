@@ -45,6 +45,9 @@ Minden kapcsoló egérrel is kattintható, érintőképernyőn külön pedálok 
 - **Tank és kosz:** jobb felül látszik. Üres tankkal az autó megáll, ilyenkor kanna gázolaj kérhető. A TANK 24 kutaknál tankolni és mosatni lehet; a jobb felső mérőkre kattintva a navigáció odavezet.
 - **Navigáció:** útra festett nyilak nincsenek, a felső kártya, a kistérkép és a beszélt hang vezet. Szól a dugóról, a lezárásról és a vasúti átjáróról is.
 - **Lezárt szakaszok:** néhány villamosos úton bója zárja el a síneket, a jobb oldali kocsisor pedig csak lassan húzódik le.
+- **Véletlen események:** útépítés sávlezárással, karambol rendőrautóval, teljes útlezárás (a navigáció kerülőutat tervez) és lerobbant járművek. Mindig máshol vannak.
+- **Baleseti helyszínek:** az esethez illő jelenet: összetört autók, felborult kocsi, bicikli, motor, roller, létra, sérült, segítők, rendőrség.
+- **Valódi kórházak:** a budapesti mentőállomás és 17 kórház a valódi alaprajzával, behajtóval és sürgősségi bejárattal.
 - **Vezetőfülke:** a középső kijelző a navigáció, a kormány mögött a sebesség látszik, ezért nagy képernyőn ilyenkor eltűnik a kistérkép és a sebességmérő.
 - **Óvatosan:** sok ütközés, túl gyors kanyar vagy megcsúszás után a játék figyelmeztet. A szalagkorlát, a táblák és a kerítések szilárdak.
 - **Tükrök:** a fülkében a két külső és a belső tükör a valódi hátsó képet mutatja.
@@ -71,6 +74,8 @@ js/vehicles/          mentőautó (külső, fülke, fények, törlő), 14 járm�
                       (carbody.js: az autók karosszériája, carspecs.js: a 11 autótípus formája és méretei, cars.js: anyagok és kerekek,
                       cartypes.js: teherautók, buszok és a típuslista, fleet.js: fényezés, üveg, kerékforgás,
                       vanbody.js: a mentő karosszériája, livery.js: a mentő festése, cockpit.js: vezetőfülke)
+js/game/helyszin.js, kellek.js, people.js   baleseti helyszínek, roncsok, emberek
+js/traffic/esemenyek.js   véletlen lezárások és balesetek
 js/traffic/           sávgráf, forgalom, dugók, lezárások, bunkó sofőrök, villamosok, vonatok, szövegbuborékok
 js/game/              küldetések, navigáció, pénz, tankolás és mosás, szereplők
 js/audio/             motor, sziréna, kürt, eső (Web Audio) és a navigáció beszélt hangja

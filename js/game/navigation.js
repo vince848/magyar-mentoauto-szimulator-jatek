@@ -10,7 +10,7 @@ export const distText = (d) => { d = roundM(d); return d >= 1000 ? (d / 1000).to
 const STEPS = [[1000, 'Egy kilométer'], [800, 'Nyolcszáz méter'], [500, 'Ötszáz méter'], [400, 'Négyszáz méter'], [300, 'Háromszáz méter'], [200, 'Kétszáz méter'], [100, 'Száz méter'], [50, 'Ötven méter']];
 const KM = ['', 'egy', 'két', 'három', 'négy', 'öt'];
 const PLACE = { patient: ['a sérülthöz', 'A sérült'], hospital: ['a kórházhoz', 'A kórház'], base: ['az állomásra', 'Az állomás'], fuel: ['a benzinkúthoz', 'A benzinkút'], wash: ['az autómosóhoz', 'Az autómosó'] };
-export const ALERTS = { dugo: { text: 'Dugó', say: 'Vigyázz, dugó van előtted.' }, boja: { text: 'Lezárt sáv', say: 'Vigyázz, lezárás előtted. A villamospálya le van bójázva.' }, vonat: { text: 'Vasúti átjáró', say: 'Vigyázz, vasúti átjáró előtted.' } };
+export const ALERTS = { dugo: { text: 'Dugó', say: 'Vigyázz, dugó van előtted.' }, boja: { text: 'Lezárt sáv', say: 'Vigyázz, lezárás előtted. A villamospálya le van bójázva.' }, sav: { text: 'Sávlezárás', say: 'Vigyázz, lezárt sáv előtted.' }, baleset: { text: 'Baleset', say: 'Vigyázz, baleset előtted.' }, defekt: { text: 'Lerobbant jármű', say: 'Vigyázz, álló jármű előtted.' }, vonat: { text: 'Vasúti átjáró', say: 'Vigyázz, vasúti átjáró előtted.' } };
 
 export class Navigation {
   /** voice: beszélt hang (audio/voice.js) */

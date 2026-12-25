@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { LaneGraph } from './paths.js';
 import { Bubbles } from './bubbles.js';
 import { Works } from './works.js';
+import { Events } from './esemenyek.js';
 import { Fleet, wheelBlur, wheelTurn } from '../vehicles/fleet.js';
 import { M } from '../world/materials.js';
 import { S } from '../world/signals.js';
@@ -37,7 +38,7 @@ export class Traffic {
     this.graph = new LaneGraph(world.net);
     this.cars = []; this.target = 80; this.max = max; this.density = 1;
     this.extra = [];       // villamosok és egyéb akadályok OBB-i
-    this.jams = []; this.jamT = 4;
+    this.jams = []; this.jamT = 4; this.props = []; this.blocks = [];
     this.onHorn = null;    // (x, z, típus) => hang
     this.bubbles = new Bubbles(scene);
     this.fleet = new Fleet(scene, max); this.types = this.fleet.types;
@@ -53,7 +54,7 @@ export class Traffic {
     this.glow = new THREE.Points(gg, new THREE.PointsMaterial({ map: M.glow, size: 1.7, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false }));
     this.glow.frustumCulled = false; this.glow.renderOrder = 5; scene.add(this.glow);
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(0, 0, 0, 'YXZ'); this._p = new THREE.Vector3(); this._1 = new THREE.Vector3(1, 1, 1); this._c = new THREE.Color();
-    this.works = new Works(world, scene, this.graph); this.a = {}; this.b = {}; this.t = 0; this.spawnT = 0; this.touched = []; this.viewDist = 900; this.pace = 1; this.gripF = 1; this.route = null; this.routeI = 0; this.rejected = 0;
+    this.works = new Works(world, scene, this.graph); this.events = new Events(world, scene, this); this.a = {}; this.b = {}; this.t = 0; this.spawnT = 0; this.touched = []; this.viewDist = 900; this.pace = 1; this.gripF = 1; this.route = null; this.routeI = 0; this.rejected = 0;
   }
 
   // ───────── megjelenés, eltűnés ─────────
@@ -83,10 +84,11 @@ export class Traffic {
   count(k) { let n = 0; for (const c of this.cars) if (c.type === k) n++; return n; }
   _choose(seg, c) {
     if (seg.k === 1) return seg.b;
-    const ex = this.graph.exits(seg), W = c && c.tr ? (x) => x.w * Math.pow(Math.max(0.02, (1 + Math.cos(x.conn.ang)) / 2), 4) * (x.conn.b.e.spec.minor ? 0.01 : 1) : c && c.big ? (x) => x.w * (x.conn.b.work ? 0.04 : 1) : (x) => x.w; let sum = 0; // a kamion nem fordul be szűk helyre
+    const ex = this.graph.exits(seg), w0 = c && c.tr ? (x) => x.w * Math.pow(Math.max(0.02, (1 + Math.cos(x.conn.ang)) / 2), 4) * (x.conn.b.e.spec.minor ? 0.01 : 1) : c && c.big ? (x) => x.w * (x.conn.b.work ? 0.04 : 1) : (x) => x.w, W = (x) => (x.conn.b.e.shut ? 0 : w0(x)); let sum = 0; // a kamion nem fordul be szűk helyre
     for (const x of ex) sum += W(x);
+    if (sum <= 0) return this.graph.conn(seg, this.graph.lane(seg.e, -seg.dir, 0)); // minden irány lezárva: megfordul
     let r = Math.random() * sum;
-    for (const x of ex) if ((r -= W(x)) <= 0) return x.conn;
+    for (const x of ex) if ((r -= W(x)) <= 0 && !x.conn.b.e.shut) return x.conn;
     return ex[ex.length - 1].conn;
   }
   _plan(c) { c.n1 = this._choose(c.seg, c); c.n2 = this._choose(c.n1, c); }
@@ -115,7 +117,7 @@ export class Traffic {
       x = pl.x + Math.cos(a) * d + (pl.vx / sp) * lead; z = pl.z + Math.sin(a) * d + (pl.vz / sp) * lead;
     }
     const nr = this.net.nearest(x, z, near ? 20 : 90, null, (q) => q.cls !== 'drive');
-    if (!nr || (nr.e.spec.minor && !near && Math.random() < (nr.e.c === undefined ? 0.45 : nr.e.c >= 3 ? 0.25 : 0.75))) return false; // a nagyobb utakon nagyobb a forgalom
+    if (!nr || nr.e.shut || (nr.e.spec.minor && !near && Math.random() < (nr.e.c === undefined ? 0.45 : nr.e.c >= 3 ? 0.25 : 0.75))) return false; // a nagyobb utakon nagyobb a forgalom
     const dir = nr.e.ow || Math.random() < 0.5 ? 1 : -1, lanes = nr.e.spec.lanes.length, seg = this.graph.lane(nr.e, dir, (Math.random() * lanes) | 0);
     const s = (dir === 1 ? nr.s : nr.e.len - nr.s) - seg.t0;
     if (s < 9 || s > seg.len - 10 || this._onRail(seg, s, 12)) return false;
@@ -143,7 +145,7 @@ export class Traffic {
     }
     if ((this.jamT -= dt) > 0) return;
     this.jamT = 1.8;
-    const want = (this.density > 0.9 ? (this.target > 100 ? 5 : 4) : 3) - (this.net.spans ? 2 : 0); // a valódi, sűrű hálózaton a lámpáknál magától is feltorlódik a sor
+    const want = this.net.spans ? 1 : 2; // a valódi, sűrű hálózaton a lámpáknál magától is feltorlódik a sor
     if (this.jams.length < want) this._jam(pl);
   }
   _jam(pl) {
@@ -153,10 +155,10 @@ export class Traffic {
     }
     if (!e) { const a = Math.random() * 6.283, d = 170 + Math.random() * 200, nr = this.net.nearest(pl.x + Math.cos(a) * d, pl.z + Math.sin(a) * d, 80, null, (q) => q.cls !== 'drive'); if (!nr) return; e = nr.e; dir = e.ow || Math.random() < 0.5 ? 1 : -1; }
     const T = pl.target; if (T && T.e === e) return; // a célpont elé nem kerül dugó
-    if (e.tunnel || e.len < 80 || (e.keep && Math.random() < 0.7) || this.jams.some((j) => j.e === e) || (e.works && this.graph.lane(e, dir, 0).work) || (e.cls === 'country' && Math.random() < 0.55) || (e.spec.fast && Math.random() < 0.4) || (e.spec.minor && e.c < 3 && Math.random() < 0.8)) return;
+    if (e.shut || e.event || e.tunnel || e.len < 80 || (e.keep && Math.random() < 0.7) || this.jams.some((j) => j.e === e) || (e.works && this.graph.lane(e, dir, 0).work) || (e.cls === 'country' && Math.random() < 0.55) || (e.spec.fast && Math.random() < 0.4) || (e.spec.minor && e.c < 3 && Math.random() < 0.8)) return;
     const segs = e.spec.lanes.map((_, i) => this.graph.lane(e, dir, i)), head = segs[0].len - 1.2 - Math.random() * 6; this.graph.at(segs[0], head, 0, this.a);
     const d = Math.hypot(this.a.x - pl.x, this.a.z - pl.z); if (d < 110 || d > 420) return;
-    const j = { id: 'dugo' + NEXT++, e, dir, segs, head, x: this.a.x, z: this.a.z, t: 70 + Math.random() * 60, f: 1, len: Math.min(head - 10, 55 + Math.random() * 90), gates: segs.map(() => ({ open: false, t: Math.random() * 3 })) };
+    const j = { id: 'dugo' + NEXT++, e, dir, segs, head, x: this.a.x, z: this.a.z, t: 70 + Math.random() * 60, f: 1, len: Math.min(head - 10, 35 + Math.random() * 45), gates: segs.map(() => ({ open: false, t: Math.random() * 3 })) };
     segs.forEach((s, i) => { s.jam = { j, i }; this._fill(j, s, pl, 14); });
     this.jams.push(j);
   }
@@ -173,7 +175,42 @@ export class Traffic {
   /** Torlódások és bójás szakaszok a környéken, a navigáció figyelmeztetéseihez. */
   jamsNear(pl) {
     const L = this.jams.map((j) => ({ id: j.id, x: j.x, z: j.z })); for (const w of this.works.list) if (w.d < 900 && w.near) L.push({ id: w.id, x: w.x, z: w.z, kind: 'boja' });
+    for (const v of this.events.list) if (v.kind !== 'lezaras' && v.d < 900) L.push({ id: v.id, x: v.x, z: v.z, kind: v.kind });
     return L.filter((j) => Math.hypot(j.x - pl.x, j.z - pl.z) < 900);
+  }
+
+  // ───────── lezárások ─────────
+  /**
+   * Akadály az úton (roncs, bójasor): a járművek a szabad oldalon húznak el mellette. L: ütközőtestek; ha a szembejövő sávra kell átmenni, felváltva haladnak.
+   * Vissza: a lezárás leírója az unblock hívásához.
+   */
+  block(e, L, id = 'z' + NEXT++) {
+    const p = {}, b = { id, e, segs: [], x: 0, z: 0, dir: 1, t: 8, turn: 1, hold: 0 }; let a0 = 1e9, a1 = -1e9, l0 = 1e9, l1 = -1e9;
+    for (const o of L) for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const x = o.x + o.ux * o.hl * i - o.uz * o.hw * j, z = o.z + o.uz * o.hl * i + o.ux * o.hw * j; let s = 0, bd = 1e9; for (let k = 0; k <= e.n; k++) { const d = (e.X[k] - x) ** 2 + (e.Z[k] - z) ** 2; if (d < bd) { bd = d; s = k * e.ds; } } this.net.pose(e, 1, s, 0, p); const u = (x - p.x) * p.tx + (z - p.z) * p.tz, w = -(x - p.x) * p.tz + (z - p.z) * p.tx; a0 = Math.min(a0, s + u); a1 = Math.max(a1, s + u); l0 = Math.min(l0, w); l1 = Math.max(l1, w); }
+    const m = this.net.pose(e, 1, (a0 + a1) / 2, 0, p); b.x = m.x; b.z = m.z; b.s0 = a0; b.s1 = a1; const half = e.spec.half, W = 2.3;
+    for (const dir of e.ow ? [1] : [1, -1]) e.spec.lanes.forEach((off, i) => {
+      const seg = this.graph.lane(e, dir, i), lo = dir === 1 ? l0 : -l1, hi = dir === 1 ? l1 : -l0, s0 = (dir === 1 ? a0 : e.len - a1) - seg.t0, s1 = (dir === 1 ? a1 : e.len - a0) - seg.t0, clash = off + 1.15 > lo && off - 1.15 < hi, q = { b, s0, s1, lo, hi, side: 0, free: Infinity };
+      if (clash) { const L0 = lo + half, R0 = half - hi, own = lo - W > (e.ow ? -half : -0.2); q.side = own ? -1 : R0 > W + 0.4 ? 1 : L0 > W + 0.3 ? -1 : 0; if (!q.side) q.shut = true; else if (!own && q.side < 0) b.alt = true; }
+      (seg.blk ||= []).push(q); b.segs.push(seg);
+    });
+    this.blocks.push(b); return b;
+  }
+  unblock(b) { const i = this.blocks.indexOf(b); if (i >= 0) this.blocks.splice(i, 1); for (const s of b.segs) { s.blk = s.blk && s.blk.filter((q) => q.b !== b); if (!s.blk || !s.blk.length) s.blk = null; } if (b.e.shut === b) b.e.shut = null; }
+  /** A lerakott tárgyak helyéről eltűnnek a kocsik (a játékos ilyenkor messze jár). */
+  clearProps(L, pad = 1) { this.cars = this.cars.filter((c) => { const hit = L.some((o) => Math.abs(o.x - c.x) < 25 && Math.abs(o.z - c.z) < 25 && obbOverlap({ ...c.obb, hl: c.obb.hl + pad, hw: c.obb.hw + 0.3, r: c.obb.r + pad }, o)); if (hit) this.bubbles.drop(c); return !hit; }); }
+  /** Oldalirányú cél: rendesen a sávközép vagy a félrehúzódás, akadály mellett a szabad sáv. */
+  _goal(c) {
+    c.blk = false; const seg = c.seg; if (seg.k || !seg.blk || c.pass) return c.tdev; const h = c.w / 2 + 0.38, half = seg.e.spec.half;
+    for (const q of seg.blk) { if (c.s < q.s0 - (q.b.alt ? 17 : 24 + c.v) || c.s - c.tail > q.s1 + 0.6) continue; const T = seg.off + c.tdev; c.blk = true; if (T + h <= q.lo || T - h >= q.hi) return c.tdev; const side = q.side || (T > (q.lo + q.hi) / 2 ? 1 : -1), g = side < 0 ? Math.max(q.lo - h, -half + c.w / 2 + 0.1) : Math.min(q.hi + h, half - c.w / 2 + 0.3); return g - seg.off; }
+    return c.tdev;
+  }
+  /** Megállás a szűkület előtt: teljes zárásnál, illetve ha éppen a szembejövők haladnak. */
+  _hold(c, seg) {
+    for (const q of seg.blk) { const f = c.s + c.fo, d = q.s0 - (q.b.alt && !q.shut ? 21 : 9) - f; if (d < -2.5 || d > 60) continue; if (q.shut || (q.b.alt && (q.b.dir !== seg.dir || q.b.hold > 0))) return Math.max(0.05, d); } return null;
+  }
+  _blocks(dt) {
+    for (const b of this.blocks) { if (!b.alt) continue; let busy = 0; b.t -= dt; for (const s of b.segs) for (const q of s.blk) if (q.b === b) for (const c of s.cars) if (c.s + c.fo > q.s0 - 18.4 && c.s - c.tail < q.s1 + 14) busy++;
+      if (b.hold > 0) { if (busy) b.hold = Math.max(b.hold, 0.6); else b.hold -= dt; if (b.hold <= 0) { b.dir = -b.dir; b.t = 13; } } else if (b.t < 0) b.hold = 1.2; }
   }
 
   // ───────── érzékelés ─────────
@@ -191,7 +228,7 @@ export class Traffic {
     add(pl.obb, pl);
     c.gap = 999; c.lv = 0; c.lead = null;
     if (!near.length) return;
-    let seg = c.seg, q = 0, order = 0; const o = this.a, want = c.tdev - c.dev, ratio = c.v < 3 ? 0.5 : 0.2, sg = Math.sign(want), aw = Math.abs(want);
+    let seg = c.seg, q = 0, order = 0; const o = this.a, want = this._goal(c) - c.dev, ratio = c.v < 3 ? 0.5 : 0.2, sg = Math.sign(want), aw = Math.abs(want);
     const hitAt = (d) => {
       let s = c.s + front + d - q; while (s > seg.len && order < 2) { q += seg.len; s -= seg.len; seg = order === 0 ? c.n1 : c.n2; order++; }
       this.graph.at(seg, Math.min(s, seg.len), seg.k === 0 ? (seg === c.seg ? c.dev + sg * Math.min(aw, d * ratio) : c.dev * 0.4) : c.dev * 0.5, o);
@@ -360,8 +397,8 @@ export class Traffic {
         if (c.prev && c.prev.k === 1 && c.s < c.tail + 0.4) { (c.prev.node._in ||= []).push(c); this.touched.push(c.prev.node); } // a hátulja még a kereszteződésben
       } else (c.seg.node._in ||= []).push(c);
     }
-    this.works.update(dt, pl, this, this.trams); this._jams(dt, pl);
-    for (const w of this.works.list) if (w.near && w.d > 90 && (w.f = (w.f || 0) - dt) <= 0) { w.f = 0.5; const j = { head: w.segs[0].len - 2.6, len: 92 }; for (const s of w.segs) this._fill(j, s, pl, w.d > 230 ? 10 : 1); }
+    this.works.update(dt, pl, this, this.trams); this._jams(dt, pl); this._blocks(dt); if (pl.near) this.events.update(dt, pl);
+    for (const w of this.works.list) if (w.near && w.d > 90 && (w.f = (w.f || 0) - dt) <= 0) { w.f = 0.5; const j = { head: w.segs[0].len - 2.6, len: 52 }; for (const s of w.segs) this._fill(j, s, pl, w.d > 230 ? 10 : 1); }
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const c = this.cars[i], d = Math.hypot(c.x - pl.x, c.z - pl.z);
       if (d > 440 || (d > 300 && this.cars.length > want - 6 && !this._seen(c.x, c.z, pl, 460)) || (c.wait > 24 && d > 60 && !this._seen(c.x, c.z, pl, 330) && !(c.seg.jam && c.seg.k === 0)) || (this.cars.length > want + 26 && d > 260 && !this._seen(c.x, c.z, pl))) { this.bubbles.drop(c); this.cars.splice(i, 1); continue; }
@@ -380,7 +417,7 @@ export class Traffic {
     } else if (seg.k === 1 && Math.abs(seg.ang) > 0.5) c.ind = seg.ang > 0 ? 1 : -1;
     if (c.pass) c.ind = Math.sign(c.tdev - c.dev) || -1;
     v0 *= 1 + 0.025 * Math.sin(this.t * 0.23 + c.id * 2.1); // senki sem tart hajszálpontosan egy sebességet
-    const off = c.tdev - c.dev, aside = c.hit <= 0 && Math.abs(off) > 0.08 && (c.pass ? c.back <= 0 : (c.react > 0 || c.cutT > 0) && Math.abs(c.tdev) > 0.05); // állásból is gurulva, elkormányozva húzódik félre
+    const goal = this._goal(c), off = goal - c.dev, aside = c.hit <= 0 && Math.abs(off) > 0.08 && (c.pass ? c.back <= 0 : (c.react > 0 || c.cutT > 0) && Math.abs(c.tdev) > 0.05); // állásból is gurulva, elkormányozva húzódik félre
     if (aside && c.v < 1.6) v0 = clamp(v0, 1.1, 1.7);
     if (c.bold > 0) c.bold -= dt;
     if ((c.sense -= dt) <= 0) { c.sense = 0.09 + Math.random() * 0.05; this._look(c, pl); c.gate = true; c.rail = this._rail(c) ?? this._clear(c); if (seg.k === 0 && rest - front < 8 + (c.v * c.v) / 3.6) c.gate = this._mayEnter(c, c.n1, pl); }
@@ -399,6 +436,7 @@ export class Traffic {
       if (c.rail !== null) { stop = 'rail'; if (c.rail < gap) { gap = c.rail; lv = 0; } c.rail = Math.max(0.05, c.rail - c.v * dt); }
       if (seg.jam) { const { j, i } = seg.jam, d = j.head - c.s - front + (aside ? 2.6 : 0); if (d > -0.8 && !j.gates[i].open) { stop = 'jam'; if (d < gap) { gap = Math.max(0.05, d); lv = 0; } } }
     }
+    if (seg.k === 0 && seg.blk) { const d = this._hold(c, seg); if (d !== null) { stop = 'jam'; if (d < gap) { gap = Math.max(0.05, d); lv = 0; } } if (c.blk) v0 = Math.min(v0, 6.5); }
     let a;
     if (c.hit > 0) { c.hit -= dt; a = -7; }
     else if (c.delay > 0) { c.delay -= dt; a = -6; if (c.delay <= 0) c.sense = 0; }
@@ -426,8 +464,8 @@ export class Traffic {
     if (c.pass) { const o = c.pass.o, u = (o.x - c.x) * Math.sin(c.hd) + (o.z - c.z) * Math.cos(c.hd); if (u < -o.hl - c.l / 2 - 1 || (c.pass.t -= dt) < 0) { c.pass = null; c.tdev = 0; } else c.tdev = c.pass.dev; }
 
     // ── oldalirányú helyzet: csak gurulás közben, a kormányszög és az oldalgyorsulás határain belül ──
-    const urge = c.react > 0.3 || c.cutT > 0 ? 1.7 : 1, free = !c.pass && c.react <= 0 && c.cutT <= 0 && !seg.work, sway = free ? clamp((c.v - 4) / 6, 0, 1) * (0.1 * Math.sin(c.odo * 0.021 + c.id * 1.3) + 0.05 * Math.sin(c.odo * 0.057 + c.id)) : 0;
-    const want = c.tdev + sway - c.dev, wa = Math.abs(want), ratio = c.v < 3 ? 0.58 : lerp(0.58, 0.2, Math.min(1, (c.v - 3) / 5)), vlat = Math.min(c.v * ratio, 1.35 * urge), al = Math.max(0.75 * urge, 0) + (c.v < 3 ? 0.9 : 0);
+    const urge = c.react > 0.3 || c.cutT > 0 ? 1.7 : 1, free = !c.pass && c.react <= 0 && c.cutT <= 0 && !seg.work && !c.blk, sway = free ? clamp((c.v - 4) / 6, 0, 1) * (0.1 * Math.sin(c.odo * 0.021 + c.id * 1.3) + 0.05 * Math.sin(c.odo * 0.057 + c.id)) : 0;
+    const want = goal + sway - c.dev, wa = Math.abs(want), ratio = c.v < 3 ? 0.58 : lerp(0.58, 0.2, Math.min(1, (c.v - 3) / 5)), vlat = Math.min(c.v * ratio, 1.35 * urge), al = Math.max(0.75 * urge, 0) + (c.v < 3 ? 0.9 : 0);
     c.du += clamp(Math.sign(want) * Math.min(vlat, Math.sqrt(1.3 * al * wa), wa * 2.6) - c.du, -al * dt, al * dt); c.du = clamp(c.du, -vlat, vlat);
     // beszorulva „előre-hátra” állással jut ki, ahogy a szűk helyről szokás; ha már így sem megy, a helyén araszol kijjebb
     c.stuck = aside && (c.v < 0.12 || c.sh) ? c.stuck + dt : Math.max(0, c.stuck - dt * 2);
@@ -543,6 +581,7 @@ export class Traffic {
 
   /** Ütközések a játékossal. */
   collide(drive, onHit) {
+    for (const o of this.props) { if (Math.abs(o.x - drive.x) > 14 || Math.abs(o.z - drive.z) > 14 || Math.abs(o.y - drive.y) > 3) continue; const k = drive.hitVehicle(o, true); if (k && k.speed > 0.6) onHit(k.speed); }
     for (const c of this.cars) {
       const far = c.tr ? 22 : 11; if (Math.abs(c.x - drive.x) > far || Math.abs(c.z - drive.z) > far || Math.abs(c.y - drive.y) > 3) continue;
       if (c.tr) { const q = drive.hitVehicle(c.tr.obb, true); if (q && q.speed > 0.6) onHit(q.speed); }

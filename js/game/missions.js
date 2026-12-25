@@ -1,36 +1,42 @@
 // Küldetések: riasztás → helyszín → sérült felvétele → kórház → átadás → bázis vagy új riasztás.
 import * as THREE from 'three';
 import { person, lying, stretcher } from './people.js';
+import { buildScene, NEED } from './helyszin.js';
 import { NAV_COLORS } from './navigation.js';
 import { lotPoint } from '../world/lots.js';
 import { Economy, PAY } from './economy.js';
-import { clamp, lerp, smoothstep } from '../core/utils.js';
+import { circleOBB, clamp, lerp, smoothstep } from '../core/utils.js';
 
 const pick = (a) => a[(Math.random() * a.length) | 0];
 /** sev: súlyosság 1–3 (gyorsabban romlik az állapot, több pont jár érte). */
 const CASES = [
-  { title: 'Mellkasi fájdalom', d: 'szívinfarktus gyanúja', sev: 3, who: ['58 éves férfi', '64 éves nő', '71 éves férfi'] },
-  { title: 'Közúti baleset', d: 'gyalogost ütött el egy autó', sev: 3, who: ['34 éves férfi', '27 éves nő', '45 éves férfi'] },
+  { title: 'Mellkasi fájdalom', scene: 'mell', d: 'szívinfarktus gyanúja', sev: 3, who: ['58 éves férfi', '64 éves nő', '71 éves férfi'] },
+  { title: 'Közúti baleset', scene: 'gyalogos', d: 'gyalogost ütött el egy autó', sev: 3, who: ['34 éves férfi', '27 éves nő', '45 éves férfi'] },
+  { title: 'Közúti baleset', scene: 'karambol', d: 'két autó összeütközött, sérült sofőr', sev: 3, who: ['38 éves férfi', '29 éves nő', '51 éves férfi'] },
+  { title: 'Közúti baleset', scene: 'karambol', d: 'frontális ütközés, mellkasi sérülés', sev: 3, who: ['43 éves nő', '24 éves férfi', '60 éves férfi'] },
+  { title: 'Közúti baleset', scene: 'kamion', d: 'személyautó rohant teherautóba', sev: 3, who: ['33 éves férfi', '47 éves nő'] },
+  { title: 'Közúti baleset', scene: 'borult', d: 'felborult egy autó, a sofőr kiszabadult', sev: 3, who: ['22 éves férfi', '35 éves nő'] },
+  { title: 'Közúti baleset', scene: 'motor', d: 'motoros ütközött autóval, lábtörés', sev: 3, who: ['28 éves férfi', '41 éves férfi'] },
   { title: 'Eszméletvesztés', d: 'összeesett az utcán', sev: 3, who: ['52 éves nő', '66 éves férfi'] },
-  { title: 'Légzési nehézség', d: 'súlyos asztmás roham', sev: 3, who: ['23 éves nő', '41 éves férfi'] },
+  { title: 'Légzési nehézség', scene: 'legzes', d: 'súlyos asztmás roham', sev: 3, who: ['23 éves nő', '41 éves férfi'] },
   { title: 'Allergiás reakció', d: 'darázscsípés, duzzadó torok', sev: 3, who: ['36 éves férfi', '29 éves nő'] },
-  { title: 'Rollerbaleset', d: 'fejsérülés, zavart tudat', sev: 2, who: ['19 éves férfi', '25 éves nő'] },
-  { title: 'Kerékpáros baleset', d: 'kulcscsonttörés', sev: 2, who: ['31 éves férfi', '48 éves nő'] },
-  { title: 'Esés létráról', d: 'gerincsérülés gyanúja', sev: 2, who: ['55 éves férfi'] },
-  { title: 'Elesett idős ember', d: 'combnyaktörés gyanúja', sev: 2, who: ['82 éves nő', '79 éves férfi'] },
-  { title: 'Vajúdó kismama', d: 'tízperces fájások', sev: 2, who: ['30 éves nő', '26 éves nő'] },
+  { title: 'Rollerbaleset', scene: 'roller', d: 'fejsérülés, zavart tudat', sev: 2, who: ['19 éves férfi', '25 éves nő'] },
+  { title: 'Kerékpáros baleset', scene: 'bicikli', d: 'kulcscsonttörés', sev: 2, who: ['31 éves férfi', '48 éves nő'] },
+  { title: 'Esés létráról', scene: 'letra', d: 'gerincsérülés gyanúja', sev: 2, who: ['55 éves férfi'] },
+  { title: 'Elesett idős ember', scene: 'idos', d: 'combnyaktörés gyanúja', sev: 2, who: ['82 éves nő', '79 éves férfi'] },
+  { title: 'Vajúdó kismama', scene: 'kismama', d: 'tízperces fájások', sev: 2, who: ['30 éves nő', '26 éves nő'] },
   { title: 'Hőguta', d: 'magas láz, kiszáradás', sev: 1, who: ['68 éves nő', '20 éves férfi'], dry: true },
-  { title: 'Bokatörés', d: 'elcsúszott a járdán', sev: 1, who: ['44 éves nő', '17 éves fiú'] },
+  { title: 'Bokatörés', scene: 'boka', d: 'elcsúszott a járdán', sev: 1, who: ['44 éves nő', '17 éves fiú'] },
   { title: 'Lázgörcs', d: 'kisgyermek, 40 fokos láz', sev: 3, who: ['3 éves kislány', '2 éves kisfiú'], child: true },
-  { title: 'Leesett a mászókáról', d: 'kartörés a játszótéren', sev: 2, who: ['7 éves kisfiú', '9 éves kislány'], child: true },
+  { title: 'Leesett a mászókáról', scene: 'jatszoter', d: 'kartörés a játszótéren', sev: 2, who: ['7 éves kisfiú', '9 éves kislány'], child: true },
 ];
 
 /** Visszaszámláló: k × becsült menetidő + km × kilométer + indulási ráhagyás (mp). */
 export const LEG = { k: 2.7, km: 25, a: 80, b: 70 };
 
 export class Missions {
-  constructor(scene, world, nav, eco, hooks) {
-    Object.assign(this, { scene, world, nav, eco, hooks });
+  constructor(scene, world, nav, eco, hooks, traffic) {
+    Object.assign(this, { scene, world, nav, eco, hooks, traffic });
     this.state = 'base'; this.scope = 'vegyes'; this.score = 0; this.done = 0; this.lost = 0;
     this.job = null; this.t = 0; this.prompt = null; this.last = null;
     try { this.best = +localStorage.getItem('mento-rekord') || 0; } catch { this.best = 0; }
@@ -45,8 +51,8 @@ export class Missions {
     const cyl = new THREE.CylinderGeometry(1, 1, 1, 48, 1, true); cyl.translate(0, 0.5, 0);
     this.wall = new THREE.Mesh(cyl, this.beamMat); z.add(this.wall);
     // szereplők
-    this.actors = new THREE.Group(); scene.add(this.actors); this.actors.visible = false;
-    this.crew = [person({ top: 0xd8301f, pants: 0xc22a1c, vest: true, hair: 0x2a1d15 }), person({ top: 0xd8301f, pants: 0xc22a1c, vest: true, hair: 0x7a5a34 })];
+    this.actors = null; // az aktuális helyszín (helyszin.js)
+    this.crew = [person({ top: 0xd8301f, pants: 0xc22a1c, vest: true, hair: 0x2a1d15, beard: true }), person({ top: 0xd8301f, pants: 0xc22a1c, vest: true, hair: 0x7a5a34, female: true, bun: true })];
     this.stretcher = stretcher(); this.blanket = lying({ blanket: true }); this.blanket.position.y = 0.83; this.stretcher.add(this.blanket);
     this.helpers = new THREE.Group(); this.helpers.add(this.stretcher, ...this.crew); this.helpers.visible = false; scene.add(this.helpers);
     this.R = 6.5;
@@ -83,6 +89,7 @@ export class Missions {
       const e = pick(list); if (real && (Math.abs(e.x0 - pl.x) > far || Math.abs(e.z0 - pl.z) > far || (Math.hypot(e.x0 - 1000, e.z0) > 6500 && Math.random() < 0.6))) continue; const i = 2 + ((Math.random() * (e.n - 3)) | 0), s = i * e.ds; if (e.works || e.flag[i] || s < e.ta + 14 || s > e.len - e.tb - 14) continue;
       const d = Math.hypot(e.X[i] - pl.x, e.Z[i] - pl.z); if (d < near * 0.6 || d > far) continue;
       if ([...this.world.gaps.get(e) || []].some((g) => s > g.s0 - 12 && s < g.s1 + 12)) continue;
+      if (e.shut || this._tight(e, s)) continue; // fa, oszlop, kapu ne essen a sérültre
       n++; const route = this.nav.plan(pl, { e, s }, pl.h); if (!route) continue;
       if (route.len > near && route.len < far) return { e, s, zone: z, route };
       if (!best || Math.abs(route.len - near) < Math.abs(best.route.len - near)) best = { e, s, zone: z, route };
@@ -90,11 +97,27 @@ export class Missions {
     return best;
   }
 
+  /** Van-e fa, lámpa vagy tábla a sérült helyén, az út bármelyik oldalán? */
+  _tight(e, s, only) {
+    const w = this.world, side = e.spec.half + (e.spec.walk ? 1.5 : 2.2), hit = (o, x, z, r) => (circleOBB(x, z, r, o) ? true : undefined);
+    for (const dir of only ? [only] : e.ow ? [1] : [1, -1]) for (const [a, r] of [[0, 1.5], [2.2, 0.8]]) { const p = w.net.pose(e, dir, (dir === 1 ? s : e.len - s) + a, side); for (const g of [w.treeSolids, w.solids, w.barriers]) if (g.query(p.x - r, p.z - r, p.x + r, p.z + r, (o) => hit(o, p.x, p.z, r))) return true; }
+    return false;
+  }
+
+  /** Közeledéskor, amikor a környék már felépült: ha fa, oszlop vagy ház állna a sérült helyén, odébb kerül az úton. */
+  _site(pl) {
+    const j = this.job, e = j.e, d = Math.hypot(j.x - pl.x, j.z - pl.z), t = this.world.tileAt(j.px, j.pz); if (d > 480 || !t || t.state !== 2) return; j.sited = true; if (d < 90 || !this._tight(e, j.s, j.dir)) return;
+    const { net } = this.world, need = NEED[j.scene] || 6, side = e.spec.half + (e.spec.walk ? 1.5 : 2.2), out = (s) => { const f = j.dir === 1 ? s : e.len - s, i = Math.round(s / e.ds); return f < e.ta + 20 || e.len - f < e.tb + need + 4 || e.flag[i] || (this.world.gaps.get(e) || []).some((g) => s > g.s0 - 6 && s < g.s1 + 6); };
+    for (let k = 1; k < 60; k++) { const s = j.s + (k & 1 ? 1 : -1) * Math.ceil(k / 2) * 1.5; if (s < 1 || s > e.len - 1 || out(s) || this._tight(e, s, j.dir)) continue;
+      const f = j.dir === 1 ? s : e.len - s, L = e.spec.lanes, z = net.pose(e, j.dir, f, L[L.length - 1]), p = net.pose(e, j.dir, f, side); Object.assign(j, { s, x: z.x, y: z.y, z: z.z, px: p.x, pz: p.z, py: this.world.ground(p.x, p.z, p.y).y, hd: Math.atan2(z.tx, z.tz) });
+      Object.assign(this.nav.target, { s, x: z.x, y: z.y, z: z.z }); this.nav.replan(pl); this._zone(z.x, z.y, z.z, 6.5, 'patient'); this._actors(); return; }
+  }
+
   alarm(pl) {
     if (!['base', 'done', 'toBase'].includes(this.state)) return false;
     const at = this._place(pl); if (!at) return false;
     const { net } = this.world, route = at.route, last = route.steps[route.steps.length - 1], e = at.e, dir = last.e === e ? last.dir : 1, s = dir === 1 ? at.s : e.len - at.s;
-    const c = pick(CASES.filter((q) => !q.dry || this.hooks.weather() === 'tiszta')), sp = e.spec, lane = sp.lanes[sp.lanes.length - 1], z = net.pose(e, dir, s, lane), side = sp.half + (sp.walk ? 1.5 : 2.2), p = net.pose(e, dir, s, side);
+    const c = pick(CASES.filter((q) => (!q.dry || this.hooks.weather() === 'tiszta') && (!q.scene || !NEED[q.scene] || (e.spec.half > 4.2 && (dir === 1 ? e.len - e.tb - at.s : at.s - e.ta) > NEED[q.scene] && s > e.ta + 20)))), sp = e.spec, lane = sp.lanes[sp.lanes.length - 1], z = net.pose(e, dir, s, lane), side = sp.half + (sp.walk ? 1.5 : 2.2), p = net.pose(e, dir, s, side);
     const gy = this.world.ground(p.x, p.z, p.y).y;
     this.job = { ...c, who: pick(c.who), e, s: at.s, dir, x: z.x, y: z.y, z: z.z, px: p.x, py: gy, pz: p.z, hd: Math.atan2(z.tx, z.tz), street: e.name + (e.town && e.town.zone !== 'bp' ? ` (${e.town.name})` : ''), name: e.name, cond: 100, t: 0, crashes: 0, bonus: 0, from: route.len };
     // a kórház már a hívásnál eldől, így előre látszik a teljes út és a fuvardíj
@@ -114,14 +137,11 @@ export class Missions {
   }
 
   _actors() {
-    const j = this.job, g = this.actors; g.clear(); g.visible = true; g.position.set(j.px, j.py, j.pz); g.rotation.y = j.hd;
-    const male = /férfi|fiú/.test(j.who), old = parseInt(j.who, 10) > 60, sc = j.child ? (parseInt(j.who, 10) < 5 ? 0.58 : 0.74) : male ? 1 : 0.94;
-    const look = { top: pick([0x9c3b34, 0x3d6b8c, 0x6f7d3c, 0xd0b48a, 0x5b4a78]), pants: pick([0x39424d, 0x4a4038, 0x6a6f76]), hair: old ? 0xc9c9c4 : pick([0x3b2a1e, 0x1e1712, 0x7b5630]) };
-    this.victim = lying({ ...look, scale: sc }); this.victim.position.y = 0.02; this.victim.rotation.y = Math.random() * 0.8 - 0.4; g.add(this.victim);
-    this.folk = [person({ top: 0x2f7a5a, hair: 0x5b3a20 }), person({ top: 0xb3823a, pants: 0x3a3f4a, hair: 0x1d1612, scale: 0.95 })];
-    this.folk[0].position.set(-0.9, 0, 1.7); this.folk[0].rotation.y = Math.PI; this.folk[1].position.set(-1.0, 0, -0.5); this.folk[1].rotation.y = Math.PI / 2;
-    g.add(...this.folk);
+    this._clear(); this.actors = buildScene(this.scene, this.traffic.fleet, this.world, this.job); this.traffic.props.push(...this.actors.obbs);
+    const j = this.job, L = this.actors.obbs.filter((o) => o.hl > 1.2); if (L.length) this.actors.block = this.traffic.block(j.e, L, 'mentes'); this.traffic.clearProps(this.actors.obbs, 1.5);
   }
+  /** A helyszín lebontása: a roncsokat akkor viszik el, amikor a játékos már messze jár. */
+  _clear() { const a = this.actors; if (!a) return; const P = this.traffic.props; for (const o of a.obbs) { const i = P.indexOf(o); if (i >= 0) P.splice(i, 1); } if (a.block) this.traffic.unblock(a.block); a.dispose(); this.actors = null; }
 
   /** Kórház a beteghez: nem a szomszéd sarkon lévő, hanem a szabad ággyal rendelkezők közül az egyik, legalább jó másfél kilométerre. */
   _hospital(pl, child) {
@@ -158,7 +178,7 @@ export class Missions {
   /** Lejárt az idő: a beteg meghalt, nincs fuvardíj, és levonás jár érte. */
   _die() {
     const j = this.job; j.left = 0; j.cond = 0; this.eco.add(-PAY.death); this.lost++; this.last = { dead: true, title: j.title, who: j.who, street: j.street, hospital: j.hospital, kind: j.kind, pay: -PAY.death, balance: this.eco.money, t: j.t };
-    this.state = 'done'; this.zone.visible = this.actors.visible = this.helpers.visible = false; this.prompt = null; this.nav.clear(); this.job = null; this.hooks.event('died', this.last);
+    this.state = 'done'; this.zone.visible = this.helpers.visible = false; this.prompt = null; this.nav.clear(); this.job = null; this.hooks.event('died', this.last);
   }
   /** Pontlevonás (például letört sorompóért). */
   fine(p) { if (this.job) this.job.fine = (this.job.fine || 0) + p; }
@@ -168,15 +188,16 @@ export class Missions {
   }
 
   update(dt, pl) {
-    const j = this.job; this.time = (this.time || 0) + dt; this.prompt = null;
+    const j = this.job; this.time = (this.time || 0) + dt; this.prompt = null; if (this.state === 'toScene' && !j.sited) this._site(pl);
     // zóna animáció
     if (this.zone.visible) {
       this.dash.rotation.y += dt * 0.7; const b = 0.5 + 0.5 * Math.sin(this.time * 3.4);
       this.ringMat.opacity = lerp(0.35, 0.6, b); this.fillMat.opacity = lerp(0.04, 0.1, b); this.beamMat.uniforms.k.value = lerp(0.12, 0.24, b);
     }
-    if (this.actors.visible && this.folk) {
-      const w = this.time, f = this.folk; f[0].arms[0].rotation.z = 2.6 + Math.sin(w * 7) * 0.35; f[0].arms[1].rotation.z = -2.5 - Math.sin(w * 7 + 1) * 0.35;
-      const gx = pl.x - this.actors.position.x, gz = pl.z - this.actors.position.z; f[0].rotation.y = Math.atan2(gx, gz) - this.actors.rotation.y; f[1].arms[0].rotation.x = -0.6 + Math.sin(w * 2) * 0.1;
+    const A = this.actors; if (A) {
+      const d = Math.hypot(A.x - pl.x, A.z - pl.z), w = this.time; A.g.visible = d < 700; if (A.g.visible) A.update(dt, w);
+      if (this.state !== 'toScene' && this.state !== 'loading' && d > 330) this._clear();
+      else if (d < 160 && A.waver) { const f = A.waver, on = this.state === 'toScene'; f.arms[0].rotation.z = on ? 2.6 + Math.sin(w * 7) * 0.35 : 0; f.arms[1].rotation.z = on ? -2.5 - Math.sin(w * 7 + 1) * 0.35 : 0; f.rotation.y = Math.atan2(pl.x - A.x - f.position.x, pl.z - A.z - f.position.z); }
     }
     const inZone = this.zone.visible && Math.hypot(this.zone.position.x - pl.x, this.zone.position.z - pl.z) < this.R, slow = pl.speed < 1.2;
     if (j && ['toScene', 'loading', 'toHospital', 'unloading'].includes(this.state)) {
@@ -201,14 +222,14 @@ export class Missions {
     // betöltés: a mentősök kimennek a hordággyal, felveszik a sérültet, visszatérnek; átadás: csak ki
     const u = p.inn ? (k < 0.38 ? smoothstep(0, 0.38, k) : k < 0.55 ? 1 : 1 - smoothstep(0.55, 1, k)) : smoothstep(0, 1, k), has = p.inn ? k > 0.48 : true;
     const x = lerp(p.a[0], p.b[0], u), z = lerp(p.a[1], p.b[1], u), y = lerp(p.y0, p.y1, u), out = p.inn ? k < 0.5 : true, h = Math.atan2(p.b[0] - p.a[0], p.b[1] - p.a[1]) + (out ? 0 : Math.PI);
-    this.helpers.position.set(x, y, z); this.helpers.rotation.y = h; this.blanket.visible = has; if (p.inn) this.victim.visible = !has;
+    this.helpers.position.set(x, y, z); this.helpers.rotation.y = h; this.blanket.visible = has; if (p.inn && this.actors) this.actors.victim.visible = !has;
     this.crew.forEach((c, i) => { c.position.set(0, 0, i ? 1.45 : -1.45); const w = Math.sin(this.t * 9) * 0.03; c.position.y = Math.abs(w); for (const a of c.arms) a.rotation.x = i ? 0.55 : -0.55; });
     this.progress = k;
     if (k < 1) return;
     this.helpers.visible = false; this.progress = 0;
     const j = this.job;
     if (p.inn) {
-      const l = this.hosp, r = this.nav.plan(pl, { e: l.e, s: l.s }, pl.h); this.actors.visible = false; this.state = 'toHospital';
+      const l = this.hosp, r = this.nav.plan(pl, { e: l.e, s: l.s }, pl.h); this.state = 'toHospital';
       this._leg('hospital', r || { len: j.total - j.from, time: (j.total - j.from) / 11 }); j.from = j.total;
       this.nav.setTarget({ e: l.e, s: l.s, x: l.zx, y: l.y, z: l.zz, kind: 'hospital', name: l.name }, pl); this._zone(l.zx, l.y, l.zz, 6.5, 'hospital');
       this.hooks.event('loaded', j);

@@ -101,7 +101,7 @@ export class MapView {
       g.fillStyle = '#fff'; g.beginPath(); g.roundRect(p[0] - q, p[1] - q, q * 2, q * 2, 4 * u); g.fill(); g.fillStyle = '#d6232b'; g.fillRect(p[0] - q * 0.2, p[1] - q * 0.68, q * 0.4, q * 1.36); g.fillRect(p[0] - q * 0.68, p[1] - q * 0.2, q * 1.36, q * 0.4);
     }
     if (!o.big || s / u > 0.11) for (const l of this.services ||= this.world.lots.filter((q) => q.type === 'service')) { const p = edge(P(l.zx, l.zz), false); if (p) this._pin(g, p[0], p[1], (o.big ? 7 : 8.5) * u, '#f08a1d', 'kut'); }
-    for (const a of o.alerts || []) { const p = edge(P(a.x, a.z), false); if (p) this._pin(g, p[0], p[1] - 4 * u, 11 * u, { dugo: '#e5352d', boja: '#f59a1b', vonat: '#33405a' }[a.kind], a.kind, true); }
+    for (const a of o.alerts || []) { const p = edge(P(a.x, a.z), false); if (p) this._pin(g, p[0], p[1] - 4 * u, 11 * u, { dugo: '#e5352d', boja: '#f59a1b', sav: '#f59a1b', baleset: '#c4161f', defekt: '#f59a1b', lezaras: '#c4161f', vonat: '#33405a' }[a.kind], a.kind, true); }
     const st = this.world.station, sp = edge(P(st.zx, st.zz), false);
     if (sp) { const q = 8.5 * u; g.fillStyle = '#1fa45b'; g.beginPath(); g.roundRect(sp[0] - q, sp[1] - q, q * 2, q * 2, 4 * u); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(sp[0], sp[1] - q * 0.7); g.lineTo(sp[0] + q * 0.7, sp[1]); g.lineTo(sp[0] + q * 0.45, sp[1]); g.lineTo(sp[0] + q * 0.45, sp[1] + q * 0.62); g.lineTo(sp[0] - q * 0.45, sp[1] + q * 0.62); g.lineTo(sp[0] - q * 0.45, sp[1]); g.lineTo(sp[0] - q * 0.7, sp[1]); g.fill(); }
     if (o.target) {
@@ -138,7 +138,9 @@ export class MapView {
     g.fillStyle = g.strokeStyle = '#fff'; g.lineWidth = r * 0.17; g.lineJoin = g.lineCap = 'round'; const k = r / 10; g.scale(k, k); g.lineWidth = 1.7;
     if (kind === 'kut') { g.fillRect(-4.6, -5, 6, 10); g.fillStyle = col; g.fillRect(-3.4, -3.6, 3.6, 3); g.beginPath(); g.moveTo(1.4, -1); g.lineTo(3.4, 0); g.lineTo(3.4, 3.4); g.lineTo(5.2, 3.4); g.lineTo(5.2, -2.4); g.lineTo(3.2, -4.6); g.stroke(); }
     if (kind === 'dugo') for (const dy of [-3.6, 2.2]) { g.beginPath(); g.roundRect(-5, dy - 0.6, 10, 3.4, 1.2); g.fill(); g.beginPath(); g.roundRect(-3, dy - 2.8, 6, 3.4, 1.4); g.fill(); }
-    if (kind === 'boja') { g.beginPath(); g.moveTo(-1, -5.6); g.lineTo(1, -5.6); g.lineTo(3.6, 4); g.lineTo(-3.6, 4); g.fill(); g.fillRect(-5.4, 4, 10.8, 1.8); g.fillStyle = col; g.fillRect(-2.1, -1.8, 4.2, 2); }
+    if (kind === 'boja' || kind === 'sav') { g.beginPath(); g.moveTo(-1, -5.6); g.lineTo(1, -5.6); g.lineTo(3.6, 4); g.lineTo(-3.6, 4); g.fill(); g.fillRect(-5.4, 4, 10.8, 1.8); g.fillStyle = col; g.fillRect(-2.1, -1.8, 4.2, 2); }
+    if (kind === 'baleset' || kind === 'defekt') { g.beginPath(); g.roundRect(-1.3, -5.6, 2.6, 7.2, 1.2); g.fill(); g.beginPath(); g.arc(0, 4.3, 1.6, 0, 7); g.fill(); }
+    if (kind === 'lezaras') g.fillRect(-5.4, -1.6, 10.8, 3.2);
     if (kind === 'vonat') { g.beginPath(); g.moveTo(-5, -5); g.lineTo(5, 5); g.moveTo(5, -5); g.lineTo(-5, 5); g.stroke(); }
     g.restore();
   }

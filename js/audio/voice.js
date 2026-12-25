@@ -28,6 +28,7 @@ export class Voice {
     if (!this.on || this.muted) return false;
     if (!this.raw || !this.ctx) { if (this.failed || !this.ctx) this._speech(text); return true; }
     if (this.busy && rank < this.rank) return false;
+    if (!keys.some((k) => CLIPS[k])) { if (this.busy) return false; this._speech(text); return true; } // nincs felvett hang: a böngésző olvassa fel
     this.stop(); this.rank = rank; const id = (this.id = (this.id || 0) + 1), list = keys.filter((k) => CLIPS[k]);
     this.end = this.ctx.currentTime + list.reduce((a, k) => a + CLIPS[k][2] / 1000, 0.1);
     Promise.all(list.map((k) => this._clip(k))).then((B) => {

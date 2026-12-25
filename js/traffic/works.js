@@ -5,17 +5,17 @@ import { makeOBB } from '../core/utils.js';
 import { M, U } from '../world/materials.js';
 import { S } from '../world/signals.js';
 
-const LAT = 3.28, SPAN = 118, STEP = 1.7, MAX = 10, HOLD = 34;
+const LAT = 3.28, SPAN = 80, STEP = 1.7, MAX = 10, HOLD = 34;
 
 /** Gumitalpas, fényvisszaverő csíkos terelőkúp. */
-function coneGeometry() {
+export function coneGeometry() {
   const g = new Geo(), O = K(0xf2500a, 0, 0.6), W = K(0xf4f5f3, 0, 0.35), B = K(0x1b1c1e, 0, 0.9), n = 12, R = (y) => 0.15 - 0.125 * ((y - 0.05) / 0.7);
   g.box(-0.2, 0, -0.2, 0.2, 0.05, 0.2, B); const y = [0.05, 0.24, 0.38, 0.48, 0.6, 0.75], k = [O, W, O, W, O];
   for (let j = 0; j < 5; j++) for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, b = ((i + 1) / n) * 6.2832, P = (t, h) => [Math.cos(t) * R(h), h, Math.sin(t) * R(h)]; g.q(P(b, y[j]), P(a, y[j]), P(a, y[j + 1]), P(b, y[j + 1]), k[j]); }
   return g.build(0.6);
 }
 /** Piros-fehér műanyag terelőfal, 1,5 m. */
-function barrierGeometry(red) {
+export function barrierGeometry(red) {
   const g = new Geo(), C = red ? K(0xc3211d, 0, 0.45) : K(0xeef0ee, 0, 0.45), H = 0.74, p = [[0.24, 0], [0.24, 0.16], [0.1, 0.32], [0.08, H]];
   for (const s of [1, -1]) for (let i = 0; i < 3; i++) g.sq(s, [s * p[i][0], p[i][1], -H], [s * p[i][0], p[i][1], H], [s * p[i + 1][0], p[i + 1][1], H], [s * p[i + 1][0], p[i + 1][1], -H], C);
   g.q([-0.08, H, H], [0.08, H, H], [0.08, H, -H], [-0.08, H, -H], C);
@@ -23,18 +23,24 @@ function barrierGeometry(red) {
   return g.build(0.4);
 }
 /** Terelőtábla lámpával a szakasz elején. */
-function boardGeometry() {
+export function boardGeometry() {
   const g = new Geo(), W = K(0xf2f3f1, 0, 0.4), R = K(0xc3211d, 0, 0.4), B = K(0x1b1c1e, 0, 0.9), Y = K(0xffb21e, 0, 0.3, 0, 6);
   g.box(-0.2, 0, -0.35, 0.2, 0.1, 0.35, B); g.box(-0.13, 0.1, -0.02, 0.13, 1.1, 0.02, W);
   for (const d of [1, -1]) for (let i = 0; i < 4; i++) { const y = 0.12 + i * 0.25, a = [-0.13, y, d * 0.024], b = [0.13, y + 0.1, d * 0.024], c = [0.13, y + 0.2, d * 0.024], e = [-0.13, y + 0.1, d * 0.024]; if (d > 0) g.q(a, b, c, e, R); else g.q(e, c, b, a, R); }
   g.tube(0, 1.22, -0.05, 0.05, 0.1, Y, 12); return g.build(0.4);
 }
 
+/** Villogó lámpás kellékek közös anyaga. */
+export function worksMaterial() {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
+  mat.onBeforeCompile = (s) => { s.uniforms.uTime = U.uTime; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aM; varying float vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL = aM.w;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime; varying float vL;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vL > .5) totalEmissiveRadiance += vec3(1., .55, .05) * (.25 + 2.6 * step(.5, fract(uTime * .9)));'); };
+  return mat;
+}
+
 export class Works {
   constructor(world, scene, graph) {
     this.world = world; this.graph = graph; this.list = []; this.group = new THREE.Group(); scene.add(this.group);
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }); this.mat = mat;
-    mat.onBeforeCompile = (s) => { s.uniforms.uTime = U.uTime; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aM; varying float vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL = aM.w;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime; varying float vL;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vL > .5) totalEmissiveRadiance += vec3(1., .55, .05) * (.25 + 2.6 * step(.5, fract(uTime * .9)));'); };
+    const mat = (this.mat = worksMaterial());
     const cand = [];
     for (const e of world.net.edges) if (e.cls === 'tram' && !e.bridge && e.len > (world.lazy ? 150 : 118) && !(world.lazy && (e.decked || e.tunnel))) for (const dir of [1, -1]) { const n = dir === 1 ? e.b : e.a; if (n.signal && !(e.keep || []).some(([a, b]) => { const s0 = dir === 1 ? e.len - SPAN - 14 : 0, s1 = dir === 1 ? e.len : SPAN + 14; return b > s0 && a < s1; })) cand.push({ e, dir, n }); }
     // jól elosztva: mindig a már kiválasztottaktól legtávolabbi jön

@@ -90,7 +90,7 @@ export class Hud {
       this.show('navThen', !!i.then); if (i.then) this.set('navThenIcon', '#n-' + i.then, (e, v) => e.setAttribute('href', v));
     }
     const a = nav.alert; this.show('alert', !!a && !!i);
-    if (a && i) { this.text('alertText', ALERTS[a.kind].text); this.text('alertDist', distText(a.d)); this.set('alertPin', a.kind, (e, v) => { const g = e.getContext('2d'); g.clearRect(0, 0, 64, 64); this.map._pin(g, 32, 32, 25, { dugo: '#e5352d', boja: '#f59a1b', vonat: '#33405a' }[v], v); }); }
+    if (a && i) { this.text('alertText', ALERTS[a.kind].text); this.text('alertDist', distText(a.d)); this.set('alertPin', a.kind, (e, v) => { const g = e.getContext('2d'); g.clearRect(0, 0, 64, 64); this.map._pin(g, 32, 32, 25, { dugo: '#e5352d', boja: '#f59a1b', sav: '#f59a1b', baleset: '#c4161f', defekt: '#f59a1b', lezaras: '#c4161f', vonat: '#33405a' }[v], v); }); }
   }
   /** Jobb felső sáv: üzemanyag, tisztaság, pénz. */
   carCard(e) {

@@ -55,10 +55,11 @@ class Game {
     this.traffic = new Traffic(this.world, this.scene, 300); this.trams = new Trams(this.world, this.scene); this.traffic.trams = this.trams; this.trains = new Trains(this.world, this.scene);
     this.voice = new Voice(); this.nav = new Navigation(this.world.net, this.voice); this.eco = new Economy();
     this.service = new Service(this.scene, this.world, this.eco, { event: (e, d) => this.event(e, d) });
-    this.missions = new Missions(this.scene, this.world, this.nav, this.eco, { weather: () => this.opt.weather, event: (e, d) => this.event(e, d) });
+    this.missions = new Missions(this.scene, this.world, this.nav, this.eco, { weather: () => this.opt.weather, event: (e, d) => this.event(e, d) }, this.traffic);
     this.manners = new Manners((w) => { this.hud.warn(w.title, w.text); this.audio.caution(); this.nav.say([w.say], `${w.title} ${w.text}.`, 2); });
     this.rig = new CameraRig(this.camera, this.world, document.getElementById('stage')); this.hud.attach(this.world);
     this.traffic.onHorn = (x, z, t) => this.audio.carHorn(x - this.drive.x, z - this.drive.z, this.drive.h, t);
+    const ev = this.traffic.events; ev.nav = this.nav; ev.avoid = () => this.missions.job; ev.onShut = (v, on) => { if (!on || !this.nav.target) return; this.nav.replan(this.drive); this.hud.toast(`Útlezárás: ${v.e.name}. Kerülőút tervezve.`, 'bad'); this.nav.say(['ujra'], 'Útlezárás előtted. Újratervezés.', 3); };
     this.trams.onBell = (x, z) => this.audio.tramBell(x - this.drive.x, z - this.drive.z, this.drive.h);
     this.trains.onBell = (x, z) => this.audio.crossBell(x - this.drive.x, z - this.drive.z, this.drive.h);
     this.trains.onHorn = (x, z) => this.audio.trainHorn(x - this.drive.x, z - this.drive.z, this.drive.h);
@@ -269,7 +270,7 @@ class Game {
   /** Kötött pályás járművek és átjárók. */
   _rails(dt) {
     const { drive: d, trams, trains: t, nav } = this; trams.update(dt, d, this.traffic.cars); t.update(dt, d, nav.route, nav.i);
-    this.traffic.extra = trams.obbs.concat(t.obbs);
+    this.traffic.extra = trams.obbs.concat(t.obbs, this.traffic.props);
     if (t.closed && t.closedD < 110 && !this.railTip && this.state === 'play') { this.railTip = true; this.hud.toast('Vonat jön! A félsorompó szlalomban kikerülhető, ha van időd átérni.'); }
     // zökkenő a síneken
     const r = this.world.rail.nearest(d.x, d.z, 3); if (r) { const p = this.world.rail.pose(r.l, r.s, 0, this._rp || (this._rp = {})), sd = Math.sign(-(d.x - p.x) * p.tz + (d.z - p.z) * p.tx); if (this.railSide && sd !== this.railSide && d.speed > 3) { d.heaveV += Math.min(0.55, d.speed * 0.03); d.pitchV += 0.12; } this.railSide = sd; } else this.railSide = 0;

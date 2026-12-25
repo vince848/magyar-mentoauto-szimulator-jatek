@@ -121,7 +121,7 @@ export class BpNet extends RoadNet {
     while (hf.length) {
       const f = hf[0], k = pop(); if (f >= best + 40) break; if (V[k] === run + 1) continue; V[k] = run + 1; const e = this.edges[k >> 1], dir = k & 1 ? 1 : -1, n = dir === 1 ? e.b : e.a, g0 = G[k];
       for (const m of n.edges) {
-        const d = m.a === n ? 1 : -1; let cost = 1.2 + (m.name !== e.name ? 1.5 : 0); if (m === e) { if (n.edges.length > 1 || e.ow) continue; cost = 20; } else if (this.banned(e, dir, m, d)) continue;
+        const d = m.a === n ? 1 : -1; let cost = 1.2 + (m.name !== e.name ? 1.5 : 0); if (m === e) { if (n.edges.length > 1 || e.ow) continue; cost = 20; } else if (this.banned(e, dir, m, d)) continue; if (m.shut && m.known && m !== to.e) continue;
         if (m === to.e && (d === 1 || okA)) { const c = g0 + cost + at(m, d, to.s) / speed(m); if (c < best) { best = c; end = k; ed = d; } }
         relax(m.id * 2 + (d === 1 ? 1 : 0), g0 + cost + m.len / speed(m), k);
       }
