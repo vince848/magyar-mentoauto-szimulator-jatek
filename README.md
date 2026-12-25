@@ -69,7 +69,10 @@ docs/BUDAPEST-TERV.md a budapesti térkép terve és állapota
 js/core/              segédfüggvények, bemenet, kamera
 js/world/             térképadatok, domborzat, úthálózat, vasút, épületek, lámpák, táblák, növényzet, kutak, időjárás
                       (houses.js: tízféle családi ház udvarral és kerítéssel, churches.js: templomok, pen.js: falak, ablakok, tetők,
-                      buildings.js: városi házak és a telkek beépítése, treegen.js: fafajok)
+                      buildings.js: városi házak és a telkek beépítése, treegen.js: fafajok, boltok.js: üzletek és cégérek,
+                      utcakep.js: parkoló autók és utcabútorok, jarokelok.js: járókelők)
+js/core/ao.js         puha sarokárnyékok (csak Magas minőségnél)
+tools/feluletek/      a fényképes felületek összeállítása (Python)
 js/vehicles/          mentőautó (külső, fülke, fények, törlő), 14 járműtípus, vonatok, fizika
                       (carbody.js: az autók karosszériája, carspecs.js: a 11 autótípus formája és méretei, cars.js: anyagok és kerekek,
                       cartypes.js: teherautók, buszok és a típuslista, fleet.js: fényezés, üveg, kerékforgás,
@@ -80,7 +83,7 @@ js/traffic/           sávgráf, forgalom, dugók, lezárások, bunkó sofőrök
 js/game/              küldetések, navigáció, pénz, tankolás és mosás, szereplők
 js/audio/             motor, sziréna, kürt, eső (Web Audio) és a navigáció beszélt hangja
 audio/navi.mp3        a navigáció előre felvett mondatdarabjai
-img/                  növények és talaj képei
+img/                  növények, talaj, burkolatok és falak képei
 js/ui/                műszerek, kapcsolók, kistérkép, nagytérkép, a fülke navigációs kijelzője
 ```
 
@@ -103,6 +106,7 @@ Ha akadozik, válaszd a menüben az „Alacsony” grafikát.
 ## Források
 
 - Lombok és talaj: [ez-tree](https://github.com/dgreenheck/ez-tree), MIT licenc, © 2024 Daniel Greenheck; a kéregképek eredetije texturecan.com és polyhaven.com.
+- Burkolatok, téglák, vakolatok, tetők: [ambientCG](https://ambientcg.com), CC0.
 - Navigációs hang: Piper „anna” magyar beszédmodell, CC0.
 - 3D-motor: [Three.js](https://threejs.org), MIT licenc.
 

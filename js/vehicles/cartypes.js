@@ -22,7 +22,7 @@ function bus(lod) {
   const x = W + 0.004;
   for (const s of [1, -1]) {
     g.flank(s, x, 1.2, 2.66, -L + 0.25, L - 0.24, BLACK); const N = 8, pw = (2 * L - 0.62) / N;
-    for (let i = 0; i < N; i++) { const z = -L + 0.3 + i * pw; g.flank(s, x + 0.004, 1.27, 2.58, z, z + pw - 0.07, i % 3 === 1 ? CABIN : GLASS); if (!lod && i % 2) g.flank(s, x + 0.008, 2.2, 2.215, z, z + pw - 0.07, STEEL); if (!lod) g.flank(s, x + 0.007, 1.28, 2.0, z + 0.3, z + 0.42, K(0x1d4f8c, 0, 0.7)); }
+    for (let i = 0; i < N; i++) { const z = -L + 0.3 + i * pw; g.flank(s, x + 0.004, 1.27, 2.58, z, z + pw - 0.07, GLASS); if (!lod && i % 2) g.flank(s, x + 0.008, 2.2, 2.215, z, z + pw - 0.07, STEEL); if (!lod) g.flank(s, x + 0.007, 1.28, 2.0, z + 0.3, z + 0.42, K(0x1d4f8c, 0, 0.7)); }
     g.flank(s, x, 0.3, 0.44, -L + 0.2, L - 0.2, PLAST); if (!lod) { g.flank(s, x + 0.001, 1.02, 1.07, -L + 0.2, L - 0.2, WHITE); for (const z of [-4.6, -1.9, 1.2]) g.flank(s, x + 0.001, 0.46, 1.0, z, z + 0.012, GAP); }
     for (const z of [-3.1, 3.25]) { const R = 0.56; for (let i = 0, n = lod ? 5 : 12; i < n; i++) { const a = (i / n) * Math.PI, b = ((i + 1) / n) * Math.PI, y = 0.48; g.sq(s, [s * (x + 0.002), 0.28, z - Math.cos(a) * R], [s * (x + 0.002), 0.28, z - Math.cos(b) * R], [s * (x + 0.002), y + Math.sin(b) * R, z - Math.cos(b) * R], [s * (x + 0.002), y + Math.sin(a) * R, z - Math.cos(a) * R], DARK); } }
     if (s < 0) for (const z of [-3.95 + 0.05, -0.35, 4.32]) { // kétszárnyú ajtók
@@ -34,7 +34,11 @@ function bus(lod) {
     const X = s * 0.98; g.box(X - 0.2, 0.62, L - 0.05, X + 0.2, 0.88, L + 0.012, LENS); g.face(X - 0.15, 0.67, X + 0.02, 0.83, L + 0.016, 1, HEAD); g.face(X + 0.04, 0.67, X + 0.17, 0.83, L + 0.016, 1, s > 0 ? INDL : INDR); g.face(X - 0.18, 0.86, X + 0.18, 0.885, L + 0.017, 1, DRL);
     g.box(s * 1.13 - 0.09, 0.85, -L - 0.012, s * 1.13 + 0.09, 1.2, -L + 0.05, TAIL); g.face(s * 1.13 - 0.09, 1.22, s * 1.13 + 0.09, 1.4, -L - 0.006, -1, s > 0 ? INDL : INDR);
   }
-  g.box(-1.16, 1.02, L - 0.08, 1.16, 2.62, L + 0.006, GLASS); g.box(-1.16, 2.5, L - 0.08, 1.16, 2.9, L + 0.01, BLACK); g.box(-1.12, 1.3, -L - 0.006, 1.12, 2.5, -L + 0.08, GLASS); g.box(-1.16, 0.3, L - 0.05, 1.16, 0.56, L + 0.02, PLAST); g.box(-1.16, 0.3, -L - 0.02, 1.16, 0.6, -L + 0.05, PLAST);
+  { // a sarkokra is ráforduló, egybefüggő szélvédő és kijelzősáv
+    const n = lod ? 2 : 5, r = 0.206, C = []; for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI / 2; C.push([W - 0.2 + Math.cos(a) * r, L - 0.2 + Math.sin(a) * r]); } for (let i = n; i >= 0; i--) C.push([-C[i][0], C[i][1]]);
+    for (let i = 0; i < C.length - 1; i++) { const [ax, az] = C[i], [bx, bz] = C[i + 1], mid = i === n; for (const [ya, yb, k] of [[1.02, 1.08, BLACK], [1.08, 2.5, mid || i === n - 1 || i === n + 1 ? GLASS : BLACK], [2.5, 2.83, BLACK]]) g.q([bx, ya, bz], [ax, ya, az], [ax, yb, az], [bx, yb, bz], k); }
+  }
+  g.box(-1.12, 1.3, -L - 0.006, 1.12, 2.5, -L + 0.08, GLASS); g.box(-1.16, 0.3, L - 0.05, 1.16, 0.56, L + 0.02, PLAST); g.box(-1.16, 0.3, -L - 0.02, 1.16, 0.6, -L + 0.05, PLAST);
   g.box(-0.95, 0.66, -L - 0.008, 0.95, 1.2, -L, K(0x0a5b98, 0, 0.5)); if (!lod) for (let i = 0; i < 7; i++) g.face(-0.8, 0.7 + i * 0.066, 0.8, 0.72 + i * 0.066, -L - 0.011, -1, DARK);
   g.box(-0.5, 2.62, -L - 0.01, 0.5, 2.86, -L, BLACK); g.box(-0.27, 0.62, L, 0.27, 0.73, L + 0.03, PLATE); g.box(-0.27, 0.62, -L - 0.03, 0.27, 0.73, -L, PLATE); g.box(-0.4, 2.92, -L - 0.01, 0.4, 2.96, -L + 0.02, STOP);
   if (lod < 2) { digits('105', 0.036, (a, b, d) => g.face(-0.96 + a, 2.58 + b, -0.96 + a + d, 2.58 + b + d, L + 0.014, 1, LED)); g.face(-0.12, 2.66, 0.95, 2.7, L + 0.014, 1, LED); g.face(-0.12, 2.76, 0.8, 2.79, L + 0.014, 1, LED); digits('105', 0.026, (a, b, d) => g.face(0.24 - a - d, 2.65 + b, 0.24 - a, 2.65 + b + d, -L - 0.014, -1, LED));

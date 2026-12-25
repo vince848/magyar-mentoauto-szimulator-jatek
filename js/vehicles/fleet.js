@@ -42,7 +42,7 @@ vec4 cabin(vec3 o, vec3 d, vec4 A, vec4 B, float id){
     t=cbS(o,d,vec3(.62,1.86,A.x+.1),vec3(.1,.13,.11)); if(t>0.&&t<T) return vec4((o+d*t).y>1.92?vec3(.05,.035,.025):vec3(.5,.34,.26),0.);
     t=cbS(o,d,vec3(.62,1.45,A.x+.08),vec3(.24,.34,.15)); if(t>0.&&t<T) return vec4(.07,.12,.24,0.);
     if(abs(d.x)<.45*abs(d.z)){ t=(A.x-.55-o.z)*i.z; if(t>0.&&t<T&&(o+d*t).y<2.3) return vec4(vec3(.03),0.); return c; }
-    for(int k=0;k<2;k++){ float x=(k==0?1.:-1.)*sign(o.x+1e-3)*.72; t=(x-o.x)*i.x; if(t<0.||t>T) continue; vec3 p=o+d*t; if(p.z>B.y-1.6) continue; float ce=floor(p.z/.82), f=fract(p.z/.82), r=cH(vec2(ce,x*3.+id*17.)); vec2 e=vec2((f-.42)*.82,p.y-1.92);
+    for(int k=0;k<2;k++){ float x=(k==0?1.:-1.)*sign(o.x+1e-3)*.72; t=(x-o.x)*i.x; if(t<0.||t>T) continue; vec3 p=o+d*t; if(p.z>B.y-1.6) continue; float ce=floor(p.z/.82), f=fract(p.z/.82), r=cH(vec2(ce,floor(x*4.+.5)+floor(id*97.+.5)*7.)); vec2 e=vec2((f-.42)*.82,p.y-1.92);
       if(r>.45&&dot(e,e)<.0145) return vec4(e.y>.03?vec3(.05,.035,.025):vec3(.5,.34,.26),0.);
       if(r>.45&&abs(e.x)<.2-.1*smoothstep(-.35,-.1,e.y)&&e.y<-.1&&e.y>-.9) return vec4(mix(vec3(.05,.07,.12),vec3(.4,.12,.1),fract(r*9.)),0.);
       if(f>.02&&f<.2&&p.y<1.72) return vec4(.05,.1,.2,0.); if(abs(f-.02)<.02&&fract(ce*.5)<.25) return vec4(.75,.55,.05,0.); }
@@ -159,6 +159,9 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86,.9,.95), uSnow * smoothstep(.5
 #ifdef LIVERY
 totalEmissiveRadiance += diffuseColor.rgb * gFol * (1. - gDirt) * uNight * .075; // fényvisszaverő fólia
 if (cB > .5) { vec2 lp = fract(vec2(vOp.x + vOp.z, vOp.y * 1.2) * 22.) - .5; float on = cB < 1.5 ? uBlue.x : uBlue.y; totalEmissiveRadiance += vec3(.05, .2, 1.) * (on * (1.5 + 9. * smoothstep(.45, .1, length(lp))) + uBlue.z) + vec3(.55, .75, 1.) * on * 5. * smoothstep(.22, .05, length(lp)); }
+#endif
+#ifdef CABIN
+if (gGl > .5 && cL < .5 && vCb.w > 1.5) totalEmissiveRadiance += (diffuseColor.rgb * 1.9 + vec3(.05, .043, .031)) * uNight;
 #endif
 { float L = cL; vec3 c = diffuseColor.rgb; totalEmissiveRadiance += c * vec3(1., .8, .56) * uNight * mix(.05, .2, uCity) * (.45 + .55 * vUpN.y);
 if (gOpen > .01) { vec3 dv = normalize(vWp - cameraPosition); totalEmissiveRadiance += envAt(dv, .25) * street(dv, vWp, .12) * gOpen * vec3(.50, .56, .55); }

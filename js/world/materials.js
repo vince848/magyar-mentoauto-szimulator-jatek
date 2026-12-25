@@ -77,7 +77,8 @@ export function initMaterials() {
       if (gWin>.3) {
         // minden ablak más: függöny, reluxa vagy sötét szoba
         bool shp = shop; vec2 wc = vD.xy*vec2(shp?2.:4.,shp?1.:4.), wi = floor(wc), wf = wc-wi; float w1 = h21(wi+vSeed*17.3), w2 = h21(wi*2.3+vSeed*5.1), nf = 1.-smoothstep(25.,90.,gd);
-        if (!shp && gLay<26.5) {
+        if (gLay>16.5 && gLay<17.5) diffuseColor.rgb *= mix(.75,1.05,w1);
+        else if (!shp && gLay<26.5) {
           float edge = abs(wf.x-.52), side = smoothstep(.02,.05, edge-mix(.02,.17,w2)), fold = 1.+.22*nf*sin(wf.x*170.+w1*9.);
           if (w1<.46) { gCurt = side*.85; diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.62,.6,.55),vec3(.5,.42,.33),step(.7,w2))*fold*.62, gCurt); }
           else if (w1<.64) { gCurt = step(mix(.2,.75,w2),wf.y)*.9; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.6,.6,.57)*(1.+.25*nf*sin(wf.y*260.))*.6, gCurt); }
@@ -165,6 +166,8 @@ export function initMaterials() {
 
   // ── járművek ──
   M.detail = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.2, vertexColors: true });
+  // villamos: tükröződő üveg, világító kijelző és lámpák
+  M.tram = patch(new THREE.MeshStandardMaterial({ roughness: 0.32, metalness: 0.05, vertexColors: true }), 'villamos', { rough: 'float tG = step(vColor.r*1.45, vColor.b)*(1.-step(.05, vColor.r)); roughnessFactor = mix(roughnessFactor, .06, tG);', emissive: 'totalEmissiveRadiance += max(vColor.rgb-1., 0.)*1.1 + step(1.2, vColor.r)*vColor.rgb*.25 + tG*step(.025, vColor.b)*step(vColor.b, .05)*vec3(.5,.41,.27)*uNight;' });
   M.lampGlow = new THREE.MeshBasicMaterial({ map: M.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false });
   M.pool = new THREE.MeshBasicMaterial({ map: M.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffc27a, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 }

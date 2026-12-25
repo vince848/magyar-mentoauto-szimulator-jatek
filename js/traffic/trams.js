@@ -21,14 +21,8 @@ export class Trams {
         this.list.push({ path: p, d: LEN + ((i + 0.35) / l.count) * (p.len - LEN), v: 8, hold: 0, bell: 0, obbs: Array.from({ length: SEG }, () => Object.assign(makeOBB(0, 0, 4.6, 1.25, 0, 1), { vx: 0, vz: 0, y: 0 })), pos: Array.from({ length: SEG }, () => ({ x: 0, y: 0, z: 0, h: 0, p: 0 })), near: false });
       }
     }
-    const n = this.list.length, mk = (g, c) => { const im = localInstances(new THREE.InstancedMesh(g, M.detail, c)); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = im.receiveShadow = true; scene.add(im); return im; };
+    const n = this.list.length, mk = (g, c) => { const im = localInstances(new THREE.InstancedMesh(g, M.tram, c)); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = im.receiveShadow = true; scene.add(im); return im; };
     this.nose = mk(tramSegment(0), n * 2); this.mid = mk(tramSegment(1), n * (SEG - 2));
-    // éjszakai ablakfény
-    const w = []; for (const s of [1, -1]) for (let i = 0; i < 4; i++) { const g = new THREE.PlaneGeometry(1.7, 1.2); g.rotateY((s * Math.PI) / 2); g.translate(s * 1.225, 1.9, -3.1 + i * 1.95); w.push(g); }
-    const pos = [], idx = []; let b = 0; for (const g of w) { pos.push(...g.attributes.position.array); idx.push(...Array.from(g.index.array, (v) => v + b)); b += g.attributes.position.count; }
-    const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); wg.setIndex(idx);
-    this.winMat = new THREE.MeshBasicMaterial({ color: 0xffe0a8, transparent: true, opacity: 0, depthWrite: false });
-    this.win = localInstances(new THREE.InstancedMesh(wg, this.winMat, n * SEG)); this.win.frustumCulled = false; scene.add(this.win);
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(0, 0, 0, 'YXZ'); this._p = new THREE.Vector3(); this._1 = new THREE.Vector3(1, 1, 1);
     this.obbs = [];
   }
@@ -113,17 +107,16 @@ export class Trams {
     for (const o of this.obbs) if (Math.abs(o.x - drive.x) < 12 && Math.abs(o.z - drive.z) < 12 && Math.abs(o.y - drive.y) < 3) { const k = drive.hitVehicle(o, true); if (k && k.speed > 0.6) onHit(k.speed); }
   }
   draw(cam, view, night) {
-    let a = 0, b = 0, w = 0; toOrigin(this.nose, this.mid, this.win);
+    let a = 0, b = 0; toOrigin(this.nose, this.mid);
     for (const t of this.list) {
       if (Math.hypot(t.pos[0].x - cam.position.x, t.pos[0].z - cam.position.z) > view) continue;
       t.pos.forEach((q, k) => {
         const back = k === SEG - 1;
         this._e.set(back ? q.p : -q.p, q.h + (back ? Math.PI : 0), 0); this._q.setFromEuler(this._e); this._p.set(q.x, q.y + 0.03, q.z); this._m.compose(this._p, this._q, this._1);
         if (k === 0 || back) this.nose.setMatrixAt(a++, this._m); else this.mid.setMatrixAt(b++, this._m);
-        if (k && !back) this.win.setMatrixAt(w++, this._m);
       });
     }
-    this.nose.count = a; this.mid.count = b; this.win.count = w; this.win.visible = night > 0.05 && w > 0; this.winMat.opacity = 0.75 * night;
-    for (const m of [this.nose, this.mid, this.win]) if (m.count) m.instanceMatrix.needsUpdate = true;
+    this.nose.count = a; this.mid.count = b;
+    for (const m of [this.nose, this.mid]) if (m.count) m.instanceMatrix.needsUpdate = true;
   }
 }
