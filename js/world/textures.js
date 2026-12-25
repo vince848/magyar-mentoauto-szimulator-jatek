@@ -9,8 +9,11 @@ export const L = {
   WALK: 8, CONCRETE: 9, STONE: 10, COBBLE: 11,
   ECL_A: 12, ECL_B: 13, BRICK: 14, MODERN: 15, PANEL: 16, GLASS: 17, HOUSE: 18, SHOP_A: 19, SHOP_B: 20, HOSPITAL: 21, GARAGE: 22,
   TILE: 23, SLATE: 24, GRAVEL: 25, PLAIN: 26,
+  WIN: 27, PLASTER: 28, ROCK: 29, WOOD: 30, BRICKS: 31, PAVER: 32, TILEG: 33, SOLAR: 34, HEDGE: 35, POOL: 36, LOUVER: 37,
 };
-const SIZE = 512, COUNT = 27;
+const SIZE = 512, COUNT = 38;
+/** A WIN réteg 4×4 mezője: nyílászárók. */
+export const W = { DOUBLE: 0, SINGLE: 1, FRENCH: 2, PANO: 3, DARK: 4, DOOR: 5, DOORM: 6, GARAGE: 7, GARAGED: 8, CHURCH: 9, ROSE: 10, BROWN: 11, TALL: 12, CLOCK: 13, SLIDE: 14, GATE: 15 };
 
 function canvas(w = SIZE, h = SIZE) {
   const c = document.createElement('canvas');
@@ -183,6 +186,31 @@ function shop(g, m, r, b) {
   }
 }
 
+/** Nyílászárók: üveg mögött szoba és függöny, élethű keretek. m: ahol fekete, ott üveg van. */
+function windows(g, m, r) {
+  const C = 128; g.fillStyle = '#f2f0ea'; g.fillRect(0, 0, SIZE, SIZE); m.fillStyle = '#fff'; m.fillRect(0, 0, SIZE, SIZE);
+  const at = (k) => [(k % 4) * C, Math.floor(k / 4) * C], hole = (f) => { m.fillStyle = '#000'; f(m); m.fillStyle = '#fff'; }, both = (c, f) => { g.fillStyle = c; f(g); m.fillStyle = '#fff'; f(m); };
+  // üveg: sötét szoba, felül világosabb tükröződéssel, kétoldalt függönnyel
+  const pane = (x, y, w, h, curtain = 0.3, warm = 0) => {
+    const q = g.createLinearGradient(x, y, x + w * 0.3, y + h); q.addColorStop(0, warm ? '#6a6f70' : '#74899a'); q.addColorStop(0.35, '#3d4a55'); q.addColorStop(1, '#1d242a'); g.fillStyle = q; g.fillRect(x, y, w, h);
+    if (curtain) for (const s of [0, 1]) { const cw = w * curtain, X = s ? x + w - cw : x; for (let i = 0; i < cw; i += 3) { const v = 196 + 34 * Math.sin(i * 0.9) + r.range(-8, 8); g.fillStyle = `rgba(${v},${v - 4},${v - 14},.72)`; g.fillRect(X + i, y, 3, h); } }
+    g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.fillStyle = 'rgba(220,236,250,.12)'; g.beginPath(); g.moveTo(x, y + h * 0.75); g.lineTo(x + w * 0.62, y); g.lineTo(x + w * 0.9, y); g.lineTo(x, y + h * 1.1); g.fill(); g.restore(); hole((q2) => q2.fillRect(x, y, w, h));
+  };
+  /** Egész mezőt kitöltő ablak: n szárny, trans: felülvilágító aránya. */
+  const win = (k, n, o = {}) => {
+    const [x, y] = at(k), { c = '#fbfaf6', f = 7, s = 6, trans = 0, curtain = 0.3, bars = 0, shade = 'rgba(40,40,40,.35)', low = 0 } = o; g.fillStyle = c; g.fillRect(x, y, C, C); const W0 = (C - 2 * f) / n;
+    for (let i = 0; i < n; i++) { const X = x + f + i * W0, t = trans ? (C - 2 * f) * trans : 0, H = C - 2 * f, parts = trans ? [[y + f, t], [y + f + t, H - t]] : [[y + f, H]]; for (const [Y, h] of parts) { g.fillStyle = shade; g.fillRect(X, Y, W0, h); g.fillStyle = c; g.fillRect(X + 1.2, Y + 1.2, W0 - 2.4, h - 2.4); pane(X + s, Y + s, W0 - 2 * s, h - 2 * s, h > 40 ? curtain : 0); for (let b = 1; b <= bars; b++) both(c, (q) => q.fillRect(X + s, Y + s + ((h - 2 * s) * b) / (bars + 1) - 1.2, W0 - 2 * s, 2.4)); } if (low) both(c, (q) => q.fillRect(X + s, y + C - f - s - low, W0 - 2 * s, low)); }
+  };
+  win(W.DOUBLE, 2); win(W.SINGLE, 1, { f: 9, s: 9, curtain: 0.34 }); win(W.FRENCH, 2, { f: 8, s: 8, curtain: 0.26 }); win(W.PANO, 3, { c: '#34383c', f: 3, s: 2.5, curtain: 0.12, shade: '#15181a' }); win(W.DARK, 1, { c: '#34383c', f: 5, s: 4, curtain: 0.24, shade: '#15181a' }); win(W.BROWN, 2, { c: '#6b4227', f: 8, s: 7, bars: 1, shade: 'rgba(20,10,4,.6)' }); win(W.TALL, 2, { f: 8, s: 6, trans: 0.3, shade: 'rgba(50,44,36,.45)' }); win(W.SLIDE, 2, { c: '#34383c', f: 3, s: 3, curtain: 0.18, shade: '#15181a' });
+  { const [x, y] = at(W.DOOR); g.fillStyle = '#6a3f22'; g.fillRect(x, y, C, C); for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(${r.chance(0.5) ? '30,12,4' : '190,130,80'},.12)`; g.fillRect(x + r() * C, y, r.range(1, 3), C); } g.lineWidth = 3; for (const [a, b, w, h] of [[16, 50, 40, 26], [72, 50, 40, 26], [16, 84, 40, 32], [72, 84, 40, 32]]) { g.strokeStyle = 'rgba(24,10,4,.6)'; g.strokeRect(x + a, y + b, w, h); g.strokeStyle = 'rgba(214,160,110,.35)'; g.strokeRect(x + a + 2, y + b + 2, w, h); } for (const a of [18, 74]) pane(x + a, y + 10, 36, 30, 0); g.fillStyle = '#d6c08a'; g.fillRect(x + 108, y + 62, 12, 4); g.fillStyle = 'rgba(12,6,2,.7)'; g.fillRect(x, y, C, 3); g.fillRect(x, y, 4, C); g.fillRect(x + C - 4, y, 4, C); }
+  { const [x, y] = at(W.DOORM); g.fillStyle = '#3a3e42'; g.fillRect(x, y, C, C); g.fillStyle = '#2a2d30'; for (let i = 1; i < 6; i++) g.fillRect(x + 4, y + i * 21, 84, 2); pane(x + 96, y + 6, 26, 116, 0); g.fillStyle = '#d5d9dc'; g.fillRect(x + 80, y + 24, 5, 80); g.fillStyle = '#17191b'; g.fillRect(x + 90, y, 3, C); }
+  for (const [k, c, l, d] of [[W.GARAGE, '#e9e9e6', '255,255,255', '60,60,60'], [W.GARAGED, '#4a4f54', '150,156,162', '10,12,14']]) { const [x, y] = at(k); g.fillStyle = c; g.fillRect(x, y, C, C); for (let j = 0; j < 5; j++) { g.fillStyle = `rgba(${d},.45)`; g.fillRect(x, y + j * 25.6, C, 2.4); g.fillStyle = `rgba(${l},.4)`; g.fillRect(x, y + j * 25.6 + 2.4, C, 1.6); if (k === W.GARAGE) for (let i = 0; i < 6; i++) { g.strokeStyle = `rgba(${d},.24)`; g.lineWidth = 1.6; g.strokeRect(x + 4 + i * 20.6, y + j * 25.6 + 7, 16, 14); } else { g.fillStyle = `rgba(${d},.2)`; g.fillRect(x, y + j * 25.6 + 13, C, 1.4); } } g.fillStyle = `rgba(${d},.8)`; g.fillRect(x, y + C - 3, C, 3); }
+  { const [x, y] = at(W.CHURCH), cols = ['#8a5a3a', '#4f6f86', '#7b8a52', '#9c7a3e', '#5b4a7c', '#93564e']; g.fillStyle = '#2c2a28'; g.fillRect(x, y, C, C); hole((q) => q.fillRect(x + 5, y + 5, C - 10, C - 10)); for (let j = 0; j < 9; j++) for (let i = 0; i < 6; i++) { g.fillStyle = r.chance(0.5) ? '#71808a' : cols[r.int(0, 5)]; g.globalAlpha = 0.62; g.fillRect(x + 6 + i * 19.6, y + 6 + j * 13, 18, 11.6); } g.globalAlpha = 1; both('#26231f', (q) => { q.fillRect(x + 61, y, 6, C); q.fillRect(x, y + 40, C, 4); q.fillRect(x, y + 84, C, 4); }); }
+  { const [x, y] = at(W.ROSE), c = x + 64, d = y + 64; g.fillStyle = '#cfc6b4'; g.fillRect(x, y, C, C); g.fillStyle = '#b3a993'; g.beginPath(); g.arc(c, d, 63, 0, 7); g.fill(); g.fillStyle = '#2b333c'; g.beginPath(); g.arc(c, d, 55, 0, 7); g.fill(); hole((q) => { q.beginPath(); q.arc(c, d, 55, 0, 7); q.fill(); }); for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; g.fillStyle = ['#7a4a52', '#46657f', '#84733f'][i % 3]; g.globalAlpha = 0.65; g.beginPath(); g.ellipse(c + Math.cos(a) * 38, d + Math.sin(a) * 38, 15, 8, a, 0, 7); g.fill(); g.globalAlpha = 1; } const rib = (q) => { q.strokeStyle = q === m ? '#fff' : '#d9d0bd'; q.lineWidth = 3; for (let i = 0; i < 12; i++) { const a = ((i + 0.5) / 12) * 6.283; q.beginPath(); q.moveTo(c + Math.cos(a) * 14, d + Math.sin(a) * 14); q.lineTo(c + Math.cos(a) * 56, d + Math.sin(a) * 56); q.stroke(); q.beginPath(); q.arc(c + Math.cos(a + 0.262) * 46, d + Math.sin(a + 0.262) * 46, 9, 0, 7); q.stroke(); } q.beginPath(); q.arc(c, d, 14, 0, 7); q.stroke(); }; rib(g); rib(m); }
+  { const [x, y] = at(W.CLOCK), c = x + 64, d = y + 64; g.fillStyle = '#d9d4c8'; g.fillRect(x, y, C, C); g.fillStyle = '#2a2a2a'; g.beginPath(); g.arc(c, d, 60, 0, 7); g.fill(); g.fillStyle = '#f7f5ee'; g.beginPath(); g.arc(c, d, 54, 0, 7); g.fill(); g.strokeStyle = '#191919'; for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; g.lineWidth = i % 3 ? 4 : 7; g.beginPath(); g.moveTo(c + Math.cos(a) * 40, d + Math.sin(a) * 40); g.lineTo(c + Math.cos(a) * 50, d + Math.sin(a) * 50); g.stroke(); } g.lineWidth = 7; g.beginPath(); g.moveTo(c, d); g.lineTo(c - 22, d - 16); g.stroke(); g.lineWidth = 5; g.beginPath(); g.moveTo(c, d); g.lineTo(c + 16, d - 38); g.stroke(); }
+  { const [x, y] = at(W.GATE); g.fillStyle = '#4d3423'; g.fillRect(x, y, C, C); for (let i = 0; i < 12; i++) { g.fillStyle = `rgba(${i % 2 ? '20,10,4' : '130,90,60'},.25)`; g.fillRect(x + i * 10.7, y, 10, C); g.fillStyle = 'rgba(10,5,2,.6)'; g.fillRect(x + i * 10.7, y, 1.5, C); } g.fillStyle = '#17120e'; g.fillRect(x + 62, y, 4, C); for (const Y of [24, 92]) { g.fillStyle = '#26211c'; g.fillRect(x + 6, y + Y, 46, 6); g.fillRect(x + 76, y + Y, 46, 6); } g.fillStyle = '#c9b27a'; g.beginPath(); g.arc(x + 72, y + 66, 4, 0, 7); g.fill(); }
+}
+
 export function buildLayers() {
   const data = new Uint8Array(SIZE * SIZE * 4 * COUNT);
   const [c, g] = canvas(), [mc, m] = canvas();
@@ -227,12 +255,32 @@ export function buildLayers() {
     for (let y = 120; y < 512; y += 49) { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(50, y, 412, 4); }
     for (let i = 0; i < 4; i++) { g.fillStyle = '#3b4a55'; g.fillRect(76 + i * 96, 230, 72, 36); m.fillRect(76 + i * 96, 230, 72, 36); }
   }, true);
-  const tiles = (a, b, sx, sy) => (g, r) => {
-    g.fillStyle = a; g.fillRect(0, 0, SIZE, SIZE);
-    for (let y = 0; y < SIZE; y += sy) for (let x = 0; x < SIZE; x += sx) { const v = r.range(-0.18, 0.18); g.fillStyle = v > 0 ? `rgba(255,255,255,${v})` : `rgba(0,0,0,${-v})`; g.fillRect(x, y, sx, sy); g.fillStyle = b; g.fillRect(x, y + sy - 4, sx, 4); }
+  // hullámos cserép: minden darab domború, alul ívelt szélű és árnyékot vet az alatta lévőre
+  const tiles = (a, dark, vary) => (g, r) => {
+    const s = 32, h = 32; g.fillStyle = a; g.fillRect(0, 0, SIZE, SIZE);
+    for (let y = 0; y < SIZE; y += h) for (let x = 0; x < SIZE; x += s) {
+      const v = r.range(-vary, vary); g.fillStyle = v > 0 ? `rgba(255,236,214,${v})` : `rgba(20,8,4,${-v})`; g.fillRect(x, y, s, h);
+      const q = g.createLinearGradient(x, 0, x + s, 0); q.addColorStop(0, `rgba(${dark},.55)`); q.addColorStop(0.16, `rgba(${dark},.12)`); q.addColorStop(0.42, 'rgba(255,255,255,.2)'); q.addColorStop(0.7, `rgba(${dark},.08)`); q.addColorStop(1, `rgba(${dark},.5)`); g.fillStyle = q; g.fillRect(x, y, s, h);
+      const p = g.createLinearGradient(0, y, 0, y + h); p.addColorStop(0, `rgba(${dark},.5)`); p.addColorStop(0.3, `rgba(${dark},0)`); p.addColorStop(0.88, 'rgba(255,255,255,.07)'); p.addColorStop(1, `rgba(${dark},.35)`); g.fillStyle = p; g.fillRect(x, y, s, h);
+      g.strokeStyle = `rgba(${dark},.6)`; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y + h - 5); g.quadraticCurveTo(x + s / 2, y + h + 2, x + s, y + h - 5); g.stroke();
+    }
+    speckle(g, r, 2600, 0.12, 30, 220, 4);
   };
-  put(L.TILE, tiles('#b8674a', 'rgba(60,20,10,.45)', 32, 32));
-  put(L.SLATE, tiles('#6f757c', 'rgba(20,24,30,.45)', 40, 32));
+  put(L.TILE, tiles('#b8674a', '58,18,8', 0.17));
+  put(L.TILEG, tiles('#c4c4c4', '16,16,20', 0.08));
+  put(L.SLATE, (g, r) => { g.fillStyle = '#6f757c'; g.fillRect(0, 0, SIZE, SIZE); for (let y = 0; y < 16; y++) for (let x = -1; x < 13; x++) { const v = r.range(-0.16, 0.16), X = x * 42.667 + (y % 2) * 21.3; g.fillStyle = v > 0 ? `rgba(255,255,255,${v})` : `rgba(0,0,0,${-v})`; g.fillRect(X, y * 32, 42.6, 32); g.fillStyle = 'rgba(16,20,26,.5)'; g.fillRect(X, y * 32 + 28, 42.6, 4); g.fillRect(X, y * 32, 1.5, 32); } });
+  put(L.WIN, (g, r) => windows(g, m, r), true);
+  put(L.PLASTER, (g, r) => { g.fillStyle = '#f3f1ec'; g.fillRect(0, 0, SIZE, SIZE); speckle(g, r, 14000, 0.07, 90, 255, 3); for (let i = 0; i < 40; i++) { const x = r() * SIZE, y = r() * SIZE, q = r.range(40, 120), k = g.createRadialGradient(x, y, 0, x, y, q); k.addColorStop(0, `rgba(${r.chance(0.5) ? '120,110,95' : '255,255,255'},.07)`); k.addColorStop(1, 'rgba(128,128,128,0)'); g.fillStyle = k; g.fillRect(x - q, y - q, q * 2, q * 2); } });
+  // rakott, hasított kőburkolat: egyenetlen sorok, mély árnyékfugák
+  put(L.ROCK, (g, r) => { g.fillStyle = '#4b443b'; g.fillRect(0, 0, SIZE, SIZE); for (let y = 0; y < SIZE;) { const h = Math.min(SIZE - y, r.int(15, 30)); for (let x = -r.int(0, 50); x < SIZE;) { const w = r.int(34, 96), v = r.int(-34, 30), k = r.range(-9, 12); g.fillStyle = `rgb(${182 + v + k},${168 + v},${146 + v - k})`; g.fillRect(x + 1.5, y + 1.5, w - 3, h - 3); g.fillStyle = 'rgba(255,250,235,.22)'; g.fillRect(x + 1.5, y + 1.5, w - 3, 3); g.fillStyle = 'rgba(20,14,8,.25)'; g.fillRect(x + 1.5, y + h - 5, w - 3, 3.5); x += w; } y += h; } speckle(g, r, 9000, 0.13, 40, 235, 4); });
+  // vízszintes deszkaborítás
+  put(L.WOOD, (g, r) => { for (let y = 0; y < 32; y++) { const v = r.int(-16, 16); g.fillStyle = `rgb(${196 + v},${182 + v},${166 + v})`; g.fillRect(0, y * 16, SIZE, 16); for (let i = 0; i < 9; i++) { g.fillStyle = `rgba(${r.chance(0.5) ? '70,40,20' : '255,240,220'},${r.range(0.05, 0.16)})`; g.fillRect(r() * SIZE, y * 16 + r() * 13, r.range(60, 260), r.range(0.8, 2)); } g.fillStyle = 'rgba(24,12,6,.62)'; g.fillRect(0, y * 16 + 13.5, SIZE, 2.5); g.fillStyle = 'rgba(255,245,230,.2)'; g.fillRect(0, y * 16, SIZE, 1.5); g.fillStyle = 'rgba(24,12,6,.5)'; g.fillRect(r() * SIZE, y * 16, 1.5, 14); } });
+  put(L.BRICKS, (g, r) => { g.fillStyle = '#b9aea0'; g.fillRect(0, 0, SIZE, SIZE); for (let y = 0; y < 48; y++) for (let x = -1; x < 16; x++) { const v = r.int(-24, 22), h = SIZE / 48; g.fillStyle = `rgb(${168 + v},${96 + v * 0.8},${74 + v * 0.7})`; g.fillRect(x * 32 + (y % 2) * 16 + 1, y * h + 1, 30, h - 2); } speckle(g, r, 7000, 0.12, 40, 230, 3); });
+  put(L.PAVER, (g, r) => { g.fillStyle = '#6d665d'; g.fillRect(0, 0, SIZE, SIZE); for (let y = 0; y < 32; y++) for (let x = -1; x < 16; x++) { const v = r.int(-17, 17); g.fillStyle = `rgb(${190 + v},${182 + v},${170 + v})`; g.fillRect(x * 32 + (y % 2) * 16 + 1, y * 16 + 1, 30, 14); } speckle(g, r, 9000, 0.13, 50, 230, 3); });
+  put(L.SOLAR, (g) => { g.fillStyle = '#0d1526'; g.fillRect(0, 0, SIZE, SIZE); for (let j = 0; j < 2; j++) for (let i = 0; i < 4; i++) { const x = i * 128, y = j * 256, q = g.createLinearGradient(x, y, x + 128, y + 256); q.addColorStop(0, '#22345c'); q.addColorStop(0.5, '#131f3c'); q.addColorStop(1, '#1a2a4d'); g.fillStyle = q; g.fillRect(x + 4, y + 4, 120, 248); g.fillStyle = 'rgba(150,170,205,.2)'; for (let k = 1; k < 6; k++) g.fillRect(x + 4 + k * 20, y + 4, 1, 248); for (let k = 1; k < 12; k++) g.fillRect(x + 4, y + 4 + k * 20.7, 120, 1); g.strokeStyle = '#a9b0b8'; g.lineWidth = 4; g.strokeRect(x + 2, y + 2, 124, 252); } });
+  put(L.HEDGE, (g, r) => { g.fillStyle = '#1c2c12'; g.fillRect(0, 0, SIZE, SIZE); for (let i = 0; i < 9000; i++) { const t = i / 9000, x = r() * SIZE, y = r() * SIZE; g.fillStyle = `hsl(${r.int(84, 104)},${r.int(34, 52)}%,${12 + t * r.int(12, 30)}%)`; g.save(); g.translate(x, y); g.rotate(r() * 6.28); g.beginPath(); g.ellipse(0, 0, r.range(5, 9), r.range(2.4, 4.4), 0, 0, 7); g.fill(); g.restore(); } });
+  put(L.POOL, (g, r) => { g.fillStyle = '#4bbcd6'; g.fillRect(0, 0, SIZE, SIZE); g.strokeStyle = 'rgba(210,250,255,.3)'; for (let i = 0; i < 150; i++) { let x = r() * SIZE, y = r() * SIZE, a = r() * 6.28; g.lineWidth = r.range(1.5, 5); g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 9; k++) { a += r.range(-0.9, 0.9); x += Math.cos(a) * 13; y += Math.sin(a) * 13; g.lineTo(x, y); } g.stroke(); } });
+  put(L.LOUVER, (g) => { g.fillStyle = '#5b5044'; g.fillRect(0, 0, SIZE, SIZE); for (let y = 0; y < SIZE; y += 16) { const q = g.createLinearGradient(0, y, 0, y + 16); q.addColorStop(0, '#7d7162'); q.addColorStop(0.6, '#4c4239'); q.addColorStop(1, '#1c1814'); g.fillStyle = q; g.fillRect(0, y, SIZE, 16); } });
   put(L.GRAVEL, (g, r) => { g.fillStyle = '#8e8c87'; g.fillRect(0, 0, SIZE, SIZE); speckle(g, r, 12000, 0.3, 60, 200, 4); });
   put(L.PLAIN, (g, r) => { g.fillStyle = '#f2f2f2'; g.fillRect(0, 0, SIZE, SIZE); speckle(g, r, 2500, 0.05, 60, 255, 4); });
 

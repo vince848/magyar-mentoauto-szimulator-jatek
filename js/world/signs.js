@@ -1,7 +1,7 @@
 // Valódi közlekedési táblák: oszlopra szerelt, alakhelyes lemezek közös mintaatlaszból, valamint úti cél szerinti útbaigazító táblák.
 import * as THREE from 'three';
 import { U } from './materials.js';
-import { clamp, hash2 } from '../core/utils.js';
+import { clamp, hash2, circleOBB } from '../core/utils.js';
 
 const N = 8, CELL = 128, FONT = (n, w = 700) => `${w} ${n}px "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif`;
 const FACE = ['stop', 'yield', 'main', 'zebra', 'v30', 'v50', 'v60', 'v70', 'v90', 'v110', 'v130', 'rail', 'c3', 'c2', 'c1', 'hosp', 'fuel', 'works', 'keepR', 'nostop', 'curveL', 'curveR', 'chevR', 'chevL', 'end60', 'park', 'stopTram', 'wait', 'grey', 'white', 'narrow', 'kids'];
@@ -92,7 +92,7 @@ export class RoadSigns {
       for (const x of e.cross || []) if (!x.over) { const at = (dir === 1 ? x.s : L - x.s) - x.bar; [[150, 'c3'], [100, 'c2'], [50, 'c1']].forEach(([d, c]) => { if (at - d > t0 + 12) this._put(c, e, dir, at - d, { h: 1.3 }); }); if (at - 153 > t0 + 12) this._put('rail', e, dir, at - 152); else if (at - 40 > t0 + 10) this._put('rail', e, dir, at - 40); }
     }
     for (const l of this.world.lots) if (l.type !== 'station') for (const dir of [1, -1]) { const s = dir === 1 ? l.s : l.e.len - l.s; this._put(l.type === 'hospital' ? 'hosp' : 'fuel', l.e, dir, Math.max((dir === 1 ? l.e.ta : l.e.tb) + 14, s - 78)); }
-    this._guide(); void signals; void rail;
+    this._guide(); void signals; void rail; const solid = (x, z, r) => this.world.solids.query(x - r, z - r, x + r, z + r, (o) => (circleOBB(x, z, r, o) ? true : undefined)); this.boards = this.boards.filter((b) => !solid(b.x, b.z, b.w / 2)); this.list = this.list.filter((q) => !solid(q.x, q.z, 0.3));
   }
   /** Útbaigazító táblák: minden irányhoz a legközelebbi és egy távolabbi úti cél. */
   _guide() {

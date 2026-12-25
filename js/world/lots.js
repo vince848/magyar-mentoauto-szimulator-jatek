@@ -80,7 +80,7 @@ export function finishLot(net, l) {
 }
 export function lotStrip(l) {
   const a = lotPoint(l, -l.w / 2 + 8, l.d / 2), b = lotPoint(l, l.w / 2 - 8, l.d / 2);
-  return { ax: a[0], az: a[1], ay: l.y, bx: b[0], bz: b[1], by: l.y, flat: l.d / 2 + 8 };
+  return { ax: a[0], az: a[1], ay: l.y, bx: b[0], bz: b[1], by: l.y, flat: l.d / 2 + 8, core: l.d / 2 + 3 };
 }
 
 /** Telek geometriája; obstacles: ütközőtestek listája. */
@@ -94,6 +94,9 @@ export function emitLot(gb, l, net) {
   const box = (u, v, hl, hw, h0, h1, layer, col, o) => { const p = lotPoint(l, u, v); gb.box(p[0], y + h0, p[1], hl, hw, y + h1, l.ux, l.uz, layer, col, o); };
   const W = l.w / 2, white = [1, 1, 1];
   flat(-W, 0, W, l.d, 0.02, L.ASPHALT, white, [0, 0, l.w / 12, l.d / 12]);
+  // támfal a telek szélén, ha a környező terep mélyebben van
+  const g = net.geo, wall = (u0, v0, u1, v1) => { const n = Math.ceil(Math.hypot(u1 - u0, v1 - v0) / 6); for (let i = 0; i < n; i++) { const a = P(u0 + ((u1 - u0) * i) / n, v0 + ((v1 - v0) * i) / n), b = P(u0 + ((u1 - u0) * (i + 1)) / n, v0 + ((v1 - v0) * (i + 1)) / n), lo = (p) => [p[0], Math.min(p[1] - 0.6, g.groundAt(p[0], p[2]) - 0.6), p[2]], up = (p) => [p[0], p[1] + 0.02, p[2]], q = [lo(a), lo(b), up(b), up(a)], d = (y - Math.min(q[0][1], q[1][1])) / 4; if (flip) q.reverse(); gb.quad(...q, L.STONE, [0.9, 0.88, 0.84], flip ? [0, d, 1.5, 0] : [0, 0, 1.5, d]); } };
+  wall(-W, 0, -W, l.d); wall(-W, l.d, W, l.d); wall(W, l.d, W, 0);
   // az út íve és a telek közti rés kitöltése
   flat(-W, -1.2, W, 0, -0.02, L.ASPHALT, white, [0, 0, l.w / 12, 0.1]);
   const bay = (u, v, hu, hv, col) => { for (const [a, b, c, d] of [[-hu, -hv, hu, -hv + 0.15], [-hu, hv - 0.15, hu, hv], [-hu, -hv, -hu + 0.15, hv], [hu - 0.15, -hv, hu, hv]]) flat(u + a, v + b, u + c, v + d, 0.04, L.PLAIN, col, null); };

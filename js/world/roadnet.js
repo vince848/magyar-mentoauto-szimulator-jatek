@@ -278,7 +278,7 @@ export class RoadNet {
         const add = m > 2 ? 3.2 : 1.5;
         p.trim = Math.max(p.trim, tp + add); q.trim = Math.max(q.trim, tq + add);
       }
-      for (const a of n.arms) a.trim = clamp(a.trim, 2, Math.min(48, a.e.len * 0.42));
+      for (const a of n.arms) a.trim = clamp(a.trim, 2, Math.min(a.e.cls === 'highway' || a.e.cls === 'country' ? 95 : 48, a.e.len * 0.42));
     }
     for (const e of this.edges) {
       e.ta = e.a.arms.find((r) => r.e === e && r.dir === 1).trim;
@@ -296,10 +296,12 @@ export class RoadNet {
       n.y = s / 5;
       if (g.shoreAt(n.x, n.z) < 10) n.y = Math.max(n.y, 9);
     }
+    // a telkek (benzinkút, kórház) előtt az út vízszintes: a szintkülönbségre csak a maradék hossz jut
+    const flatLen = new Map(); for (const f of flats) flatLen.set(f.e, (flatLen.get(f.e) || 0) + f.s1 - f.s0 + 2 * f.e.ds);
     const slopeOf = (e) => (e.cls === 'highway' ? 0.055 : e.cls === 'street' || e.cls === 'country' ? 0.095 : 0.07);
     for (let k = 0; k < 220; k++)
       for (const e of this.edges) {
-        const lim = slopeOf(e) * 0.8 * Math.max(8, e.len - e.ta - e.tb - 8), d = e.b.y - e.a.y;
+        const lim = slopeOf(e) * 0.8 * Math.max(3, e.len - e.ta - e.tb - 8 - (flatLen.get(e) || 0)), d = e.b.y - e.a.y;
         if (Math.abs(d) > lim) { const c = (Math.abs(d) - lim) * 0.5 * Math.sign(d); e.a.y += c * 0.9; e.b.y -= c * 0.9; }
       }
     for (const e of this.edges) {
@@ -328,7 +330,7 @@ export class RoadNet {
           for (let i = fa + 1; i < fb; i++) Y[i] = clamp(Y[i], Y[i - 1] - max, Y[i - 1] + max);
           for (let i = fb - 1; i > fa; i--) Y[i] = clamp(Y[i], Y[i + 1] - max, Y[i + 1] + max);
           for (let i = fa + 1; i < fb; i++) Y[i] = (Y[i - 1] + 2 * Y[i] + Y[i + 1]) / 4;
-          for (const [p, q] of fl) if (q > p) { let s = 0; for (let i = p; i <= q; i++) s += Y[i]; s /= q - p + 1; for (let i = p; i <= q; i++) Y[i] = s; }
+          for (const [p, q] of fl) if (q > p) { let s = 0; for (let i = p; i <= q; i++) s += Y[i]; s /= q - p + 1; const a = Math.max(e.a.y - (p - fa) * max, e.b.y - (fb - q) * max), b = Math.min(e.a.y + (p - fa) * max, e.b.y + (fb - q) * max); s = a <= b ? clamp(s, a, b) : (a + b) / 2; for (let i = p; i <= q; i++) Y[i] = s; }
           for (const [p, q, y] of up) for (let i = p; i <= q; i++) Y[i] = Math.max(Y[i], y);
           pin();
         }

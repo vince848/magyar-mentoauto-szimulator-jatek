@@ -33,8 +33,9 @@ export function lampGeometry() {
 /** Fák egy csempén. Visszaad: {trees:[{k,x,y,z,s,r}], solids:[OBB]} */
 export function scatterTrees(world, tile, density) {
   const { geo, net } = world, r = rng(tile.ix * 928371 + tile.iz * 12377 + 7), trees = [];
+  const lots = world.lotAreas.filter((l) => Math.hypot(l.x - tile.cx, l.z - tile.cz) < l.r + tile.size * 0.75), fence = (x, z) => world.barriers.query(x - 0.4, z - 0.4, x + 0.4, z + 0.4, (o) => (circleOBB(x, z, 0.35, o) ? true : undefined));
   const { x0, z0, size } = tile, C = 9.5, n = Math.floor(size / C);
-  const blocked = (x, z, rad) => world.solids.query(x - rad, z - rad, x + rad, z + rad, (o) => (circleOBB(x, z, rad, o) ? true : undefined));
+  const blocked = (x, z, rad) => { const hit = (o) => (circleOBB(x, z, rad, o) ? true : undefined); return world.solids.query(x - rad, z - rad, x + rad, z + rad, hit) || lots.some((l) => circleOBB(x, z, Math.min(rad, 1.5), l)) || world.padHash.query(x - 1, z - 1, x + 1, z + 1, (o) => (circleOBB(x, z, 0.9, o) ? true : undefined)); };
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = x0 + (i + r()) * C, z = z0 + (j + r()) * C, roll = r();
     let p = geo.forestAt(x, z) * density, kind = -1;
@@ -44,7 +45,7 @@ export function scatterTrees(world, tile, density) {
     if (urban) p = Math.max(p, 0.13, park * 0.42); else p = Math.max(p, 0.011);
     const shrub = roll > p && roll < p + (urban ? 0.05 : 0.03 + 0.3 * p * (1 - p)); // aljnövényzet, erdőszéli bokrok
     if (roll > p && !shrub) continue;
-    const h = geo.heightAt(x, z);
+    const h = geo.groundAt(x, z);
     if (h < 3 || geo.shoreAt(x, z) < 10 || !net.isClear(x, z, urban ? 2.2 : 4.5) || blocked(x, z, 2.6)) continue;
     if (shrub) { trees.push({ k: 5, x, y: h, z, s: r.range(0.65, 1.35), r: r() * 6.28, hk: r.range(0.8, 1.15) }); continue; }
     const con = noise2(x / 300 + 5, z / 300) + (h - 60) / 220, q = r();
@@ -57,7 +58,7 @@ export function scatterTrees(world, tile, density) {
   // utcai fasorok
   for (const { e, i } of tile.samples) {
     if (e.cross && e.cross.some((c) => !c.over && Math.abs(c.s - i * e.ds) < 34)) continue; // szabad rálátás az átjáróra
-    if (e.flag[i] || !e.spec.walk) { if (e.cls === 'country' && !e.flag[i] && i % 2 === 0 && noise2(e.id * 3.1, i / 22) > 0.56) for (const sd of [-1, 1]) { const p = net.pose(e, 1, i * e.ds, sd * 9.5); if (geo.shoreAt(p.x, p.z) > 14 && net.isClear(p.x, p.z, 3) && !blocked(p.x, p.z, 1.5)) trees.push({ k: noise2(e.id * 7.7, 3) > 0.5 ? 2 : 3, x: p.x, y: geo.heightAt(p.x, p.z), z: p.z, s: r.range(0.8, 1.05), r: r() * 6, hk: r.range(0.95, 1.12) }); } continue; }
+    if (e.flag[i] || !e.spec.walk) { if (e.cls === 'country' && !e.flag[i] && i % 2 === 0 && noise2(e.id * 3.1, i / 22) > 0.56) for (const sd of [-1, 1]) { const p = net.pose(e, 1, i * e.ds, sd * 9.5); if (geo.shoreAt(p.x, p.z) > 14 && net.isClear(p.x, p.z, 3) && !blocked(p.x, p.z, 1.5)) trees.push({ k: noise2(e.id * 7.7, 3) > 0.5 ? 2 : 3, x: p.x, y: geo.groundAt(p.x, p.z), z: p.z, s: r.range(0.8, 1.05), r: r() * 6, hk: r.range(0.95, 1.12) }); } continue; }
     if (i % 2 || (e.cls === 'street' && hash2(e.id, 5) < 0.55)) continue;
     const s = i * e.ds;
     if (s < e.ta + 16 || s > e.len - e.tb - 16) continue;
@@ -67,7 +68,7 @@ export function scatterTrees(world, tile, density) {
       trees.push({ k: hash2(e.id, 9) < 0.55 ? 3 : 0, x: p.x, y: p.y + 0.1, z: p.z, s: r.range(0.72, 0.92) * (hash2(e.id, 9) < 0.55 ? 1 : 0.86), r: r() * 6.28, hk: r.range(1.04, 1.2), street: true });
     }
   }
-  return trees;
+  return trees.filter((t) => t.k === 5 || !fence(t.x, t.z));
 }
 
 /** Lámpaoszlopok egy csempén. */
@@ -83,6 +84,7 @@ export function scatterLamps(world, tile) {
       if (world.inGap(e, s, sd, 1)) continue;
       const lat = e.spec.walk ? e.spec.half + 0.6 : e.spec.half + 1, p = net.pose(e, 1, s, sd * lat);
       // a fényfolt az út lejtésére fekszik, különben belevágna az aszfaltba, és a vágás menet közben ugrálna
+      if (world.barriers.query(p.x - 0.3, p.z - 0.3, p.x + 0.3, p.z + 0.3, (o) => (circleOBB(p.x, p.z, 0.2, o) ? true : undefined))) continue;
       const y = (d) => net.pose(e, 1, clamp(s + d, 0, e.len), 0, tmp).y, sl = (y(8) - y(-8)) / 16; let top = -1e9; for (const d of [-8, -4, 0, 4, 8]) top = Math.max(top, y(d) - sl * d);
       out.push({ x: p.x, y: p.y, z: p.z, r: Math.atan2(-(-p.tz * sd), -(p.tx * sd)), gy: top + (e.spec.walk ? 0.2 : 0.06), nx: -sl * p.tx, nz: -sl * p.tz });
     }

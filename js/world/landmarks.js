@@ -2,7 +2,8 @@
 import { L } from './textures.js';
 import { rgb } from './geobuilder.js';
 import { polar, TOWNS, project, widen } from './mapdata.js';
-import { makeOBB, clamp } from '../core/utils.js';
+import { makeOBB, obbOverlap, clamp } from '../core/utils.js';
+import { emitChurch } from './churches.js';
 
 const W = [1, 1, 1], CREAM = rgb(0xeadfc6), STONE = rgb(0xd6cab2), GREEN = rgb(0x5d9480), GOLD = rgb(0xe0b040), DARK = rgb(0x4d5157);
 const fac = (bay, fh) => (w, h) => [0, 0, Math.max(1, Math.round(w / bay)) / 4, Math.max(1, Math.round(h / fh)) / 4];
@@ -56,25 +57,15 @@ const EMIT = {
     for (let i = -3; i <= 3; i++) { const q = at(24 * s, i * 2.2 * s); gb.cyl(q[0], y, q[1], 0.7 * s, 0.6 * s, y + 11 * s, 8, L.PLAIN, W); }
     b(24, 0, 1.6, 8.4, 11, 13, L.PLAIN); b(25, 0, 2.4, 9, -1, 0.7, L.STONE);
   },
-  /** Városi templom: egy vagy két torony. */
-  church(gb, o) {
-    const { x, z, y, rot, col = CREAM, roof = rgb(0xffffff), two = false, h = 30, tip = 'cone' } = o, { ux, uz, at } = local(x, z, rot);
-    const b = (u, v, hl, hw, y0, y1, lay, c, opt) => { const p = at(u, v); gb.box(p[0], y + y0, p[1], hl, hw, y + y1, ux, uz, lay, c, opt); };
-    b(-3, 0, 13, 6.5, -1.5, 11, L.ECL_B, col, { noTop: true, uv: fac(5, 11) });
-    let p = at(-3, 0); gb.roof(p[0], y + 11, p[1], 13, 6.5, 6.5, ux, uz, 0.05, L.TILE, roof, 0.4, col);
-    for (const v of two ? [-4.6, 4.6] : [0]) {
-      b(12, v, 2.6, 2.6, -1.5, h * 0.62, L.ECL_A, col, { noTop: true, uv: fac(5.2, 7) }); p = at(12, v);
-      if (tip === 'dome') { gb.dome(p[0], y + h * 0.62, p[1], 2.9, 4, 10, L.PLAIN, GREEN, 4); gb.cyl(p[0], y + h * 0.62 + 3.6, p[1], 0.5, 0.02, y + h * 0.95, 6, L.PLAIN, GOLD); }
-      else gb.cyl(p[0], y + h * 0.62, p[1], 3.5, 0.03, y + h, 8, L.PLAIN, tip === 'red' ? rgb(0x8c4a3c) : DARK);
-    }
-    if (two) b(12, 0, 2.2, 2.2, -1.5, 15, L.ECL_B, col, { uv: fac(5, 8) });
-  },
+  /** Városi templom (churches.js). */
+  church: emitChurch,
   castle(gb, o) {
     const { x, z, y, rot } = o, { ux, uz, at } = local(x, z, rot), col = rgb(0xe8d9ae);
     const b = (u, v, hl, hw, y0, y1, lay = L.ECL_A, opt) => { const p = at(u, v); gb.box(p[0], y + y0, p[1], hl, hw, y + y1, ux, uz, lay, col, opt); };
-    const wing = (u, v, hl, hw) => { b(u, v, hl, hw, -8, 14, L.ECL_A, { noTop: true, uv: fac(3.4, 4) }); const p = at(u, v); gb.roof(p[0], y + 14, p[1], hl, hw, 4.5, ux, uz, hw * 0.8, L.PLAIN, GREEN, 0.4); };
+    const wing = (u, v, hl, hw) => { b(u, v, hl, hw, 0, 14, L.ECL_A, { noTop: true, uv: fac(3.4, 4) }); const p = at(u, v); gb.roof(p[0], y + 14, p[1], hl, hw, 4.5, ux, uz, hw * 0.8, L.PLAIN, GREEN, 0.4); };
+    b(0, 1, 46, 15, -26, 0, L.STONE, { top: L.COBBLE, uv: (w, h) => [0, 0, w / 8, h / 8] }); // bástyafal a hegyoldalban
     wing(-24, 0, 16, 8); wing(24, 0, 16, 8); wing(-41, 2, 5, 13); wing(41, 2, 5, 13);
-    b(0, 0, 9, 10, -8, 18, L.ECL_B, { uv: fac(3.4, 5) });
+    b(0, 0, 9, 10, 0, 18, L.ECL_B, { uv: fac(3.4, 5) });
     const [cx, cz] = at(0, 0);
     gb.cyl(cx, y + 18, cz, 7.2, 7.2, y + 27, 16, L.ECL_A, col, { ur: 4, vr: 0.5 });
     gb.dome(cx, y + 27, cz, 7.4, 9.5, 16, L.PLAIN, GREEN, 6); gb.cyl(cx, y + 36, cz, 1.3, 1.1, y + 39.5, 8, L.PLAIN, col); gb.cyl(cx, y + 39.5, cz, 1.4, 0.02, y + 43, 8, L.PLAIN, GREEN);
@@ -82,20 +73,20 @@ const EMIT = {
   },
   matyas(gb, o) {
     const { x, z, y, rot } = o, { ux, uz, at } = local(x, z, rot), col = rgb(0xf1ead8);
-    let p = at(0, 0); gb.box(p[0], y - 6, p[1], 14, 6, y + 13, ux, uz, L.ECL_B, col, { noTop: true, uv: fac(4, 9) });
+    let p = at(0, 0); gb.box(p[0], y - 18, p[1], 14, 6, y + 13, ux, uz, L.ECL_B, col, { noTop: true, uv: fac(4, 9) });
     gb.roof(p[0], y + 13, p[1], 14, 6, 9, ux, uz, 0.05, L.TILE, rgb(0xffc27a), 0.4, col);
-    p = at(12, 5); gb.cyl(p[0], y - 6, p[1], 3, 2.8, y + 26, 8, L.ECL_A, col, { ur: 1.5, vr: 1.5 });
+    p = at(12, 5); gb.cyl(p[0], y - 18, p[1], 3, 2.8, y + 26, 8, L.ECL_A, col, { ur: 1.5, vr: 1.5 });
     for (let k = 0; k < 8; k++) { const a = k * 0.785; gb.cyl(p[0] + Math.cos(a) * 3, y + 25, p[1] + Math.sin(a) * 3, 0.45, 0.02, y + 31, 4, L.PLAIN, col); }
     gb.cyl(p[0], y + 26, p[1], 2.7, 0.02, y + 50, 8, L.PLAIN, rgb(0xcfc4ac));
     // Halászbástya: kúpos tornyok és mellvéd
-    for (let i = -3; i <= 3; i++) { p = at(i * 9 + 2, 21); gb.cyl(p[0], y - 14, p[1], 2.6, 2.4, y + 6.5, 10, L.STONE, rgb(0xf3ecdc)); gb.cyl(p[0], y + 6.5, p[1], 2.9, 0.02, y + 14, 10, L.PLAIN, rgb(0xe8e0cf)); }
-    p = at(2, 21); gb.box(p[0], y - 14, p[1], 28, 0.7, y + 2.6, ux, uz, L.STONE, rgb(0xf3ecdc));
+    for (let i = -3; i <= 3; i++) { p = at(i * 9 + 2, 21); gb.cyl(p[0], y - 26, p[1], 2.6, 2.4, y + 6.5, 10, L.STONE, rgb(0xf3ecdc)); gb.cyl(p[0], y + 6.5, p[1], 2.9, 0.02, y + 14, 10, L.PLAIN, rgb(0xe8e0cf)); }
+    p = at(2, 21); gb.box(p[0], y - 26, p[1], 28, 0.7, y + 2.6, ux, uz, L.STONE, rgb(0xf3ecdc));
   },
   citadella(gb, o) {
     const { x, z, y } = o, c = rgb(0xc8bda6);
-    gb.box(x, y - 8, z, 26, 9, y + 9, 0.94, -0.34, L.STONE, c, { top: L.GRAVEL, uv: (w, h) => [0, 0, w / 8, h / 8] });
+    gb.box(x, y - 16, z, 26, 9, y + 9, 0.94, -0.341, L.STONE, c, { top: L.GRAVEL, uv: (w, h) => [0, 0, w / 8, h / 8] });
     const sx = x + 26, sz = z + 24;
-    gb.box(sx, y - 14, sz, 4, 4, y + 3, 1, 0, L.STONE, W); gb.box(sx, y + 3, sz, 2.1, 2.1, y + 20, 1, 0, L.PLAIN, rgb(0xe9e4d8));
+    gb.box(sx, y - 30, sz, 4, 4, y + 3, 1, 0, L.STONE, W); gb.box(sx, y + 3, sz, 2.1, 2.1, y + 20, 1, 0, L.PLAIN, rgb(0xe9e4d8));
     gb.cyl(sx, y + 20, sz, 1.4, 0.8, y + 29, 8, L.PLAIN, GREEN); gb.dome(sx, y + 29, sz, 0.9, 1.5, 8, L.PLAIN, GREEN, 3);
     gb.beam([sx, y + 28, sz], [sx - 1.6, y + 33, sz], 0.3, GREEN); gb.beam([sx, y + 28, sz], [sx + 1.6, y + 33, sz], 0.3, GREEN); gb.beam([sx - 3, y + 33.2, sz], [sx + 3, y + 33.2, sz], 0.35, GREEN);
   },
@@ -175,13 +166,13 @@ const EMIT = {
 };
 
 /** A nevezetességek listája (terep ismerete nélkül is lefoglalható alapterülettel). */
-export function listLandmarks(net) {
+export function listLandmarks(net, lots = []) {
   const q = Math.PI / 2, out = [
     { f: 'parliament', x: -190, z: -335, rot: q, hl: 64, hw: 22 },
     { f: 'basilica', p: polar(334, -39.5), rot: Math.PI - 0.69, hl: 28, hw: 17 },
     { f: 'castle', x: -574, z: -106, rot: q, hl: 47, hw: 16, hill: true },
     { f: 'matyas', x: -578, z: -205, rot: q, hl: 30, hw: 10, hill: true },
-    { f: 'citadella', x: -602, z: 238, rot: 0, hl: 27, hw: 12, hill: true },
+    { f: 'citadella', x: -602, z: 238, rot: -0.347, hl: 27, hw: 10, hill: true },
     { f: 'heroes', p: polar(842, -23.5), rot: -0.41, hl: 20, hw: 34 },
     { f: 'vajda', p: polar(925, -22.5), rot: 0.6, hl: 19, hw: 11 },
     { f: 'station', p: polar(835, 1), rot: 0.017, hl: 30, hw: 28 },
@@ -195,14 +186,17 @@ export function listLandmarks(net) {
     { f: 'lookout', near: widen(-1990, -2470), rot: 0, hl: 7, hw: 7, hill: true }, // Dobogókő
   ];
   const style = {
-    debrecen: { col: rgb(0xf4cf6a), two: true, tip: 'dome', h: 40 }, szeged: { col: rgb(0xb0684c), two: true, h: 52, tip: 'cone' }, pecs: { col: rgb(0xe9dfc8), two: true, h: 36, tip: 'cone' },
-    esztergom: { f: 'basilica', s: 1.25 }, eger: { f: 'basilica', s: 0.85, col: rgb(0xf0dda6) }, gyor: { col: rgb(0xeee3c8), h: 36, tip: 'dome' }, sopron: { h: 42, tip: 'dome' }, kecskemet: { col: rgb(0xf0c79a), h: 38, tip: 'dome' },
+    debrecen: { st: 'barokk', col: rgb(0xf6d576), h: 40, tip: 'dome' }, szeged: { st: 'gotika', col: rgb(0xe8b294), h: 50, lay: L.BRICKS }, pecs: { st: 'gotika', col: rgb(0xf4ecd8), h: 40 },
+    esztergom: { f: 'basilica', s: 1.25 }, eger: { f: 'basilica', s: 0.85, col: rgb(0xf0dda6) }, gyor: { st: 'barokk', col: rgb(0xf1e4c4), h: 38, tip: 'cone' }, sopron: { st: 'gotika', col: rgb(0xe9e0cc), h: 44 }, kecskemet: { st: 'barokk', col: rgb(0xf4cda4), h: 36, tip: 'dome' },
   };
   TOWNS.forEach((t, i) => {
     // a templom a főtér melletti tömb közepére kerül
     const g = t.grid, a = g[0], b = g[1], c = g[t.nx], d = g[t.nx + 1], mj = Math.floor((t.nx - 1) / 2);
-    const s = style[t.id] || { col: [CREAM, rgb(0xf4d98a), rgb(0xffffff), rgb(0xe8c4a0)][i % 4], h: 26 + (i % 3) * 4, tip: ['cone', 'dome', 'red'][i % 3] };
-    const o = mj, n0 = g[o], n1 = g[o + 1], n2 = g[o + t.nx], n3 = g[o + t.nx + 1];
+    const s = style[t.id] || [{ st: 'falusi', col: rgb(0xf6dc82), h: 25 }, { st: 'barokk', col: rgb(0xefe4cd), h: 31, tip: 'cone' }, { st: 'gotika', col: rgb(0xf7f3ea), h: 36 }, { st: 'falusi', col: rgb(0xfaf4e4), h: 27, tip: 'cone' }][i % 4];
+    // olyan tömb, ahol nincs kórház vagy benzinkút
+    const free = (o) => { const p = [g[o], g[o + 1], g[o + t.nx], g[o + t.nx + 1]], ob = makeOBB(p.reduce((v, k) => v + k.x, 0) / 4, p.reduce((v, k) => v + k.z, 0) / 4, 17 * (s.s ? 1.7 : 1) + 1, 8 * (s.s ? 2 : 1) + 1, Math.cos(t.rot + q), Math.sin(t.rot + q)); return !lots.some((l) => obbOverlap(ob, l.obb)); };
+    let o = mj; if (!free(o)) for (let i = 0; i + t.nx + 1 < g.length; i++) if (i % t.nx < t.nx - 1 && free(i)) { o = i; break; }
+    const n0 = g[o], n1 = g[o + 1], n2 = g[o + t.nx], n3 = g[o + t.nx + 1];
     void a; void b; void c; void d;
     out.push({ f: s.f || 'church', x: (n0.x + n1.x + n2.x + n3.x) / 4, z: (n0.z + n1.z + n2.z + n3.z) / 4, rot: t.rot + q, hl: 17 * (s.s ? 1.7 : 1), hw: 8 * (s.s ? 2 : 1), ...s, town: t });
     if (t.id === 'eger') out.push({ f: 'minaret', x: n0.x + (n1.x - n0.x) * 0.5 + 130 * Math.cos(t.rot), z: (n0.z + n2.z) / 2 + 130 * Math.sin(t.rot), rot: 0, hl: 3, hw: 3 });
@@ -219,7 +213,7 @@ export function emitLandmark(gb, geo, o) {
   if (o.y === undefined) {
     let s = 0, n = 0;
     for (const a of [-0.8, 0, 0.8]) for (const b of [-0.8, 0, 0.8]) { s += geo.heightAt(o.x + o.obb.ux * o.hl * a - o.obb.uz * o.hw * b, o.z + o.obb.uz * o.hl * a + o.obb.ux * o.hw * b); n++; }
-    o.y = o.hill ? geo.heightAt(o.x, o.z) : s / n;
+    if (o.hill) { let m = -Infinity; for (const a of [-1, -0.5, 0, 0.5, 1]) for (const b of [-1, 0, 1]) m = Math.max(m, geo.groundAt(o.x + o.obb.ux * o.hl * a - o.obb.uz * o.hw * b, o.z + o.obb.uz * o.hl * a + o.obb.ux * o.hw * b)); o.y = Math.max(geo.groundAt(o.x, o.z), m - 0.6); } else o.y = s / n;
   }
   EMIT[o.f](gb, o);
 }

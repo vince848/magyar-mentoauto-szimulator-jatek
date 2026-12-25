@@ -29,6 +29,8 @@ export function stations(e) {
 
 /** Az autópálya szalagkorlátjának darabjai ütközéshez: [{x, z, y, hl, ux, uz}]. Ugyanott van, ahol az emitStrip rajzolja. */
 export const RAIL_OFF = 0.35;
+/** Másik út úttestére eső helyen nincs korlát (szétágazások). */
+const railBlocked = (net, e, x, y, z) => { const o = net.nearest(x, z, 14, y, (q) => q !== e); return !!o && o.d < o.e.spec.half + 0.6; };
 export function railPieces(net, e, gaps) {
   const out = []; if (e.cls !== 'highway' || e.spec.walk) return out; const st = stations(e), g = e.spec.half + RAIL_OFF + 0.03;
   for (let i = 0; i < st.length - 1; i++) {
@@ -36,6 +38,7 @@ export function railPieces(net, e, gaps) {
     for (const sd of [1, -1]) {
       if (gaps && gaps.some((q) => q.side === sd && mid > q.s0 && mid < q.s1)) continue;
       const p = net.pose(e, 1, sa, g * sd), q = net.pose(e, 1, sb, g * sd), dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1;
+      if (railBlocked(net, e, (p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2) || railBlocked(net, e, p.x, p.y, p.z) || railBlocked(net, e, q.x, q.y, q.z)) continue;
       out.push({ x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, y: (p.y + q.y) / 2, hl: l / 2, ux: dx / l, uz: dz / l });
     }
   }
@@ -84,11 +87,15 @@ export function emitStrip(gb, net, e, A, B, gaps) {
       continue;
     }
     if (gap) continue;
-    if (walk) Q(F(p, edge, top), F(p, edge + 0.15, -0.9), F(q, edge + 0.15, -0.9), F(q, edge, top), L.CONCRETE, CURB, [0, v0 * 3, 0.25, v1 * 3]);
+    // a rézsű mindig leér a terepig
+    const down = (o, lat, h) => { const a = F(o, lat, 0); return Math.min(h, net.geo.groundAt(a[0], a[2]) - o.y - 0.4); };
+    if (walk) Q(F(p, edge, top), F(p, edge + 0.15, down(p, edge + 0.15, -0.9)), F(q, edge + 0.15, down(q, edge + 0.15, -0.9)), F(q, edge, top), L.CONCRETE, CURB, [0, v0 * 3, 0.25, v1 * 3]);
     else {
       Q(F(p, half, 0), F(p, half + 1.8, -0.55), F(q, half + 1.8, -0.55), F(q, half, 0), L.GRAVEL, SKIRT, [0, v0 * 4, 0.5, v1 * 4]);
       Q(F(p, half + 1.8, -0.55), F(p, half + 3.6, -2.6), F(q, half + 3.6, -2.6), F(q, half + 1.8, -0.55), L.GRAVEL, SKIRT, [0, v0 * 4, 0.7, v1 * 4]);
-      if (e.cls === 'highway') {
+      const hp = down(p, half + 3.6, -2.6), hq = down(q, half + 3.6, -2.6); if (Math.min(hp, hq) < -2.65) { const bp = 3.6 + (-2.6 - hp) * 0.5, bq = 3.6 + (-2.6 - hq) * 0.5; Q(F(p, half + 3.6, -2.6), F(p, half + bp, down(p, half + bp, hp)), F(q, half + bq, down(q, half + bq, hq)), F(q, half + 3.6, -2.6), L.GRAVEL, SKIRT, [0, v0 * 4, 1, v1 * 4]); }
+      const ra = F(p, half + RAIL_OFF + 0.03, 0), rb = F(q, half + RAIL_OFF + 0.03, 0);
+      if (e.cls === 'highway' && ![ra, rb, [(ra[0] + rb[0]) / 2, (ra[1] + rb[1]) / 2, (ra[2] + rb[2]) / 2]].some((c) => railBlocked(net, e, ...c))) {
         const g = half + RAIL_OFF;
         Q(F(p, g, 0.42), F(p, g, 0.78), F(q, g, 0.78), F(q, g, 0.42), L.PLAIN, RAIL, [0, 0, 0.2, 1]);
         Q(F(q, g + 0.05, 0.42), F(q, g + 0.05, 0.78), F(p, g + 0.05, 0.78), F(p, g + 0.05, 0.42), L.PLAIN, RAIL, [0, 0, 0.2, 1]);

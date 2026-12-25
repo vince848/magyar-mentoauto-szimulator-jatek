@@ -34,6 +34,11 @@ export class GeoB {
     this.vert(d[0], d[1], d[2], nx, ny, nz, u0, v1, layer, seed, col);
     this.i.push(q, q + 1, q + 2, q, q + 2, q + 3);
   }
+  /** Sík sokszög (domború), csúcsonkénti textúrakoordinátával. */
+  poly(pts, uvs, layer = L.PLAIN, col = WHITE, seed = 0) {
+    let nx = 0, ny = 0, nz = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); }
+    const l = Math.hypot(nx, ny, nz) || 1, q = this.count; pts.forEach((p, i) => this.vert(p[0], p[1], p[2], nx / l, ny / l, nz / l, uvs[i][0], uvs[i][1], layer, seed, col)); for (let i = 1; i < pts.length - 1; i++) this.i.push(q, q + i, q + i + 1);
+  }
   tri(a, b, c, layer = L.PLAIN, col = WHITE, uv = null, seed = 0, nrm = null) {
     let n = nrm;
     if (!n) {
@@ -102,7 +107,7 @@ export class GeoB {
   /** Vékony rúd két pont között (kábel, rácsos tartó). */
   beam(a, b, r, col = WHITE, layer = L.PLAIN) {
     const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l = Math.hypot(dx, dy, dz) || 1;
-    const d = [dx / l, dy / l, dz / l];
+    if (l < 0.002 || (dx === 0 && dy === 0 && dz === 0)) return; const d = [dx / l, dy / l, dz / l];
     let s = Math.abs(d[1]) > 0.95 ? [1, 0, 0] : [-d[2], 0, d[0]];
     const sl = Math.hypot(...s); s = s.map((q) => (q / sl) * r);
     const t = [d[1] * s[2] - d[2] * s[1], d[2] * s[0] - d[0] * s[2], d[0] * s[1] - d[1] * s[0]];

@@ -143,6 +143,11 @@ export class Geography {
   }
   naturalAt(x, z) { return this.sample(this.natural, x, z); }
   heightAt(x, z) { return this.sample(this.height, x, z); }
+  /** A kirajzolt terep pontos magassága (a háromszöghálón): ami a földön áll vagy fekszik, ehhez igazodik. */
+  groundAt(x, z) {
+    const u = clamp((x - WORLD.minX) / WORLD.cell, 0, NX - 1.001), v = clamp((z - WORLD.minZ) / WORLD.cell, 0, NZ - 1.001), i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, q = j * NX + i, H = this.height, b = H[q + 1], c = H[q + NX];
+    if (f + g <= 1) return H[q] + f * (b - H[q]) + g * (c - H[q]); const d = H[q + NX + 1]; return d + (1 - f) * (c - d) + (1 - g) * (b - d);
+  }
   shoreAt(x, z) { return this.sample(this.shore, x, z); }
   forestAt(x, z) { return this.sample(this.forest, x, z) / 255; }
 

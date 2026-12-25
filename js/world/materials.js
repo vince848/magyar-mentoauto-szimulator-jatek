@@ -53,9 +53,9 @@ export function initMaterials() {
       gLay = floor(vD.z+.5);
       vec4 tx = texture(uLayers, vec3(vD.xy, gLay));
       diffuseColor.rgb *= tx.rgb;
-      float fac = step(11.5,gLay)*step(gLay,22.5);
+      bool win = gLay>26.5 && gLay<27.5; float fac = max(step(11.5,gLay)*step(gLay,22.5), win ? 1. : 0.);
       gWin = fac*(1.-tx.a);
-      float road = step(gLay,7.5);
+      float road = step(gLay,7.5), shiny = step(33.5,gLay)*step(gLay,34.5)+step(35.5,gLay)*step(gLay,36.5); // napelem, medence
       gGround = step(gLay,11.5)*step(.6,vWN.y);
       float n1 = texture2D(uNoise, vWPos.xz*.031).r, n2 = texture2D(uNoise, vWPos.xz*.21).r;
       // közelről látszik az aszfalt és a kő szemcséje
@@ -69,7 +69,7 @@ export function initMaterials() {
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86,.9,.95), uSnow*up*cover);`,
     ambient: 'iblIrradiance = mix(vec3(dot(iblIrradiance,vec3(.2126,.7152,.0722))), iblIrradiance, .4);', // az árnyékos oldal ne legyen élénkkék
     rough: /* glsl */ `
-      roughnessFactor = mix(roughnessFactor, .14, gWin);
+      roughnessFactor = mix(roughnessFactor, .14, max(gWin, shiny));
       roughnessFactor = mix(roughnessFactor, mix(.42,.06,gPud), uWet*gGround*(1.-uSnow));`,
     emissive: /* glsl */ `
       // a közvilágítás szórt, meleg fénye éjjel: az úton erősebb, a falakon felfelé elhal
@@ -80,7 +80,7 @@ export function initMaterials() {
         float h = h21(cell+vSeed*37.7), h2 = h21(cell*1.7+vSeed*11.3);
         float on = step(shop?.35:.66, h);
         vec3 c = mix(vec3(1.,.72,.38), vec3(.85,.93,1.), step(.8,h2));
-        totalEmissiveRadiance += c*on*gWin*uNight*(shop?.18+tx.rgb*1.1:vec3(.3+.6*h2));
+        totalEmissiveRadiance += c*on*gWin*uNight*(shop?.18+tx.rgb*1.1:gLay>26.5 ? .12+tx.rgb*1.5 : vec3(.3+.6*h2));
       }
       if (vSeed>90.) totalEmissiveRadiance += diffuseColor.rgb*(vSeed<100. ? vSeed-90. : (vSeed-100.)*uNight); // 90+: mindig világít, 100+: éjjel`,
   });

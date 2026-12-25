@@ -12,6 +12,7 @@ import { placeLots, finishLot, lotStrip, emitLot, lotObstacles, lotPoint, SERVIC
 import { PARKS, placeBuildings, emitBuilding } from './buildings.js';
 import { listLandmarks, emitLandmark, emitBridge, emitPortal } from './landmarks.js';
 import { lampGeometry, scatterTrees, scatterLamps } from './props.js';
+import { planYard } from './houses.js';
 import { Flora } from './flora.js';
 import { Signals } from './signals.js';
 import { RoadSigns } from './signs.js';
@@ -20,6 +21,8 @@ import { labelTexture, priceTexture } from './textures.js';
 import { SpatialHash, makeOBB, circleOBB, clamp, lerp, smoothstep, fbm, noise2 } from '../core/utils.js';
 
 const TC = TILE / WORLD.cell; // cella / csempe
+const FINE = 80; // a házak finom részleteinek mezőmérete (m), a csempe egész osztója
+const SINK = new Proxy({}, { get: () => () => {} }); // elnyeli a csak távolról látszó részeket
 const UP = new THREE.Vector3(0, 1, 0), _n = new THREE.Vector3();
 
 export class World {
@@ -54,7 +57,7 @@ export class World {
     this._holes();
     net.extendTunnels();
     await step(0.48, 'Városok, házak…');
-    this.landmarks = listLandmarks(net);
+    this.landmarks = listLandmarks(net, this.lots);
     const reserved = [...this.lots.map((l) => l.obb), ...this.landmarks.map((l) => l.obb)];
     const b = placeBuildings(net, geo, reserved);
     this.buildings = b.list;
@@ -63,6 +66,8 @@ export class World {
     for (const o of this.landmarks) add(o.f === 'heroes' ? makeOBB(o.x, o.z, 4, 4, o.obb.ux, o.obb.uz) : o.obb);
     for (const l of this.lots) lotObstacles(l).forEach(add);
     for (const l of rail.lines) hallWalls(l).forEach(add);
+    // udvarok: kerítés, kocsibeálló, medence, növények
+    this.pads = []; this.padHash = new SpatialHash(24); for (const b of this.buildings) if (b.t === 'house') planYard(this, b); for (const [x, z, hl, hw, ux, uz] of this.pads) { const o = makeOBB(x, z, hl, hw, ux, uz); this.padHash.insert(o, x - o.r, z - o.r, x + o.r, z + o.r); }
     this.signals = new Signals(net);
     await step(0.62, 'Csempék kiosztása…');
     this._assign();
@@ -111,6 +116,25 @@ export class World {
   tileAt(x, z) { return this.tiles.get(this._key(Math.floor((x - WORLD.minX) / TILE), Math.floor((z - WORLD.minZ) / TILE))); }
   _key(ix, iz) { return ix * 1000 + iz; }
 
+  /** A ház besorolása a finom részletek mezőjébe. */
+  _cell(b, tile) {
+    const i = Math.floor((b.x - WORLD.minX) / FINE), j = Math.floor((b.z - WORLD.minZ) / FINE), k = this._key(i, j); this.cells ||= new Map(); this.liveCells ||= new Set();
+    if (!this.cells.has(k)) this.cells.set(k, { x: WORLD.minX + (i + 0.5) * FINE, z: WORLD.minZ + (j + 0.5) * FINE, tile, list: [], mesh: null, busy: false }); this.cells.get(k).list.push(b);
+  }
+  /** Párkányok, korlátok, kerítésrácsok: csak a közeli mezőké van a memóriában. A legközelebbi hiányzó mezőt adja vissza. */
+  _cellScan(x, z, r) {
+    const D = (c) => Math.hypot(Math.max(0, Math.abs(c.x - x) - FINE / 2), Math.max(0, Math.abs(c.z - z) - FINE / 2)); let best = null, bd = r + 45;
+    for (const c of this.liveCells) { const d = D(c); if (d > r + 150) { this.scene.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh = null; this.liveCells.delete(c); } else c.mesh.visible = c.tile.state === 2 && d < r + (c.mesh.visible ? 12 : 0); }
+    const n = Math.ceil((r + 45) / FINE) + 1, i0 = Math.floor((x - WORLD.minX) / FINE), j0 = Math.floor((z - WORLD.minZ) / FINE);
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const c = this.cells.get(this._key(i0 + i, j0 + j)); if (!c || c.mesh || c.busy) continue; const d = D(c); if (d < bd) { bd = d; best = c; } }
+    return best;
+  }
+  *_cellSteps(c) {
+    c.busy = true; const gb = new GeoB(); for (const b of c.list) { emitBuilding(SINK, b, gb); yield; }
+    const g = gb.build(c.x, c.z); yield; c.busy = false; if (!g) { c.list = []; this.cells.forEach((v, k) => { if (v === c) this.cells.delete(k); }); return; }
+    const m = new THREE.Mesh(g, M.static); m.castShadow = m.receiveShadow = true; m.visible = false; m.position.set(c.x, 0, c.z); m.updateMatrixWorld(true); m.matrixAutoUpdate = false; c.mesh = m; this.liveCells.add(c); this.scene.add(m);
+  }
+
   _assign() {
     const nx = Math.ceil((WORLD.maxX - WORLD.minX) / TILE), nz = Math.ceil((WORLD.maxZ - WORLD.minZ) / TILE);
     for (let ix = 0; ix < nx; ix++) for (let iz = 0; iz < nz; iz++) {
@@ -133,7 +157,7 @@ export class World {
     for (const c of this.rail.level) put(c.x, c.z, (t) => t.items.push((gb) => emitCrossing(gb, c)));
     for (const n of net.nodes) put(n.x, n.z, (t) => t.nodes.push(n));
     for (const p of net.portals) { net.pose(p.e, 1, p.s, 0, tmp); put(tmp.x, tmp.z, (t) => t.items.push((gb) => emitPortal(gb, net, p))); }
-    for (const b of this.buildings) put(b.x, b.z, (t) => t.items.push((gb) => emitBuilding(gb, b)));
+    for (const b of this.buildings) put(b.x, b.z, (t) => { t.items.push((gb) => emitBuilding(gb, b)); this._cell(b, t); if (b.plants) (t.plants ||= []).push(...b.plants); });
     for (const l of this.landmarks) put(l.x, l.z, (t) => t.items.push((gb) => emitLandmark(gb, this.geo, l)));
     for (const l of this.lots) put(l.zx, l.zz, (t) => t.items.push((gb) => emitLot(gb, l, net)));
   }
@@ -229,11 +253,11 @@ export class World {
     const g = gb.build(t.cx, t.cz); yield;
     if (g) { const m = new THREE.Mesh(g, M.static); m.castShadow = m.receiveShadow = true; grp.add(m); t.staticMesh = m; }
     // fák
-    const trees = scatterTrees(this, t, q.trees); yield;
+    const trees = scatterTrees(this, t, q.trees); if (t.plants) trees.push(...t.plants); yield;
     const o = new THREE.Object3D();
     t.trees = [];
     if (trees.length) { const im = this.flora.tile(t, trees); t.trees.push(im); grp.add(im); }
-    if (!t.solid) for (const a of trees) if (a.k !== 5) { const s = makeOBB(a.x, a.z, 0.28 * a.s, 0.28 * a.s, 1, 0); s.tree = true; this.treeSolids.insert(s, a.x - 1, a.z - 1, a.x + 1, a.z + 1); }
+    if (!t.solid) for (const a of trees) if (a.k !== 5 && !(a.k === 7 && a.s < 0.6)) { const s = makeOBB(a.x, a.z, 0.28 * a.s, 0.28 * a.s, 1, 0); s.tree = true; this.treeSolids.insert(s, a.x - 1, a.z - 1, a.x + 1, a.z + 1); }
     yield;
     // közvilágítás
     const lamps = scatterLamps(this, t);
@@ -279,7 +303,7 @@ export class World {
   grassAt(x, z, c) {
     const g = this.geo, y = g.heightAt(x, z), D = Math.hypot(x + 120, z), t = this.tileAt(x, z); if (!t || t.state !== 2 || y < 3 || g.shoreAt(x, z) < 7 || !this.net.isClear(x, z, 1.55)) return false;
     let park = false; for (const [px, pz, pr] of PARKS) if (Math.hypot(x - px, z - pz) < pr) park = true; if (!park && (D < 1720 || t.town) && this.net.isClear(x, z, 9) === false) return false; if (!park && x > -260 && D < 680) return false; // a települések útszéli gyepe nyírott
-    if (this.solids.query(x - 0.6, z - 0.6, x + 0.6, z + 0.6, (o) => (circleOBB(x, z, 0.6, o) ? true : undefined))) return false;
+    const hit = (o) => (circleOBB(x, z, 0.6, o) ? true : undefined); if (this.solids.query(x - 0.6, z - 0.6, x + 0.6, z + 0.6, hit) || this.padHash.query(x - 0.6, z - 0.6, x + 0.6, z + 0.6, hit)) return false;
     for (const o of this.lotAreas) if (Math.abs(o.x - x) < 60 && Math.abs(o.z - z) < 60 && circleOBB(x, z, 0.5, o)) return false;
     const q = Math.round((z - WORLD.minZ) / WORLD.cell) * NX + Math.round((x - WORLD.minX) / WORLD.cell), o = this._look || (this._look = []); this._vertexLook(x, z, q, o); if (o[3] > 0.55 || o[4] > 0.4) return false;
     const urban = D < 1750 || t.town; c.y = y; c.h = urban ? 0.3 + 0.12 * noise2(x / 9, z / 9) : 0.42 + 0.4 * noise2(x / 13, z / 13); c.w = urban ? 0.5 : 0.85; const v = 0.6 + 0.22 * noise2(x / 5 + 9, z / 5); c.c = [(o[0] / 0.078) * v, (o[1] / 0.108) * v, (o[2] / 0.033) * v]; return true;
@@ -322,12 +346,13 @@ export class World {
     let built = 0; if (this.job) { while (!this.job.next().done); this.job = null; built++; }
     let best = this._scan(x, z, view, dirx, dirz);
     while (best && built < budget) { this._build(best, q); built++; best = built < budget ? this._scan(x, z, view, dirx, dirz) : null; }
-    return built;
+    for (let c; built < budget && (c = this._cellScan(x, z, q.fine)); built++) for (const s of this._cellSteps(c)) void s;
+    if (built < budget) this._cellScan(x, z, q.fine); return built;
   }
   /** Menet közbeni betöltés: képkockánként legfeljebb ennyi ezredmásodperc. */
   stream(x, z, view, q, ms, dirx = 0, dirz = 0) {
-    const best = this._scan(x, z, view, dirx, dirz); if (!this.job && best) this.job = this._steps(best, q);
-    const end = performance.now() + (best && Math.hypot(best.cx - x, best.cz - z) < 330 ? 24 : ms);
+    const best = this._scan(x, z, view, dirx, dirz), near = best && Math.hypot(best.cx - x, best.cz - z) < 330, c = this._cellScan(x, z, q.fine); if (!this.job) this.job = c && !near && c.tile.state === 2 ? this._cellSteps(c) : best ? this._steps(best, q) : null;
+    const end = performance.now() + (near ? 24 : ms);
     while (this.job && performance.now() < end) if (this.job.next().done) this.job = null;
   }
   /** Láthatóság és részletesség frissítése; visszaadja a legsürgősebb hiányzó csempét. */

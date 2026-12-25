@@ -46,6 +46,8 @@ Minden kapcsoló egérrel is kattintható, érintőképernyőn külön pedálok 
 - **Navigáció:** útra festett nyilak nincsenek, a felső kártya, a kistérkép és a beszélt hang vezet. Szól a dugóról, a lezárásról és a vasúti átjáróról is.
 - **Lezárt szakaszok:** néhány villamosos úton bója zárja el a síneket, a jobb oldali kocsisor pedig csak lassan húzódik le.
 - **Vezetőfülke:** a középső kijelző a navigáció, a kormány mögött a sebesség látszik, ezért nagy képernyőn ilyenkor eltűnik a kistérkép és a sebességmérő.
+- **Óvatosan:** sok ütközés, túl gyors kanyar vagy megcsúszás után a játék figyelmeztet. A szalagkorlát, a táblák és a kerítések szilárdak.
+- **Tükrök:** a fülkében a két külső és a belső tükör a valódi hátsó képet mutatja.
 - **Dugó:** szirénára a legtöbben félrehúzódnak, páran a sávban maradnak. Mindig marad kerülőút: a sávok között, a villamossínen vagy a szembesávban.
 - **Vasúti átjáró:** pirosnál csak a jobb oldali félsorompó zár, szlalomban kikerülhető. A vonat valódi, érdemes körülnézni.
 - **Terület:** a menüben választható a Budapest, a Bp. + környék és az Országos. A távoli városokba (Debrecen, Miskolc, Balaton) ritkán jön hívás.
@@ -59,6 +61,8 @@ js/main.js            játékhurok, állapotok, beállítások
 js/config.js          időjárás, minőség, alapértékek
 js/core/              segédfüggvények, bemenet, kamera
 js/world/             térképadatok, domborzat, úthálózat, vasút, épületek, lámpák, táblák, növényzet, kutak, időjárás
+                      (houses.js: tízféle családi ház udvarral és kerítéssel, churches.js: templomok, pen.js: falak, ablakok, tetők,
+                      buildings.js: városi házak és a telkek beépítése, treegen.js: fafajok)
 js/vehicles/          mentőautó (külső, fülke, fények, törlő), 14 járműtípus, vonatok, fizika
                       (carbody.js: az autók karosszériája, carspecs.js: a 11 autótípus formája és méretei, cars.js: anyagok és kerekek,
                       cartypes.js: teherautók, buszok és a típuslista, fleet.js: fényezés, üveg, kerékforgás,
