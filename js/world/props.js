@@ -39,8 +39,8 @@ export function scatterTrees(world, tile, density) {
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = x0 + (i + r()) * C, z = z0 + (j + r()) * C, roll = r();
     let p = geo.forestAt(x, z) * density, kind = -1;
-    const d2 = Math.hypot(x, z), urban = d2 < 1700 || tile.town;
-    let park = 0;
+    const urban = world.isCity(x, z) || tile.town;
+    let park = geo.parkAt ? geo.parkAt(x, z) : 0;
     for (const [px, pz, pr] of PARKS) { const d = Math.hypot(x - px, z - pz); if (d < pr) park = Math.max(park, 1 - d / pr * 0.5); }
     if (urban) p = Math.max(p, 0.13, park * 0.42); else p = Math.max(p, 0.011);
     const shrub = roll > p && roll < p + (urban ? 0.05 : 0.03 + 0.3 * p * (1 - p)); // aljnövényzet, erdőszéli bokrok
@@ -59,7 +59,7 @@ export function scatterTrees(world, tile, density) {
   for (const { e, i } of tile.samples) {
     if (e.cross && e.cross.some((c) => !c.over && Math.abs(c.s - i * e.ds) < 34)) continue; // szabad rálátás az átjáróra
     if (e.flag[i] || !e.spec.walk) { if (e.cls === 'country' && !e.flag[i] && i % 2 === 0 && noise2(e.id * 3.1, i / 22) > 0.56) for (const sd of [-1, 1]) { const p = net.pose(e, 1, i * e.ds, sd * 9.5); if (geo.shoreAt(p.x, p.z) > 14 && net.isClear(p.x, p.z, 3) && !blocked(p.x, p.z, 1.5)) trees.push({ k: noise2(e.id * 7.7, 3) > 0.5 ? 2 : 3, x: p.x, y: geo.groundAt(p.x, p.z), z: p.z, s: r.range(0.8, 1.05), r: r() * 6, hk: r.range(0.95, 1.12) }); } continue; }
-    if (i % 2 || (e.cls === 'street' && hash2(e.id, 5) < 0.55)) continue;
+    if (i % 2 || (e.spec.minor && hash2(e.id, 5) < 0.55)) continue;
     const s = i * e.ds;
     if (s < e.ta + 16 || s > e.len - e.tb - 16) continue;
     for (const sd of [-1, 1]) {
@@ -68,14 +68,14 @@ export function scatterTrees(world, tile, density) {
       trees.push({ k: hash2(e.id, 9) < 0.55 ? 3 : 0, x: p.x, y: p.y + 0.1, z: p.z, s: r.range(0.72, 0.92) * (hash2(e.id, 9) < 0.55 ? 1 : 0.86), r: r() * 6.28, hk: r.range(1.04, 1.2), street: true });
     }
   }
-  return trees.filter((t) => t.k === 5 || !fence(t.x, t.z));
+  const net_ = world.net; return trees.filter((t) => (t.k === 5 || !fence(t.x, t.z)) && !(net_.onRoad && net_.onRoad(t.x, t.z, t.y, 0.5)));
 }
 
 /** Lámpaoszlopok egy csempén. */
 export function scatterLamps(world, tile) {
   const { net } = world, out = [], tmp = {};
   for (const { e, i } of tile.samples) {
-    if (e.flag[i] === 2 || (!e.spec.walk && !(e.cls === 'highway' && Math.hypot(e.X[i], e.Z[i]) < 1650))) continue;
+    if (e.flag[i] === 2 || (!e.spec.walk && !(e.spec.fast && world.isCity(e.X[i], e.Z[i], 1650)))) continue;
     if (i % 4 !== 1) continue;
     const s = i * e.ds, wide = e.spec.half > 6;
     if (s < e.ta + 8 || s > e.len - e.tb - 8) continue;
@@ -89,5 +89,5 @@ export function scatterLamps(world, tile) {
       out.push({ x: p.x, y: p.y, z: p.z, r: Math.atan2(-(-p.tz * sd), -(p.tx * sd)), gy: top + (e.spec.walk ? 0.2 : 0.06), nx: -sl * p.tx, nz: -sl * p.tz });
     }
   }
-  return out;
+  return world.net.onRoad ? out.filter((l) => !world.net.onRoad(l.x, l.z, l.y, 0.3)) : out;
 }

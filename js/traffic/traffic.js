@@ -58,8 +58,8 @@ export class Traffic {
 
   // ───────── megjelenés, eltűnés ─────────
   _make(seg, s, jam = false) {
-    const cls = seg.e.cls, wide = cls !== 'street', city = !!seg.e.a.city || !!seg.e.town || Math.hypot(seg.e.X[0], seg.e.Z[0]) < 1700; let type, r = Math.random();
-    const semi = seg.work || s < 17 ? 0 : cls === 'highway' ? 0.17 : cls === 'country' ? 0.09 : wide ? 0.02 : 0, lorry = seg.work ? 0 : cls === 'highway' ? 0.08 : cls === 'street' ? 0.025 : 0.05;
+    const cls = seg.e.cls, fast = seg.e.spec.fast, wide = !seg.e.spec.minor, city = !!seg.e.a.city || !!seg.e.town || (this.world.isCity(seg.e.X[0], seg.e.Z[0]) && !fast); let type, r = Math.random();
+    const semi = seg.work || s < 17 ? 0 : fast ? 0.17 : cls === 'country' ? 0.09 : wide ? 0.02 : 0, lorry = seg.work ? 0 : fast ? 0.08 : !wide ? 0.025 : 0.05;
     if (city && (cls === 'tram' || cls === 'avenue') && seg.lane === seg.e.spec.lanes.length - 1 && Math.random() < (seg.work ? 0.03 : jam ? 0.08 : 0.13) && this.count('bus') < 16) type = 'bus';
     else if (r < semi && this.count('semi') < 18) type = 'semi';
     else if ((r = Math.random()) < lorry && this.count('truck') < 16) type = 'truck';
@@ -83,7 +83,7 @@ export class Traffic {
   count(k) { let n = 0; for (const c of this.cars) if (c.type === k) n++; return n; }
   _choose(seg, c) {
     if (seg.k === 1) return seg.b;
-    const ex = this.graph.exits(seg), W = c && c.tr ? (x) => x.w * Math.pow(Math.max(0.02, (1 + Math.cos(x.conn.ang)) / 2), 4) * (x.conn.b.e.cls === 'street' ? 0.01 : 1) : c && c.big ? (x) => x.w * (x.conn.b.work ? 0.04 : 1) : (x) => x.w; let sum = 0; // a kamion nem fordul be szűk helyre
+    const ex = this.graph.exits(seg), W = c && c.tr ? (x) => x.w * Math.pow(Math.max(0.02, (1 + Math.cos(x.conn.ang)) / 2), 4) * (x.conn.b.e.spec.minor ? 0.01 : 1) : c && c.big ? (x) => x.w * (x.conn.b.work ? 0.04 : 1) : (x) => x.w; let sum = 0; // a kamion nem fordul be szűk helyre
     for (const x of ex) sum += W(x);
     let r = Math.random() * sum;
     for (const x of ex) if ((r -= W(x)) <= 0) return x.conn;
@@ -115,8 +115,8 @@ export class Traffic {
       x = pl.x + Math.cos(a) * d + (pl.vx / sp) * lead; z = pl.z + Math.sin(a) * d + (pl.vz / sp) * lead;
     }
     const nr = this.net.nearest(x, z, near ? 20 : 90);
-    if (!nr || (nr.e.cls === 'street' && !near && Math.random() < 0.45)) return false; // a nagyobb utakon nagyobb a forgalom
-    const dir = Math.random() < 0.5 ? 1 : -1, lanes = nr.e.spec.lanes.length, seg = this.graph.lane(nr.e, dir, (Math.random() * lanes) | 0);
+    if (!nr || (nr.e.spec.minor && !near && Math.random() < (nr.e.c === undefined ? 0.45 : nr.e.c >= 3 ? 0.25 : 0.75))) return false; // a nagyobb utakon nagyobb a forgalom
+    const dir = nr.e.ow || Math.random() < 0.5 ? 1 : -1, lanes = nr.e.spec.lanes.length, seg = this.graph.lane(nr.e, dir, (Math.random() * lanes) | 0);
     const s = (dir === 1 ? nr.s : nr.e.len - nr.s) - seg.t0;
     if (s < 9 || s > seg.len - 10 || this._onRail(seg, s, 12)) return false;
     this.graph.at(seg, s, 0, this.a);
@@ -143,7 +143,7 @@ export class Traffic {
     }
     if ((this.jamT -= dt) > 0) return;
     this.jamT = 1.8;
-    const want = this.density > 0.9 ? (this.target > 100 ? 5 : 4) : 3;
+    const want = (this.density > 0.9 ? (this.target > 100 ? 5 : 4) : 3) - (this.net.spans ? 2 : 0); // a valódi, sűrű hálózaton a lámpáknál magától is feltorlódik a sor
     if (this.jams.length < want) this._jam(pl);
   }
   _jam(pl) {
@@ -151,9 +151,9 @@ export class Traffic {
     if (R && Math.random() < 0.7) { // az útvonalon, a mi irányunkban
       const p = R.pts[Math.min(R.pts.length - 1, (this.routeI || 0) + 26 + ((Math.random() * 44) | 0))], st = p && R.steps[p.step]; if (st) { e = st.e; dir = st.dir; }
     }
-    if (!e) { const a = Math.random() * 6.283, d = 170 + Math.random() * 200, nr = this.net.nearest(pl.x + Math.cos(a) * d, pl.z + Math.sin(a) * d, 80); if (!nr) return; e = nr.e; dir = Math.random() < 0.5 ? 1 : -1; }
+    if (!e) { const a = Math.random() * 6.283, d = 170 + Math.random() * 200, nr = this.net.nearest(pl.x + Math.cos(a) * d, pl.z + Math.sin(a) * d, 80); if (!nr) return; e = nr.e; dir = e.ow || Math.random() < 0.5 ? 1 : -1; }
     const T = pl.target; if (T && T.e === e) return; // a célpont elé nem kerül dugó
-    if (e.tunnel || e.len < 80 || (e.keep && Math.random() < 0.7) || this.jams.some((j) => j.e === e) || (e.works && this.graph.lane(e, dir, 0).work) || (e.cls === 'country' && Math.random() < 0.55) || (e.cls === 'highway' && Math.random() < 0.4)) return;
+    if (e.tunnel || e.len < 80 || (e.keep && Math.random() < 0.7) || this.jams.some((j) => j.e === e) || (e.works && this.graph.lane(e, dir, 0).work) || (e.cls === 'country' && Math.random() < 0.55) || (e.spec.fast && Math.random() < 0.4) || (e.spec.minor && e.c < 3 && Math.random() < 0.8)) return;
     const segs = e.spec.lanes.map((_, i) => this.graph.lane(e, dir, i)), head = segs[0].len - 1.2 - Math.random() * 6; this.graph.at(segs[0], head, 0, this.a);
     const d = Math.hypot(this.a.x - pl.x, this.a.z - pl.z); if (d < 110 || d > 420) return;
     const j = { id: 'dugo' + NEXT++, e, dir, segs, head, x: this.a.x, z: this.a.z, t: 70 + Math.random() * 60, f: 1, len: Math.min(head - 10, 55 + Math.random() * 90), gates: segs.map(() => ({ open: false, t: Math.random() * 3 })) };

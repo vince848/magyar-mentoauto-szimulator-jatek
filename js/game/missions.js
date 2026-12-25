@@ -62,6 +62,7 @@ export class Missions {
   /** Az utcák zónánként: Budapest, környékbeli települések, távoli vidék. */
   _zones() {
     const { net, geo } = this.world, Z = { bp: [], near: [], far: [] };
+    if (net.spans) { for (const e of net.edges) if (e.len >= 60 && e.name && !e.tunnel && !e.decked && !e.spec.fast && e.cls !== 'ramp' && geo.kindAt((e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2) && geo.borderDist(e.x0, e.z0) > 500 && geo.borderDist(e.x1, e.z1) > 500) Z.bp.push(e); return Z; } // valódi Budapest
     for (const e of net.edges) {
       if (e.bridge || e.tunnel || e.cls === 'highway' || e.len < 60) continue;
       const m = e.n >> 1, d = Math.hypot(e.X[m], e.Z[m]); if (geo.borderDist(e.X[m], e.Z[m]) < 40) continue;
@@ -73,13 +74,13 @@ export class Missions {
   /** Véletlen helyszín, mindig jó messze: az úton mért távolság számít. Vidékre ritkábban, a messzi városokba ritkán szól a riasztás. */
   _place(pl) {
     const Z = (this.zones ||= this._zones()), W = { budapest: [1, 0, 0], vegyes: [0.52, 0.4, 0.08], orszag: [0.3, 0.42, 0.28] }[this.scope] || [1, 0, 0], tank = this.eco.fuel;
-    const away = Math.hypot(pl.x, pl.z) > 3400; let r = Math.random(), z = r < W[0] ? 'bp' : r < W[0] + W[1] ? 'near' : 'far';
+    const real = !!this.world.net.spans, away = !real && Math.hypot(pl.x, pl.z) > 3400; let r = Math.random(), z = r < W[0] ? 'bp' : r < W[0] + W[1] ? 'near' : 'far';
     if (z === 'far' && tank < 0.7) z = 'near'; // félig üres tankkal nem küldenek az ország másik végébe
     if (away && this.scope !== 'budapest' && Math.random() < 0.3) z = 'local'; // ha már messze járunk, néha a környéken adódik eset
-    const list = z === 'local' ? [...Z.near, ...Z.far] : Z[z], lim = { bp: [1500, 3600], near: [2600, 6000], far: [5000, 10500], local: [1800, 5200] }[z]; let best = null, far = lim[1], near = lim[0];
-    for (let k = 0, n = 0; k < 700 && n < 26; k++) {
-      if (k && k % 90 === 0) { far *= 1.35; near *= 0.85; } // a térkép széléről is legyen mindig találat
-      const e = pick(list), i = 2 + ((Math.random() * (e.n - 3)) | 0), s = i * e.ds; if (e.works || e.flag[i] || s < e.ta + 14 || s > e.len - e.tb - 14) continue;
+    const list = z === 'local' ? [...Z.near, ...Z.far] : Z[z], lim = { bp: real ? [1500, 4200] : [1500, 3600], near: [2600, 6000], far: [5000, 10500], local: [1800, 5200] }[z]; let best = null, far = lim[1], near = lim[0];
+    for (let k = 0, n = 0; k < (real ? 6000 : 700) && n < (real ? 7 : 26); k++) {
+      if (k && k % (real ? 1500 : 90) === 0) { far *= 1.35; near *= 0.85; } // a térkép széléről is legyen mindig találat
+      const e = pick(list); if (real && (Math.abs(e.x0 - pl.x) > far || Math.abs(e.z0 - pl.z) > far || (Math.hypot(e.x0 - 1000, e.z0) > 6500 && Math.random() < 0.6))) continue; const i = 2 + ((Math.random() * (e.n - 3)) | 0), s = i * e.ds; if (e.works || e.flag[i] || s < e.ta + 14 || s > e.len - e.tb - 14) continue;
       const d = Math.hypot(e.X[i] - pl.x, e.Z[i] - pl.z); if (d < near * 0.6 || d > far) continue;
       if ([...this.world.gaps.get(e) || []].some((g) => s > g.s0 - 12 && s < g.s1 + 12)) continue;
       n++; const route = this.nav.plan(pl, { e, s }, pl.h); if (!route) continue;

@@ -1,6 +1,6 @@
 # 104 – Mentőautó-szimulátor
 
-Böngészőben futó 3D-s játék Three.js alapon, build lépés nélkül. Budapest és egy kicsinyített Magyarország útjain kell a sérültekhez, majd egy távolabbi kórházba érni, közben a pénzre, az üzemanyagra és az autó tisztaságára is figyelni.
+Böngészőben futó 3D-s játék Three.js alapon, build lépés nélkül. Budapest valódi, 1:1 méretarányú úthálózatán (4900 km út, 9 Duna-híd) vagy egy kicsinyített Magyarország útjain kell a sérültekhez, majd egy távolabbi kórházba érni, közben a pénzre, az üzemanyagra és az autó tisztaságára is figyelni.
 
 ## Indítás
 
@@ -59,6 +59,10 @@ index.html            felület, ikonok, importmap
 css/style.css         áttetsző kezelőfelület, mobilnézet
 js/main.js            játékhurok, állapotok, beállítások
 js/config.js          időjárás, minőség, alapértékek
+js/terkep.js          a választott térkép (Budapest 1:1 vagy ország)
+data/                 Budapest úthálózata és domborzata, tömörítve
+tools/budapest/       a térképadat előállítása és ellenőrzése (Python)
+docs/BUDAPEST-TERV.md a budapesti térkép terve és állapota
 js/core/              segédfüggvények, bemenet, kamera
 js/world/             térképadatok, domborzat, úthálózat, vasút, épületek, lámpák, táblák, növényzet, kutak, időjárás
                       (houses.js: tízféle családi ház udvarral és kerítéssel, churches.js: templomok, pen.js: falak, ablakok, tetők,
@@ -96,3 +100,7 @@ Ha akadozik, válaszd a menüben az „Alacsony” grafikát.
 - Lombok és talaj: [ez-tree](https://github.com/dgreenheck/ez-tree), MIT licenc, © 2024 Daniel Greenheck; a kéregképek eredetije texturecan.com és polyhaven.com.
 - Navigációs hang: Piper „anna” magyar beszédmodell, CC0.
 - 3D-motor: [Three.js](https://threejs.org), MIT licenc.
+
+## Térképadatok
+
+Budapest úthálózata: © OpenStreetMap közreműködők (ODbL), Overture Maps Foundation. Domborzat: Terrain Tiles.

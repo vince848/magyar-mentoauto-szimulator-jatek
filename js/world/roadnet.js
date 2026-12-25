@@ -256,14 +256,14 @@ export class RoadNet {
   /** Csomópontok geometriája: az élek levágása úgy, hogy a széleik ne metsszék egymást. */
   _junctions() {
     for (const n of this.nodes) {
-      n.arms = n.edges.map((e) => {
-        const dir = e.a === n ? 1 : -1, i = dir === 1 ? 0 : e.n, j = clamp(i + dir * 2, 0, e.n);
+      n.arms = n.edges.map((e, k) => { // az önmagába visszatérő út két külön karral csatlakozik
+        const dir = e.a === n && !(e.b === n && n.edges.indexOf(e) < k) ? 1 : -1, i = dir === 1 ? 0 : e.n, j = clamp(i + dir * 2, 0, e.n);
         const dx = e.X[j] - n.x, dz = e.Z[j] - n.z, l = Math.hypot(dx, dz) || 1;
         return { e, dir, dx: dx / l, dz: dz / l, ang: Math.atan2(dz, dx), trim: 0 };
       });
       n.arms.sort((p, q) => p.ang - q.ang);
       const m = n.arms.length;
-      n.maxHalf = Math.max(...n.arms.map((a) => a.e.spec.half));
+      n.maxHalf = Math.max(n.rnd ? n.rnd + 4 : 0, ...n.arms.map((a) => a.e.spec.half));
       if (m === 1) { n.arms[0].trim = 0; continue; }
       for (let i = 0; i < m; i++) {
         const p = n.arms[i], q = n.arms[(i + 1) % m];
@@ -278,7 +278,7 @@ export class RoadNet {
         const add = m > 2 ? 3.2 : 1.5;
         p.trim = Math.max(p.trim, tp + add); q.trim = Math.max(q.trim, tq + add);
       }
-      for (const a of n.arms) a.trim = clamp(a.trim, 2, Math.min(a.e.cls === 'highway' || a.e.cls === 'country' ? 95 : 48, a.e.len * 0.42));
+      for (const a of n.arms) a.trim = clamp(n.rnd ? Math.max(a.trim, n.rnd + 5.5) : a.trim, 2, Math.min(a.e.spec.fast || a.e.cls === 'country' ? 95 : 48, a.e.len * 0.42));
     }
     for (const e of this.edges) {
       e.ta = e.a.arms.find((r) => r.e === e && r.dir === 1).trim;
@@ -538,6 +538,11 @@ export class RoadNet {
     }
     return { steps, pts: out, len, time, turns };
   }
+
+  /** Élek a pont környezetéből. */
+  edgesNear() { return this.edges; }
+  /** Az élen ebben az irányban szabad-e közlekedni? */
+  canGo(e, dir) { return !e.ow || dir === 1; }
 
   /** Két csomópontot összekötő él. */
   between(a, b) {

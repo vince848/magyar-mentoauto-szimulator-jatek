@@ -116,13 +116,13 @@
 
 <div id="big" hidden>
   <canvas id="bigMap"></canvas>
-  <div class="panel legend"><b>Magyarország</b><span>Görgő: nagyítás · húzás: mozgatás</span></div>
+  <div class="panel legend"><b id="mapName">Magyarország</b><span>Görgő: nagyítás · húzás: mozgatás</span><span id="credit" hidden>© OpenStreetMap közreműködők, Overture Maps</span></div>
   <button class="btn" data-act="map">Vissza a játékhoz <kbd>M</kbd></button>
 </div>
 
 <main id="menu" hidden>
   <div class="sheet">
-    <header><svg class="star"><use href="#star"/></svg><div><h1>Mentőautó-szimulátor</h1><p>Budapest és egy kicsinyített Magyarország útjain</p></div></header>
+    <header><svg class="star"><use href="#star"/></svg><div><h1>Mentőautó-szimulátor</h1><p id="tagline">Budapest és egy kicsinyített Magyarország útjain</p></div></header>
     <div class="opts" id="opts"></div>
     <div class="go"><button class="cta big" data-act="start"><svg class="ico"><use href="#i-beacon"/></svg><span><b id="startText">Szolgálat kezdése</b><small id="startSub">Indulás a Központi Mentőállomásról</small></span></button>
     <button class="btn" data-act="toRoad" id="resetBtn" hidden>Vissza az útra <kbd>T</kbd></button></div>
@@ -139,6 +139,7 @@
       <div><dt><kbd>K</kbd><kbd>J</kbd></dt><dd>út a kúthoz, a mosóhoz</dd></div>
       <div><dt><kbd>V</kbd><kbd>M</kbd></dt><dd>navigáció hangja, térkép</dd></div>
     </dl>
+    <small id="credit2" class="credit" hidden>Térképadatok: © OpenStreetMap közreműködők (ODbL), Overture Maps</small>
   </div>
 </main>
 

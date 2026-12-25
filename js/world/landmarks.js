@@ -4,6 +4,7 @@ import { rgb } from './geobuilder.js';
 import { polar, TOWNS, project, widen } from './mapdata.js';
 import { makeOBB, obbOverlap, clamp } from '../core/utils.js';
 import { emitChurch } from './churches.js';
+import { BP_LANDMARKS } from './bpadat.js';
 
 const W = [1, 1, 1], CREAM = rgb(0xeadfc6), STONE = rgb(0xd6cab2), GREEN = rgb(0x5d9480), GOLD = rgb(0xe0b040), DARK = rgb(0x4d5157);
 const fac = (bay, fh) => (w, h) => [0, 0, Math.max(1, Math.round(w / bay)) / 4, Math.max(1, Math.round(h / fh)) / 4];
@@ -209,25 +210,42 @@ export function listLandmarks(net, lots = []) {
   for (const o of out) { if (o.p) [o.x, o.z] = o.p; o.obb = makeOBB(o.x, o.z, o.hl, o.hw, Math.cos(o.rot), Math.sin(o.rot)); }
   return out;
 }
+/** A valódi Budapest nevezetességei: a helyükhöz legközelebb, úttól szabad ponton, szükség esetén kicsinyítve. */
+export function listRealLandmarks(net, geo, lots) {
+  const out = [];
+  for (const [f, [x0, z0], deg, k0, o = {}] of BP_LANDMARKS) {
+    const base = SIZES[f], rot = (deg * Math.PI) / 180, ux = Math.cos(rot), uz = Math.sin(rot); let ok = null;
+    for (let k = k0; !ok && k > 0.75; k *= 0.92) for (let i = 0; i < 260 && !ok; i++) {
+      const a = i * 2.4, d = 2.6 * Math.sqrt(i), x = x0 + Math.cos(a) * d, z = z0 + Math.sin(a) * d, hl = base[0] * k, hw = base[1] * k; let free = true;
+      for (let u = -hl; free && u <= hl + 0.1; u += Math.min(8, hl / 2)) for (let w = -hw; w <= hw + 0.1; w += Math.min(8, hw / 2)) { const px = x + ux * u - uz * w, pz = z + uz * u + ux * w; if (!net.isClear(px, pz, 0.8) || geo.shoreAt(px, pz) < 3) { free = false; break; } }
+      if (free) { const obb = makeOBB(x, z, hl, hw, ux, uz); if (!out.concat(lots).some((q) => Math.hypot(q.obb.x - x, q.obb.z - z) < q.obb.r + obb.r && obbOverlap(q.obb, obb))) ok = { f, x, z, rot, hl: base[0], hw: base[1], k, obb, ...o, col: o.col && rgb(o.col), off: Math.hypot(x - x0, z - z0) }; }
+    }
+    if (ok) out.push(ok); else (net.lost ||= []).push(f);
+  }
+  return out;
+}
+const SIZES = { parliament: [64, 22], basilica: [28, 17], castle: [47, 16], matyas: [30, 10], citadella: [27, 10], heroes: [20, 34], vajda: [19, 11], station: [30, 28], arena: [60, 47], tower: [30, 14], lookout: [7, 7], tv: [6, 6] };
+
 export function emitLandmark(gb, geo, o) {
+  const v0 = gb.p.length, K = o.k || 1;
   if (o.y === undefined) {
     let s = 0, n = 0;
-    for (const a of [-0.8, 0, 0.8]) for (const b of [-0.8, 0, 0.8]) { s += geo.heightAt(o.x + o.obb.ux * o.hl * a - o.obb.uz * o.hw * b, o.z + o.obb.uz * o.hl * a + o.obb.ux * o.hw * b); n++; }
-    if (o.hill) { let m = -Infinity; for (const a of [-1, -0.5, 0, 0.5, 1]) for (const b of [-1, 0, 1]) m = Math.max(m, geo.groundAt(o.x + o.obb.ux * o.hl * a - o.obb.uz * o.hw * b, o.z + o.obb.uz * o.hl * a + o.obb.ux * o.hw * b)); o.y = Math.max(geo.groundAt(o.x, o.z), m - 0.6); } else o.y = s / n;
+    for (const a of [-0.8, 0, 0.8]) for (const b of [-0.8, 0, 0.8]) { s += geo.heightAt(o.x + o.obb.ux * o.hl * K * a - o.obb.uz * o.hw * K * b, o.z + o.obb.uz * o.hl * K * a + o.obb.ux * o.hw * K * b); n++; }
+    if (o.hill) { let m = -Infinity; for (const a of [-1, -0.5, 0, 0.5, 1]) for (const b of [-1, 0, 1]) m = Math.max(m, geo.groundAt(o.x + o.obb.ux * o.hl * K * a - o.obb.uz * o.hw * K * b, o.z + o.obb.uz * o.hl * K * a + o.obb.ux * o.hw * K * b)); o.y = Math.max(geo.groundAt(o.x, o.z), m - 0.6); } else o.y = s / n;
   }
-  EMIT[o.f](gb, o);
+  EMIT[o.f](gb, o); if (!o.k || o.k === 1) return; const p = gb.p; for (let i = v0; i < p.length; i += 3) { p[i] = o.x + (p[i] - o.x) * o.k; p[i + 1] = o.y + (p[i + 1] - o.y) * o.k; p[i + 2] = o.z + (p[i + 2] - o.z) * o.k; }
 }
 
 // ───────────────────────────── hidak ─────────────────────────────
-export function emitBridge(gb, net, e) {
+export function emitBridge(gb, net, e, plain = false) {
   const w = e.spec.half + e.spec.walk + 0.35, white = rgb(0xf4f4f0);
   const P = (s, lat, h) => { const p = net.pose(e, 1, s, lat); return [p.x, p.y + h, p.z]; };
   let s0 = -1, s1 = -1;
   for (let i = 0; i <= e.n; i++) if (e.flag[i] === 1) { if (s0 < 0) s0 = i * e.ds; s1 = i * e.ds; }
   if (s0 < 0) return;
   const len = s1 - s0, S = (t) => s0 + len * t;
-  const pier = (s, half, col, layer = L.STONE) => { const p = net.pose(e, 1, s, 0); gb.box(p.x, -9, p.z, 2.2, half, p.y - 1.7, p.tx, p.tz, layer, col); };
-  const type = e.bridge;
+  const pier = (s, half, col, layer = L.STONE) => { const p = net.pose(e, 1, s, 0); if (net.under && (net.under(e, p.x, p.z, p.y) || (plain && e.bridge && net.geo.shoreAt(p.x, p.z) < 6))) return; gb.box(p.x, -9, p.z, 2.2, half, p.y - 1.7, p.tx, p.tz, layer, col); };
+  const type = plain ? '' : e.bridge;
   if (!type) {
     // névtelen hidak: szakaszonként; vasút fölött a pillérek a vágány két oldalára kerülnek
     const col = rgb(0xb4b5b2);

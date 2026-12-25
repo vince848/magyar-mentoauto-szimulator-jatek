@@ -3,15 +3,16 @@
 import * as THREE from 'three';
 import { rng } from '../core/utils.js';
 import { ROAD } from '../config.js';
+import { BP } from '../terkep.js';
 
 export const L = {
   STREET: 0, AVENUE: 1, TRAM: 2, HIGHWAY: 3, COUNTRY: 4, ASPHALT: 5, ZEBRA: 6, STOP: 7,
   WALK: 8, CONCRETE: 9, STONE: 10, COBBLE: 11,
   ECL_A: 12, ECL_B: 13, BRICK: 14, MODERN: 15, PANEL: 16, GLASS: 17, HOUSE: 18, SHOP_A: 19, SHOP_B: 20, HOSPITAL: 21, GARAGE: 22,
   TILE: 23, SLATE: 24, GRAVEL: 25, PLAIN: 26,
-  WIN: 27, PLASTER: 28, ROCK: 29, WOOD: 30, BRICKS: 31, PAVER: 32, TILEG: 33, SOLAR: 34, HEDGE: 35, POOL: 36, LOUVER: 37,
+  WIN: 27, PLASTER: 28, ROCK: 29, WOOD: 30, BRICKS: 31, PAVER: 32, TILEG: 33, SOLAR: 34, HEDGE: 35, POOL: 36, LOUVER: 37, ONE: 38, ONE2: 39, RAMP: 40, HALF: 41,
 };
-const SIZE = 512, COUNT = 38;
+const SIZE = 512, COUNT = BP ? 42 : 38;
 /** A WIN réteg 4×4 mezője: nyílászárók. */
 export const W = { DOUBLE: 0, SINGLE: 1, FRENCH: 2, PANO: 3, DARK: 4, DOOR: 5, DOORM: 6, GARAGE: 7, GARAGED: 8, CHURCH: 9, ROSE: 10, BROWN: 11, TALL: 12, CLOCK: 13, SLIDE: 14, GATE: 15 };
 
@@ -67,6 +68,10 @@ function road(g, r, cls) {
     else g.fillRect(X, 2 * my, w * px, dash * my);
   };
   if (cls === 'street') { line(0, 0.13, 4); line(-spec.half + 0.25, 0.1); line(spec.half - 0.25, 0.1); }
+  if (cls === 'one') { line(-spec.half + 0.25, 0.1); line(spec.half - 0.25, 0.1); }
+  if (cls === 'one2') { line(0, 0.13, 4); line(-spec.half + 0.25, 0.12); line(spec.half - 0.25, 0.12); }
+  if (cls === 'ramp') { line(-spec.half + 0.55, 0.18); line(spec.half - 0.55, 0.18); }
+  if (cls === 'half') { line(0, 0.16, 6); line(-spec.half + 0.7, 0.2); line(spec.half - 0.7, 0.2); }
   if (cls === 'country') { line(0, 0.14, 4); line(-4.15, 0.16); line(4.15, 0.16); }
   if (cls === 'avenue') { line(-0.13, 0.12); line(0.13, 0.12); line(3.72, 0.13, 4); line(-3.72, 0.13, 4); line(-spec.half + 0.25, 0.12); line(spec.half - 0.25, 0.12); }
   if (cls === 'highway') {
@@ -229,7 +234,7 @@ export function buildLayers() {
       }
     }
   };
-  for (const [cls, l] of [['street', L.STREET], ['avenue', L.AVENUE], ['tram', L.TRAM], ['highway', L.HIGHWAY], ['country', L.COUNTRY]]) put(l, (g, r) => road(g, r, cls));
+  for (const [cls, l] of [['street', L.STREET], ['avenue', L.AVENUE], ['tram', L.TRAM], ['highway', L.HIGHWAY], ['country', L.COUNTRY], ...(BP ? [['one', L.ONE], ['one2', L.ONE2], ['ramp', L.RAMP], ['half', L.HALF]] : [])]) put(l, (g, r) => road(g, r, cls));
   put(L.ASPHALT, (g, r) => { asphalt(g, r, 72); crack(g, r, 6); });
   put(L.ZEBRA, (g, r) => { asphalt(g, r, 72); g.fillStyle = 'rgba(236,236,230,.94)'; for (let i = 0; i < 8; i++) g.fillRect(i * 64 + 16, 0, 32, SIZE); speckle(g, r, 3000, 0.3, 40, 90, 3); });
   put(L.STOP, (g, r) => { asphalt(g, r, 72); g.fillStyle = 'rgba(236,236,230,.95)'; g.fillRect(264, 0, 236, SIZE); });

@@ -5,6 +5,7 @@ import { ft } from '../game/economy.js';
 import { MapView } from './map.js';
 import { NavScreen } from './navscreen.js';
 import { clamp, lerp } from '../core/utils.js';
+import { BP } from '../terkep.js';
 
 const $ = (id) => document.getElementById(id);
 const css = (n) => '#' + n.toString(16).padStart(6, '0');
@@ -16,7 +17,7 @@ const W_ICON = { tiszta: 'i-sun', eso: 'i-rain', ho: 'i-snow', kod: 'i-fog' };
 export const OPTIONS = {
   time: { label: 'Napszak', items: [['nappal', 'Nappal', 'i-sun'], ['ejszaka', 'Éjszaka', 'i-moon']] },
   weather: { label: 'Időjárás', items: Object.entries(WEATHER).map(([k, w]) => [k, w.label, W_ICON[k]]) },
-  scope: { label: 'Terület', items: [['budapest', 'Budapest'], ['vegyes', 'Bp. + környék'], ['orszag', 'Országos']] },
+  scope: { label: 'Terület', items: [['budapest', 'Budapest 1:1'], ['vegyes', 'Környék'], ['orszag', 'Országos']] },
   quality: { label: 'Grafika', items: Object.entries(QUALITY).map(([k, q]) => [k, q.label]) },
 };
 
@@ -28,7 +29,7 @@ export class Hud {
     this.gauge = $('gauge').getContext('2d'); this.mini = $('miniMap'); this.mctx = this.mini.getContext('2d');
     this.navScreen = new NavScreen();
     this._options($('opts'), ['time', 'weather', 'scope', 'quality']); this._options($('weatherPop'), ['time', 'weather']);
-    this._bigMap();
+    this._bigMap(); $('mapName').textContent = BP ? 'Budapest' : 'Magyarország'; $('credit').hidden = $('credit2').hidden = !BP; $('tagline').textContent = BP ? 'Budapest valódi, 1:1 méretarányú úthálózatán' : 'Budapest és egy kicsinyített Magyarország útjain';
   }
   _options(root, keys) {
     for (const k of keys) {
@@ -157,12 +158,12 @@ export class Hud {
     c.addEventListener('pointerdown', (e) => { drag = [e.clientX, e.clientY]; try { c.setPointerCapture(e.pointerId); } catch { /* nem támogatott */ } });
     c.addEventListener('pointermove', (e) => { if (!drag) return; const s = this.big.s; this.big.cx -= (e.clientX - drag[0]) / s; this.big.cz -= (e.clientY - drag[1]) / s; drag = [e.clientX, e.clientY]; });
     for (const t of ['pointerup', 'pointercancel']) c.addEventListener(t, () => (drag = null));
-    c.addEventListener('wheel', (e) => { e.preventDefault(); const b = this.big, k = Math.exp(-e.deltaY * 0.0014), z = clamp(b.z * k, 0.8, 16), r = c.getBoundingClientRect(), px = (e.clientX - r.left - r.width / 2) / b.s, pz = (e.clientY - r.top - r.height / 2) / b.s, q = z / b.z; b.cx += px * (1 - 1 / q); b.cz += pz * (1 - 1 / q); b.z = z; }, { passive: false });
+    c.addEventListener('wheel', (e) => { e.preventDefault(); const b = this.big, k = Math.exp(-e.deltaY * 0.0014), z = clamp(b.z * k, 0.8, BP ? 60 : 16), r = c.getBoundingClientRect(), px = (e.clientX - r.left - r.width / 2) / b.s, pz = (e.clientY - r.top - r.height / 2) / b.s, q = z / b.z; b.cx += px * (1 - 1 / q); b.cz += pz * (1 - 1 / q); b.z = z; }, { passive: false });
   }
-  bigOpen() { this.big = { cx: 560, cz: 980, z: 1, s: 0.08 }; }
+  bigOpen() { const d = this.game.drive; this.big = BP ? { cx: clamp(d.x, -5000, 17500), cz: clamp(d.z, -8500, 12500), z: 2.6, s: 0.08 } : { cx: 560, cz: 980, z: 1, s: 0.08 }; }
   drawBig(G) {
     const c = $('bigMap'), k = Math.min(2, window.devicePixelRatio || 1), w = Math.round(c.clientWidth * k), h = Math.round(c.clientHeight * k); if (!w) return; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-    const b = this.big; b.s = Math.min(c.clientWidth / 14800, c.clientHeight / 11000) * b.z; const nav = G.nav;
+    const b = this.big; b.s = (BP ? Math.min(c.clientWidth, c.clientHeight * 1.2) / 32000 : Math.min(c.clientWidth / 14800, c.clientHeight / 11000)) * b.z; const nav = G.nav;
     this.map.draw(c.getContext('2d'), w, h, { cx: b.cx, cz: b.cz, scale: b.s * k, unit: k, big: true, labels: true, player: G.drive, route: nav.route, routeI: nav.i, target: nav.target, color: nav.target ? css(NAV_COLORS[nav.target.kind]) : '#fff', night: G.opt.time === 'ejszaka' });
   }
 }

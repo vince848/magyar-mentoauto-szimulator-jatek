@@ -27,6 +27,7 @@ import { CameraRig } from './core/camera.js';
 import { Hud } from './ui/hud.js';
 import { clamp } from './core/utils.js';
 import { moveOrigin } from './world/origin.js';
+import { BP, chooseMap } from './terkep.js';
 
 const STORE = 'mento-beallitasok-2';
 const coarse = matchMedia('(pointer: coarse)').matches;
@@ -35,7 +36,7 @@ class Game {
   constructor() {
     this.opt = { time: 'nappal', weather: 'tiszta', scope: 'vegyes', quality: coarse ? 'low' : 'medium' };
     try { const s = JSON.parse(localStorage.getItem(STORE) || '{}'); for (const k in this.opt) if (typeof s[k] === 'string') this.opt[k] = s[k]; } catch { /* alapértékek */ }
-    if (!QUALITY[this.opt.quality]) this.opt.quality = 'medium';
+    if (BP) this.opt.scope = 'budapest'; else if (this.opt.scope === 'budapest') this.opt.scope = 'vegyes'; if (!QUALITY[this.opt.quality]) this.opt.quality = 'medium';
     this.state = 'load'; this.playing = false; this.cockpit = false; this.toneLabel = TONES[0].label; this.street = ''; this.ratio = 1; this.frame = 0;
   }
 
@@ -113,7 +114,7 @@ class Game {
     this.opt[k] = v; this.audio.click(); try { localStorage.setItem(STORE, JSON.stringify(this.opt)); } catch { /* nincs tárhely */ }
     if (k === 'quality') { this.applyQuality(); this.resize(); }
     if (k === 'time' || k === 'weather') { this.weather.set(this.opt.time, this.opt.weather); if (k === 'time') this.autoLights(); if (this.state === 'play' && k === 'weather' && v === 'eso' && !this.amb.wiper) this.hud.toast('Kapcsold be az ablaktörlőt (R)'); }
-    if (k === 'scope') this.missions.scope = v;
+    if (k === 'scope') { if ((v === 'budapest') !== BP) { this.hud.toast('Másik térkép betöltése…'); chooseMap(v === 'budapest' ? 'budapest' : 'orszag'); return; } this.missions.scope = v; }
     this.hud.syncOptions(this.opt);
   }
   autoLights() { this.amb.head = this.opt.time === 'ejszaka' || this.opt.weather !== 'tiszta'; }
@@ -256,7 +257,7 @@ class Game {
     if ((d.surface === 'water' && d.y < -0.5) || d.y < -6) { if (!this.fading) this.hud.toast('A mentő nem úszik! Vissza az útra.', 'bad'); this.reset(); }
     if (d.atBorder && (this.borderT = (this.borderT || 0) - dt) <= 0) { this.borderT = 6; this.hud.toast('Országhatár: itt véget ér a térkép'); }
     tr.route = this.nav.route; tr.routeI = this.nav.i; this._rails(dt);
-    const c0 = Math.hypot(d.x, d.z) < 1700 || (d.near && d.near.e.town); this.city = !!c0; U.uCity.value += ((c0 ? 1 : 0) - U.uCity.value) * Math.min(1, dt * 0.6);
+    const c0 = world.isCity(d.x, d.z) || (d.near && d.near.e.town); this.city = !!c0; U.uCity.value += ((c0 ? 1 : 0) - U.uCity.value) * Math.min(1, dt * 0.6);
     tr.density = (c0 ? 1 : 0.92) * (this.opt.time === 'ejszaka' ? 0.8 : 1); tr.pace = 1 - (1 - w.grip) * 0.5 - (this.opt.weather === 'kod' ? 0.2 : 0); tr.gripF = 0.5 + 0.5 * w.grip;
     tr.update(dt, d); world.signals.update(dt, d.x, d.z);
     eco.drive(dt, d.speed, d.throttle, Math.max(w.cur.wet, w.cur.snow), d.surface === 'ground');
@@ -283,7 +284,7 @@ class Game {
   }
   _name(dt) {
     if ((this.nameT = (this.nameT || 0) - dt) > 0) return; this.nameT = 0.3; const nr = this.drive.near;
-    if (nr) { const { x, z } = this.drive, t = nr.e.town || [nr.e.a.town, nr.e.b.town].find((q) => q && Math.hypot(q.center.x - x, q.center.z - z) < 280); this.street = nr.e.name + (t && !nr.e.name.includes(t.name) ? `, ${t.name}` : ''); }
+    if (nr) { const { x, z } = this.drive, t = nr.e.town || [nr.e.a.town, nr.e.b.town].find((q) => q && Math.hypot(q.center.x - x, q.center.z - z) < 280); this.street = (nr.e.name || (nr.e.cls === 'ramp' ? 'Összekötő út' : 'Névtelen út')) + (t && !nr.e.name.includes(t.name) ? `, ${t.name}` : ''); }
   }
 
   _visual(dt) {

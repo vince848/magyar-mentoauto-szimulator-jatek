@@ -5,11 +5,16 @@
  * walk: járda szélessége, speed: megengedett sebesség (m/s), layer: textúraréteg.
  */
 export const ROAD = {
-  street:  { half: 4.6,  lanes: [2.1],       walk: 3.2, speed: 13.9, layer: 0, carve: 9 },
-  avenue:  { half: 7.6,  lanes: [1.95, 5.5], walk: 4.0, speed: 16.7, layer: 1, carve: 9 },
-  tram:    { half: 11.0, lanes: [5.3, 8.9],  walk: 4.0, speed: 16.7, layer: 2, carve: 9, track: 1.75 },
-  highway: { half: 10.4, lanes: [2.9, 6.7],  walk: 0,   speed: 36.0, layer: 3, carve: 14 },
-  country: { half: 5.2,  lanes: [2.2],       walk: 0,   speed: 25.0, layer: 4, carve: 12 },
+  street:  { half: 4.6,  lanes: [2.1],       walk: 3.2, speed: 13.9, layer: 0, carve: 9, rank: 0, minor: true },
+  avenue:  { half: 7.6,  lanes: [1.95, 5.5], walk: 4.0, speed: 16.7, layer: 1, carve: 9, rank: 2 },
+  tram:    { half: 11.0, lanes: [5.3, 8.9],  walk: 4.0, speed: 16.7, layer: 2, carve: 9, rank: 2, track: 1.75 },
+  highway: { half: 10.4, lanes: [2.9, 6.7],  walk: 0,   speed: 36.0, layer: 3, carve: 14, rank: 3, fast: true },
+  country: { half: 5.2,  lanes: [2.2],       walk: 0,   speed: 25.0, layer: 4, carve: 12, rank: 1 },
+  // a valódi Budapest egyirányú útjai: egysávos és kétsávos utca, le- és felhajtó, autópálya egyik pályája
+  one:     { half: 3.7,  lanes: [0],         walk: 2.8, speed: 11.1, layer: 38, carve: 8, rank: 0, minor: true, ow: true },
+  one2:    { half: 4.6,  lanes: [-2.0, 2.0], walk: 3.2, speed: 13.9, layer: 39, carve: 8, rank: 2, ow: true },
+  ramp:    { half: 3.4,  lanes: [0],         walk: 0,   speed: 16.7, layer: 40, carve: 8, rank: 1, ow: true },
+  half:    { half: 5.6,  lanes: [-1.9, 1.9], walk: 0,   speed: 33.0, layer: 41, carve: 12, rank: 3, fast: true, ow: true },
 };
 
 export const QUALITY = {

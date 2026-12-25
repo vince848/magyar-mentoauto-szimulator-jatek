@@ -3,13 +3,14 @@ import { L } from './textures.js';
 import { rgb } from './geobuilder.js';
 import { rng, noise2, makeOBB, obbOverlap, SpatialHash } from '../core/utils.js';
 import { polar } from './mapdata.js';
+import { BP } from '../terkep.js';
 import { Pen, railing } from './pen.js';
 import { houseKind, houseLook, emitHouse } from './houses.js';
 
 const PASTEL = [0xf3dfb2, 0xe9c88e, 0xf2e6cf, 0xe6b99b, 0xd9d3c4, 0xcfd8c2, 0xf0d2ba, 0xd8c3a5, 0xe8d9d2, 0xc9cfd6, 0xf6e3a6];
 const ROOFC = [0xffffff, 0xe0c8b8, 0xf4dccc, 0xc7a698];
 /** Parkok: [x, z, sugár] – ide nem kerül ház, viszont sűrűbb a növényzet. */
-export const PARKS = [
+export const PARKS = BP ? [] : [
   [...polar(880, -20), 84], [...polar(1115, 37), 78], [-600, 246, 105], [-572, -150, 100], [-790, -470, 60], [...polar(330, -62), 34], [-1420, -250, 170],
 ];
 
@@ -30,11 +31,16 @@ function district(net, e, x, z) {
   return 'inner';
 }
 
-export function placeBuildings(net, geo, reserved) {
+/** Beépítés a valódi Budapesten: a tényleges épületek mérete és sűrűsége szerint. */
+const REAL = { 1: 'inner', 2: 'mid', 3: 'house', 4: 'panelmix', 5: 'works', 6: 'villa' };
+
+export function placeBuildings(net, geo, reserved) { const p = buildingPlacer(net, geo, reserved); for (const e of net.edges) p.edge(e); return { list: p.list, hash: p.hash }; }
+/** Házhely-kereső: edge(e) az adott utca két oldalát építi be, és visszaadja az új házakat. */
+export function buildingPlacer(net, geo, reserved) {
   const hash = new SpatialHash(48), out = [];
   const add = (o) => hash.insert(o, o.x - o.r, o.z - o.r, o.x + o.r, o.z + o.r);
   reserved.forEach(add);
-  const R = rng(4242);
+  let R = rng(4242); const real = !!geo.kindAt;
   const pts = []; for (const a of [-1, -0.5, 0, 0.5, 1]) for (const b of [-1, 0, 1]) pts.push([a, b]);
 
   const tryPlace = (e, s, side, w, dep, setback, make, house = false) => {
@@ -62,13 +68,15 @@ export function placeBuildings(net, geo, reserved) {
     return true;
   };
 
-  for (const e of net.edges) {
-    if (e.bridge || e.tunnel || e.cls === 'highway') continue;
+  const edge = (e) => {
+    const n0 = out.length; if (real) R = rng(e.id * 7919 + 11);
+    if (e.bridge || e.tunnel || e.spec.fast || e.cls === 'ramp') return [];
     for (const side of [1, -1]) {
       let s = e.ta + 3;
       const end = e.len - e.tb - 3;
       while (s < end) {
-        const p = net.pose(e, 1, s, 0), k = district(net, e, p.x, p.z);
+        const p = net.pose(e, 1, s, 0), k = real ? REAL[geo.kindAt(p.x - p.tz * side * 22, p.z + p.tx * side * 22)] : district(net, e, p.x, p.z);
+        if (!k || (real && e.flag[Math.min(e.n, Math.round((s + 7) / e.ds))])) { s += 12; continue; }
         let w, dep, gap = 0, set = 0.1, make, house = false;
         const roll = R();
         if (k === 'inner' || k === 'oldtown' || (k === 'mid' && roll < 0.62)) {
@@ -83,6 +91,9 @@ export function placeBuildings(net, geo, reserved) {
         } else if ((k === 'outer' && roll < 0.3) || (k === 'panelmix' && roll < 0.6)) {
           w = R.range(34, 50); dep = 12.5; gap = R.range(8, 18); set = R.range(6, 12);
           make = () => ({ t: 'flat', fl: k === 'outer' ? R.pick([4, 9, 10]) : R.pick([4, 5, 9]), layer: L.PANEL, shop: 0, col: R.pick([0xffffff, 0xf6ecd6, 0xe4eaee, 0xf7dcc6]) });
+        } else if (k === 'works') { // csarnokok, raktárak, irodák
+          w = R.range(24, 46); dep = R.range(18, 26); gap = R.range(9, 22); set = R.range(6, 14); const off = R.chance(0.3); if (off) dep = 14;
+          make = () => ({ t: 'flat', fl: off ? R.int(3, 6) : R.int(1, 2), layer: off ? L.MODERN : R.pick([L.PANEL, L.MODERN]), shop: 0, col: R.pick([0xffffff, 0xd5dadd, 0xc7ced2, 0xe6dfcf, 0xb9c6cc]) });
         } else if (k === 'village') {
           if (noise2(e.id * 7.3, s / 170) < 0.66) { s += 22; continue; }
           const h = houseKind(R, 'village'); w = h.w; dep = h.dep; gap = R.range(8, 16); set = R.range(5, 9); house = true;
@@ -99,8 +110,9 @@ export function placeBuildings(net, geo, reserved) {
         else s += 6;
       }
     }
-  }
-  return { list: out, hash };
+    return out.slice(n0);
+  };
+  return { list: out, hash, edge };
 }
 
 /** Városi homlokzatok domborzata: párkányok, könyöklők, erkélyek, cégérek, napellenzők (csak közelről). A rajzolt ablakokhoz igazodik. */

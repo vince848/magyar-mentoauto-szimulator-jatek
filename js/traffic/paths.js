@@ -13,7 +13,20 @@ export function bezier(a, b, k = 0.36) {
   c.len = Math.max(L, 0.5);
   return c;
 }
+/** Megadott pontokon átmenő átkötés (körforgalom): a pontok között egyenletes. */
+export function polyPath(P) { const c = { P, arc: [0] }; for (let i = 1; i < P.length; i++) c.arc.push(c.arc[i - 1] + Math.hypot(P[i].x - P[i - 1].x, P[i].z - P[i - 1].z)); c.len = Math.max(0.5, c.arc[P.length - 1]); return c; }
+function polyAt(c, s, o) {
+  const { P, arc: A } = c, n = P.length - 1; s = clamp(s, 0, c.len); let i = Math.min(n - 1, Math.floor((s / c.len) * n)); while (i < n - 1 && A[i + 1] < s) i++; while (i > 0 && A[i] > s) i--;
+  const t = clamp((s - A[i]) / (A[i + 1] - A[i] || 1), 0, 1), a = P[i], b = P[i + 1]; o.x = lerp(a.x, b.x, t); o.z = lerp(a.z, b.z, t); o.y = lerp(a.y, b.y, t); const tx = lerp(a.tx, b.tx, t), tz = lerp(a.tz, b.tz, t), l = Math.hypot(tx, tz) || 1; o.tx = tx / l; o.tz = tz / l; return o;
+}
+/** Körforgalom: ráfutás, balra (az óramutatóval ellentétesen) körbe a sugáron, kihajtás. */
+export function ringPath(pa, pb, n, R) {
+  const A = Math.atan2(pa.z - n.z, pa.x - n.x), B = Math.atan2(pb.z - n.z, pb.x - n.x); let a = A - 0.42, d = a - (B + 0.42); while (d < 0.05) d += Math.PI * 2; while (d > Math.PI * 2) d -= Math.PI * 2; if (d > 5.9 && Math.abs(wrapAngle(A - B)) > 0.3) d = 0.05; // képernyőn: x jobbra, z lefelé, ezért a körbejárás a szög csökkenése
+  const on = (g) => ({ x: n.x + Math.cos(g) * R, z: n.z + Math.sin(g) * R, y: n.y, tx: Math.sin(g), tz: -Math.cos(g) }), L = [], add = (p, q, k) => { const c = bezier(p, q, k), m = Math.max(3, Math.ceil(c.len / 1.6)); for (let i = L.length ? 1 : 0; i <= m; i++) L.push({ ...bezS(c, (c.len * i) / m, {}) }); };
+  add(pa, on(a), 0.4); const m = Math.max(1, Math.ceil((d * R) / 1.6)); for (let i = 1; i <= m; i++) L.push(on(a - (d * i) / m)); add(on(a - d), pb, 0.4); return polyPath(L);
+}
 export function bezAt(c, t, o) {
+  if (c.P) return polyAt(c, t * c.len, o);
   const u = 1 - t, a = u * u * u, b = 3 * u * u * t, d = 3 * u * t * t, e = t * t * t;
   o.x = a * c.x0 + b * c.x1 + d * c.x2 + e * c.x3; o.z = a * c.z0 + b * c.z1 + d * c.z2 + e * c.z3;
   let tx = u * u * (c.x1 - c.x0) + 2 * u * t * (c.x2 - c.x1) + t * t * (c.x3 - c.x2), tz = u * u * (c.z1 - c.z0) + 2 * u * t * (c.z2 - c.z1) + t * t * (c.z3 - c.z2);
@@ -22,6 +35,7 @@ export function bezAt(c, t, o) {
 }
 /** Ívhossz → paraméter. A táblázat pontjai között simán vált, így a kocsi egyenletes sebességgel gurul végig az íven. */
 export function bezS(c, s, o) {
+  if (c.P) return polyAt(c, s, o);
   const A = c.arc; s = clamp(s, 0, c.len); let i = Math.min(ARC - 1, Math.floor((s / c.len) * ARC));
   while (i < ARC - 1 && A[i + 1] < s) i++; while (i > 0 && A[i] > s) i--;
   const h = Math.max(1e-6, A[i + 1] - A[i]), f = clamp((s - A[i]) / h, 0, 1), m0 = i ? (2 * h) / (A[i + 1] - A[i - 1]) : 1, m1 = i < ARC - 1 ? (2 * h) / (A[i + 2] - A[i]) : 1;
@@ -42,19 +56,19 @@ export class LaneGraph {
     if (!s) {
       const t0 = dir === 1 ? e.ta : e.tb, t1 = dir === 1 ? e.tb : e.ta, node = dir === 1 ? e.b : e.a, from = dir === 1 ? e.a : e.b;
       const vl = this._limits(e, dir);
-      s = { id: k, k: 0, vl, e, dir, lane: i, off: e.spec.lanes[i], t0, len: Math.max(1, e.len - t0 - t1), node, from, arm: node.arms.find((a) => a.e === e && a.dir === -dir), speed: e.spec.speed, rank: RANK[e.cls], exits: null, cars: [] };
+      s = { id: k, k: 0, vl, e, dir, lane: i, off: e.spec.lanes[i], t0, len: Math.max(1, e.len - t0 - t1), node, from, arm: node.arms.find((a) => a.e === e && a.dir === -dir), speed: e.spec.speed, rank: e.rank ?? RANK[e.cls], exits: null, cars: [] };
       this.edges.set(k, s);
     }
     return s;
   }
 
   conn(a, b) {
-    const k = a.id * 65536 + b.id;
+    const k = a.id * 1048576 + b.id;
     let c = this.conns.get(k);
     if (!c) {
       const pa = this.net.pose(a.e, a.dir, a.t0 + a.len, a.off), pb = this.net.pose(b.e, b.dir, b.t0, b.off);
       const ang = a.e === b.e ? Math.PI : wrapAngle(Math.atan2(pb.tz, pb.tx) - Math.atan2(pa.tz, pa.tx)); // + = jobbra
-      const bz = bezier(pa, pb, a.e === b.e ? 1.6 : Math.abs(ang) > 2 ? 0.55 : 0.392);
+      const bz = a.node.rnd && a.e !== b.e ? ringPath(pa, pb, a.node, a.node.rnd + 0.4) : bezier(pa, pb, a.e === b.e ? 1.6 : Math.abs(ang) > 2 ? 0.55 : 0.392);
       c = { id: k, k: 1, a, b, bz, len: bz.len, node: a.node, ang, off: 0, speed: clamp(Math.sqrt(LAT * this._radius(bz)), 3.2, Math.max(8, Math.min(a.speed, b.speed))) };
       this.conns.set(k, c);
     }
@@ -81,19 +95,20 @@ export class LaneGraph {
   /** Lehetséges továbbhaladások a sávból: [{conn, w}] */
   exits(a) {
     if (a.exits) return a.exits;
-    const all = [];
+    const all = [], net = this.net;
     for (const arm of a.node.arms) {
-      if (arm.e === a.e) continue;
+      if (arm.e === a.e || (net.banned && net.banned(a.e, a.dir, arm.e, arm.dir))) continue;
       const nl = arm.e.spec.lanes.length, probe = this.conn(a, this.lane(arm.e, arm.dir, Math.min(a.lane, nl - 1)));
       const t = probe.ang > 0.6 ? 1 : probe.ang < -0.6 ? -1 : 0;
       const to = t === 1 ? nl - 1 : t === -1 ? 0 : Math.min(a.lane, nl - 1);
       const last = a.e.spec.lanes.length - 1;
       const ok = last === 0 || t === 0 || (t === 1 && a.lane === last) || (t === -1 && a.lane === 0);
-      const w = (t === 0 ? 3 : 1) * (1 + RANK[arm.e.cls] * 0.8) * (Math.abs(probe.ang) > 2.3 ? 0.15 : 1);
+      const w = (t === 0 ? 3 : 1) * (1 + (arm.e.rank ?? RANK[arm.e.cls]) * 0.8) * (Math.abs(probe.ang) > 2.3 ? 0.15 : 1);
       all.push({ conn: this.conn(a, this.lane(arm.e, arm.dir, to)), w, ok });
     }
     let l = all.filter((x) => x.ok);
     if (!l.length) l = all;
+    if (!l.length && a.e.ow) for (const arm of a.node.arms) if (arm.e !== a.e && net.canGo(arm.e, arm.dir)) l.push({ conn: this.conn(a, this.lane(arm.e, arm.dir, 0)), w: 1 });
     if (!l.length) l = [{ conn: this.conn(a, this.lane(a.e, -a.dir, 0)), w: 1 }]; // zsákutca: megfordul
     return (a.exits = l);
   }

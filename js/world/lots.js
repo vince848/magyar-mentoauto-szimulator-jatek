@@ -4,6 +4,8 @@ import { rgb } from './geobuilder.js';
 import { HOSPITALS, STATION_AT, townById, polar } from './mapdata.js';
 import { clamp, makeOBB } from '../core/utils.js';
 import { STATION_NAME } from '../config.js';
+import { BP } from '../terkep.js';
+import { BpData } from './bpadat.js';
 
 function frame(net, e, s, side) {
   const p = net.pose(e, 1, s, 0);
@@ -23,7 +25,8 @@ export const SERVICE = { w: 66, d: 31, pump: { u: -16, v: 6.6, hu: 5.2, hv: 2.0 
 
 function place(net, geo, taken, at, w, d) {
   let best = null, bs = -Infinity;
-  for (const e of net.edges) {
+  const FAR = BP ? 420 : 260;
+  for (const e of net.edgesNear(at[0], at[1], FAR)) {
     if (!e.spec.walk || e.bridge || e.tunnel) continue;
     const lo = e.ta + w / 2 + 6, hi = e.len - e.tb - w / 2 - 6;
     if (hi < lo) continue;
@@ -33,7 +36,8 @@ function place(net, geo, taken, at, w, d) {
       const q = clamp(i * e.ds, lo, hi), p = net.pose(e, 1, q, 0), dd = Math.hypot(p.x - at[0], p.z - at[1]);
       if (dd < sd) { sd = dd; s = q; }
     }
-    if (sd > 260) continue;
+    if (sd > FAR) continue;
+    if (BP) { let a = Infinity, b = -Infinity, up = 0; for (let i = Math.floor((s - w / 2 - 8) / e.ds); i <= Math.ceil((s + w / 2 + 8) / e.ds); i++) { const k = clamp(i, 0, e.n); a = Math.min(a, e.Y[k]); b = Math.max(b, e.Y[k]); up |= e.flag[k]; } if (up || b - a > 2.6) continue; }
     for (const side of [1, -1]) {
       const f = frame(net, e, s, side), l = { e, s, side, w, d, ...f };
       let free = 40, hs = [];
@@ -62,10 +66,10 @@ export function placeLots(net, geo) {
   lots.push(Object.assign(st, { type: 'station', name: STATION_NAME, zone: { u: 5, v: 15 } }));
   for (const h of HOSPITALS) {
     const at = h.at || [townById[h.town].center.x, townById[h.town].center.z];
-    const l = place(net, geo, taken, at, h.big ? 62 : 54, 48);
+    let l; try { l = place(net, geo, taken, at, h.big ? 62 : 54, 48); } catch (x) { if (!BP) throw x; (net.lost ||= []).push(h.name); continue; }
     lots.push(Object.assign(l, { type: 'hospital', name: h.name, id: h.id, child: h.child, tint: h.color, big: h.big, zone: { u: -4, v: 15 } }));
   }
-  for (const a of SERVICE_AT) {
+  for (const a of BP ? BpData.land.meta.fuel : SERVICE_AT) {
     const at = typeof a === 'string' ? [townById[a].c[0], townById[a].c[1]] : a;
     try { lots.push(Object.assign(place(net, geo, taken, at, SERVICE.w, SERVICE.d), { type: 'service', name: 'Benzinkút és autómosó', zone: { u: SERVICE.pump.u, v: SERVICE.pump.v } })); } catch { /* itt nincs elég hely, a többi kút pótolja */ }
   }

@@ -4,9 +4,9 @@ import { U } from './materials.js';
 import { clamp, hash2, circleOBB } from '../core/utils.js';
 
 const N = 8, CELL = 128, FONT = (n, w = 700) => `${w} ${n}px "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif`;
-const FACE = ['stop', 'yield', 'main', 'zebra', 'v30', 'v50', 'v60', 'v70', 'v90', 'v110', 'v130', 'rail', 'c3', 'c2', 'c1', 'hosp', 'fuel', 'works', 'keepR', 'nostop', 'curveL', 'curveR', 'chevR', 'chevL', 'end60', 'park', 'stopTram', 'wait', 'grey', 'white', 'narrow', 'kids'];
+const FACE = ['stop', 'yield', 'main', 'zebra', 'v30', 'v50', 'v60', 'v70', 'v90', 'v110', 'v130', 'rail', 'c3', 'c2', 'c1', 'hosp', 'fuel', 'works', 'keepR', 'nostop', 'curveL', 'curveR', 'chevR', 'chevL', 'end60', 'park', 'stopTram', 'wait', 'grey', 'white', 'narrow', 'kids', 'noentry', 'ring', 'v80', 'oneway'];
 /** alak, méret (m), magasság (a tábla közepe, m) */
-const SHAPE = { stop: ['oct', 0.8], yield: ['down', 0.92], main: ['dia', 0.6], zebra: ['sq', 0.62], rail: ['tri', 0.95], works: ['tri', 0.95], curveL: ['tri', 0.95], curveR: ['tri', 0.95], narrow: ['tri', 0.95], kids: ['tri', 0.95], hosp: ['sq', 0.62], fuel: ['tall', 0.62], park: ['sq', 0.6], stopTram: ['sq', 0.55], c3: ['strip', 0.34], c2: ['strip', 0.34], c1: ['strip', 0.34], chevR: ['sq', 0.72], chevL: ['sq', 0.72] };
+const SHAPE = { stop: ['oct', 0.8], yield: ['down', 0.92], main: ['dia', 0.6], zebra: ['sq', 0.62], rail: ['tri', 0.95], works: ['tri', 0.95], curveL: ['tri', 0.95], curveR: ['tri', 0.95], narrow: ['tri', 0.95], kids: ['tri', 0.95], hosp: ['sq', 0.62], fuel: ['tall', 0.62], park: ['sq', 0.6], oneway: ['sq', 0.6], stopTram: ['sq', 0.55], c3: ['strip', 0.34], c2: ['strip', 0.34], c1: ['strip', 0.34], chevR: ['sq', 0.72], chevL: ['sq', 0.72] };
 
 const BLUE = '#0b57a4', RED = '#c8141e', WHITE = '#f5f6f3', BLACK = '#121314';
 function man(g, x, y, k, flip = 1) { // gyalogos alak
@@ -35,6 +35,9 @@ function drawFace(k, g) {
   else if (/^curve/.test(k)) { tri(true); const f = k === 'curveR' ? 1 : -1; g.strokeStyle = BLACK; g.lineWidth = 9; g.beginPath(); g.moveTo(c - 8 * f, 100); g.lineTo(c - 8 * f, 82); g.quadraticCurveTo(c - 8 * f, 68, c + 8 * f, 58); g.stroke(); poly([[c + 20 * f, 51], [c + 1 * f, 50], [c + 13 * f, 68]], BLACK); }
   else if (/^chev/.test(k)) { R(RED); const f = k === 'chevR' ? 1 : -1; for (const d of [-26, 26]) { const x = (q) => c + f * (q + d); poly([[x(-22), 8], [x(2), 8], [x(26), 64], [x(2), 120], [x(-22), 120], [x(2), 64]], WHITE); } }
   else if (k === 'stopTram') { R('#f4c20d'); g.fillStyle = BLACK; g.fillRect(34, 30, 60, 56); g.fillStyle = '#f4c20d'; g.fillRect(41, 38, 20, 22); g.fillRect(67, 38, 20, 22); g.fillStyle = BLACK; g.fillRect(28, 94, 72, 6); g.fillRect(40, 84, 10, 8); g.fillRect(78, 84, 10, 8); g.fillRect(61, 20, 6, 12); }
+  else if (k === 'noentry') { C(64, WHITE); C(61, RED); g.fillStyle = WHITE; g.fillRect(22, 52, 84, 24); }
+  else if (k === 'oneway') { R(BLUE); g.strokeStyle = WHITE; g.lineWidth = 4; g.strokeRect(5, 5, 118, 118); poly([[55, 108], [73, 108], [73, 56], [92, 56], [64, 20], [36, 56], [55, 56]], WHITE); }
+  else if (k === 'ring') { C(64, WHITE); C(61, BLUE); for (let i = 0; i < 3; i++) { g.save(); g.translate(c, c); g.rotate((i * Math.PI * 2) / 3); g.strokeStyle = WHITE; g.lineWidth = 11; g.beginPath(); g.arc(0, 0, 33, -0.35, 1.15); g.stroke(); poly([[20, -6], [46, -10], [29, -30]], WHITE); g.restore(); } }
   else if (k === 'grey') R('#7f868b'); else R(WHITE);
 }
 function atlas() {
@@ -53,35 +56,54 @@ function outline(shape) {
 const CS = 220;
 export class RoadSigns {
   constructor(world, scene) {
-    this.world = world; this.scene = scene; this.cells = new Map(); this.boards = []; this.list = []; this._collect(); this.tex = atlas();
+    this.world = world; this.scene = scene; this.cells = new Map(); this.boards = []; this.list = []; this.lazy = !!world.lazy; if (this.lazy) this._lots(); else this._collect(); this.tex = atlas();
     const m = (this.mat = new THREE.MeshStandardMaterial({ map: this.tex, emissiveMap: this.tex, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.5, metalness: 0 })); this.bmat = []; void m;
     const by = new Map(); for (const s of this.list) { const k = Math.floor(s.x / CS) + ':' + Math.floor(s.z / CS); if (!by.has(k)) by.set(k, []); by.get(k).push(s); }
     for (const [k, L] of by) { const [i, j] = k.split(':').map(Number), cx = (i + 0.5) * CS, cz = (j + 0.5) * CS; this.cells.set(k, { cx, cz, L, mesh: null }); }
     this.t = 0;
   }
+  /** Igény szerinti feltöltés (valódi Budapest): az új táblák mezőkbe sorolása és ütközői. */
+  sort() {
+    const W = this.world; for (const s of this.list) {
+      if (W.net.onRoad(s.x, s.z, s.y, 0.25) || W.solids.query(s.x - 0.3, s.z - 0.3, s.x + 0.3, s.z + 0.3, (o) => (circleOBB(s.x, s.z, 0.3, o) ? true : undefined))) continue; W.barrier(s.x, s.z, 0.09, 0.09, 1, 0, s.y, 'sign');
+      const i = Math.floor(s.x / CS), j = Math.floor(s.z / CS), k = i + ':' + j; let c = this.cells.get(k); if (!c) this.cells.set(k, (c = { cx: (i + 0.5) * CS, cz: (j + 0.5) * CS, L: [], mesh: null })); c.L.push(s); if (c.mesh) { this.scene.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh = null; }
+    }
+    this.list = [];
+  }
   /** Tábla elhelyezése az e él menetirány szerinti jobb szélén; s: a megtett út az élen, lat: oldaltávolság. */
   _put(kind, e, dir, s, extra = {}) {
-    const f = e.flag[clamp(Math.round((dir === 1 ? s : e.len - s) / e.ds), 0, e.n)]; if (f || s < 1 || s > e.len - 1) return; const sp = e.spec, lat = extra.lat ?? sp.half + (sp.walk ? 0.75 : e.cls === 'highway' ? 1.9 : 1.5), p = this.world.net.pose(e, dir, s, lat);
+    const f = e.flag[clamp(Math.round((dir === 1 ? s : e.len - s) / e.ds), 0, e.n)]; if (f || s < 1 || s > e.len - 1) return; const sp = e.spec, lat = extra.lat ?? sp.half + (sp.walk ? 0.75 : sp.fast ? 1.9 : 1.5), p = this.world.net.pose(e, dir, s, lat);
     if (this.world.inGap(e, dir === 1 ? s : e.len - s, lat > 0 ? dir : -dir, 1)) return;
-    this.list.push({ kind, x: p.x, y: p.y, z: p.z, ry: Math.atan2(-p.tx, -p.tz) + (extra.turn || 0), h: extra.h ?? (sp.walk ? 2.45 : 2.0), size: (extra.size || 1) * (e.cls === 'highway' ? 1.35 : 1), under: extra.under });
+    this.list.push({ kind, x: p.x, y: p.y, z: p.z, ry: Math.atan2(-p.tx, -p.tz) + (extra.turn || 0), h: extra.h ?? (sp.walk ? 2.45 : 2.0), size: (extra.size || 1) * (e.spec.fast ? 1.35 : 1), under: extra.under });
   }
   _collect() {
-    const { net, rail, signals } = this.world, R = { street: 0, country: 1, avenue: 2, tram: 2, highway: 3 };
-    for (const n of net.nodes) {
-      if (n.arms.length < 3) continue; const top = Math.max(...n.arms.map((a) => R[a.e.cls])), low = Math.min(...n.arms.map((a) => R[a.e.cls]));
+    const { net } = this.world; for (const n of net.nodes) this.node(n); for (const e of net.edges) this.edge(e); this._lots();
+    this._guide(); const solid = (x, z, r) => this.world.solids.query(x - r, z - r, x + r, z + r, (o) => (circleOBB(x, z, r, o) ? true : undefined)); this.boards = this.boards.filter((b) => !solid(b.x, b.z, b.w / 2)); this.list = this.list.filter((q) => !solid(q.x, q.z, 0.3));
+  }
+  /** Csomópont táblái: elsőbbség, stop, főútvonal, zebra, körforgalom, behajtani tilos. */
+  node(n) {
+    const R = (e) => e.rank ?? e.spec.rank;
+    {
+      if (n.arms.length < 3) return; const top = Math.max(...n.arms.map((a) => R(a.e))), low = Math.min(...n.arms.map((a) => R(a.e)));
       n.arms.forEach((a, i) => {
-        const e = a.e, dir = -a.dir, end = e.len - (dir === 1 ? e.tb : e.ta), sig = !!n.signal; if (end < 40) return;
+        const e = a.e, dir = -a.dir, end = e.len - (dir === 1 ? e.tb : e.ta), sig = !!n.signal; if (e.ow && a.dir === 1 && e.spec.minor && e.len > 60) this._put('oneway', e, 1, e.ta + 6);
+        if (e.ow && a.dir === -1 && !n.fast && e.cls !== 'ramp') this._put('noentry', e, -1, e.tb + 3.4); // egyirányú utca vége: szemből tilos behajtani
+        if (end < 40 || (e.ow && dir === -1)) return; if (n.rnd) { this._put('yield', e, dir, end - 5.2); this._put('ring', e, dir, end - 5.2, { h: 1.5, size: 0.8 }); return; }
         if (!n.junction) { // elsőbbség: a jelzőlámpás csomópontban is kint van a tábla
-          if (R[e.cls] < top) this._put(!sig && e.cls === 'street' && hash2(n.id, i) < 0.4 ? 'stop' : 'yield', e, dir, end - (sig ? 8.5 : 5.2)); else if (low < top) this._put('main', e, dir, end - 21);
+          if (R(e) < top) this._put(!sig && e.spec.minor && hash2(n.id, i) < 0.4 ? 'stop' : 'yield', e, dir, end - (sig ? 8.5 : 5.2)); else if (low < top && !e.spec.fast) this._put('main', e, dir, end - 21);
         }
-        if (e.spec.walk && (e.cls !== 'street' || hash2(n.id * 3, i) < 0.4)) { this._put('zebra', e, dir, end - 11.5); if (e.spec.half > 6) this._put('zebra', e, -dir, e.len - end + 1.5); }
+        if (e.spec.walk && (n.mark ?? true) && (!e.spec.minor || hash2(n.id * 3, i) < 0.4)) { this._put('zebra', e, dir, end - 11.5); if (e.spec.half > 6) this._put('zebra', e, -dir, e.len - end + 1.5); }
       });
     }
-    for (const e of net.edges) for (const dir of [1, -1]) {
+  }
+  /** Útszakasz táblái: sebesség, megállás, ívek, vasúti átjáró. */
+  edge(e) {
+    for (const dir of e.ow ? [1] : [1, -1]) {
       const t0 = dir === 1 ? e.ta : e.tb, L = e.len, v = Math.round((e.spec.speed * 3.6) / 10) * 10;
-      if (e.cls === 'highway') { this._put('v' + (v >= 120 ? 130 : 110), e, dir, t0 + 60); if (L > 900) this._put('v' + (v >= 120 ? 130 : 110), e, dir, L * 0.55); }
-      else if (e.cls !== 'street' && e.cls !== 'country') { if (L > 90) this._put('v60', e, dir, t0 + 30); if (L > 170) this._put('nostop', e, dir, L * 0.52); }
-      else if (e.cls === 'street' && L > 90 && hash2(e.id, dir + 4) < 0.35) this._put(hash2(e.id, 7) < 0.5 ? 'v30' : 'park', e, dir, t0 + 22);
+      if (e.spec.fast) { if (L < 200) continue; if (e.ow || this.lazy) { this._put(v >= 125 ? 'v130' : v >= 100 ? 'v110' : v >= 75 ? 'v80' : 'v60', e, dir, t0 + 40); continue; } this._put('v' + (v >= 120 ? 130 : 110), e, dir, t0 + 60); if (L > 900) this._put('v' + (v >= 120 ? 130 : 110), e, dir, L * 0.55); }
+      else if (e.cls === 'ramp') { if (L > 120) this._put('v60', e, dir, t0 + 24); }
+      else if (!e.spec.minor && e.cls !== 'country') { if (L > 90) this._put(e.c === undefined ? 'v60' : FACE.includes('v' + v) ? 'v' + v : 'v50', e, dir, t0 + 30); if (L > 170) this._put('nostop', e, dir, L * 0.52); }
+      else if (e.spec.minor && L > 90 && hash2(e.id, dir + 4) < 0.35) this._put(hash2(e.id, 7) < 0.5 ? 'v30' : 'park', e, dir, t0 + 22);
       // éles ívek a nyílt pályán: sebességkorlát, veszélyt jelző tábla, terelőlapok
       if ((e.cls === 'country' || e.cls === 'highway') && L > 140) {
         const W = 5, k = (i) => { const a = Math.max(0, i - W), b = Math.min(e.n, i + W); let d = Math.atan2(e.TZ[b], e.TX[b]) - Math.atan2(e.TZ[a], e.TX[a]); d = Math.atan2(Math.sin(d), Math.cos(d)); return (d * dir) / ((b - a) * e.ds); }; let last = -1e9, run = 0;
@@ -91,8 +113,9 @@ export class RoadSigns {
       }
       for (const x of e.cross || []) if (!x.over) { const at = (dir === 1 ? x.s : L - x.s) - x.bar; [[150, 'c3'], [100, 'c2'], [50, 'c1']].forEach(([d, c]) => { if (at - d > t0 + 12) this._put(c, e, dir, at - d, { h: 1.3 }); }); if (at - 153 > t0 + 12) this._put('rail', e, dir, at - 152); else if (at - 40 > t0 + 10) this._put('rail', e, dir, at - 40); }
     }
-    for (const l of this.world.lots) if (l.type !== 'station') for (const dir of [1, -1]) { const s = dir === 1 ? l.s : l.e.len - l.s; this._put(l.type === 'hospital' ? 'hosp' : 'fuel', l.e, dir, Math.max((dir === 1 ? l.e.ta : l.e.tb) + 14, s - 78)); }
-    this._guide(); void signals; void rail; const solid = (x, z, r) => this.world.solids.query(x - r, z - r, x + r, z + r, (o) => (circleOBB(x, z, r, o) ? true : undefined)); this.boards = this.boards.filter((b) => !solid(b.x, b.z, b.w / 2)); this.list = this.list.filter((q) => !solid(q.x, q.z, 0.3));
+  }
+  _lots() {
+    for (const l of this.world.lots) if (l.type !== 'station') for (const dir of l.e.ow ? [1] : [1, -1]) { const s = dir === 1 ? l.s : l.e.len - l.s; this._put(l.type === 'hospital' ? 'hosp' : 'fuel', l.e, dir, Math.max((dir === 1 ? l.e.ta : l.e.tb) + 14, s - 78)); }
   }
   /** Útbaigazító táblák: minden irányhoz a legközelebbi és egy távolabbi úti cél. */
   _guide() {

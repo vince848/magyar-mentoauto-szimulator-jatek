@@ -12,7 +12,9 @@ export class Signals {
   constructor(net) {
     this.net = net;
     this.time = 0;
-    this.nodes = net.nodes.filter((n) => {
+    // a valódi hálózaton a nagyobb utak kereszteződéseiben van lámpa, egymáshoz nem túl közel
+    const big = (n) => n.arms.filter((a) => a.e.c >= 3 || a.e.rank >= 2).length, real = (n) => n.arms.length > 2 && !n.rnd && !n.fast && big(n) > 2 && n.arms.some((a) => a.e.rank >= 2) && !n.arms.some((a) => a.e.cls === 'ramp' && a.e.len < 60);
+    this.nodes = net.spans ? net.nodes.filter(real) : net.nodes.filter((n) => {
       if (n.arms.length < 3 || n.junction || n.arms.some((a) => a.e.cls === 'highway' || a.e.cls === 'country')) return false;
       return (n.town && n.town.center === n) || n.arms.filter((a) => a.e.cls === 'avenue' || a.e.cls === 'tram').length >= 2;
     });
@@ -51,11 +53,12 @@ export class Signals {
   _heads(n) {
     const out = [];
     n.arms.forEach((a, i) => {
+      if (a.e.ow && a.dir === 1) return; // egyirányú út innen indul: nincs szembejövő forgalom
       const p = armPose(this.net, a), sp = a.e.spec;
       // a csomópont felé haladó forgalom iránya: -d; jobbra: r
       const tx = -p.dx, tz = -p.dz, rx = -tz, rz = tx, back = 4.6, y = n.y + 0.16;
       const px = p.x - tx * back + rx * (sp.half + 0.55), pz = p.z - tz * back + rz * (sp.half + 0.55);
-      const wide = sp.half > 6;
+      const wide = sp.half > 6; if (this.net.onRoad && this.net.onRoad(px, pz, n.y, 0.1)) return;
       out.push({ n, i, pole: true, px, pz, x: px - tx * 0.12, z: pz - tz * 0.12, y, top: y + (wide ? 5.7 : 3.4), hy: y + 2.75, fx: -tx, fz: -tz });
       if (wide) {
         const o = sp.lanes[0] - sp.half - 0.4;
@@ -65,11 +68,19 @@ export class Signals {
     return out;
   }
 
+  /** Csak a közeli csomópontok lámpafejei vannak a videokártyán; a játékos haladtával frissülnek. */
+  _near(px, pz) {
+    this.cx = px; this.cz = pz; this.lamps = []; this.mesh.position.set(px, 0, pz); this.mesh.updateMatrixWorld(true);
+    for (const n of this.nodes) { if (Math.abs(n.x - px) > 1100 || Math.abs(n.z - pz) > 1100) continue; n.heads = n.heads || this._heads(n); for (const h of n.heads) if (this.lamps.length < this.cap) this.lamps.push(h); }
+    const o = new THREE.Object3D(); this.lamps.forEach((h, k) => { for (let j = 0; j < 3; j++) { o.position.set(h.x - px, h.hy + 0.34 - j * 0.34, h.z - pz); o.rotation.set(0, Math.atan2(h.fx, h.fz), 0); o.updateMatrix(); this.mesh.setMatrixAt(k * 3 + j, o.matrix); } h.state = -1; });
+    this.mesh.count = this.lamps.length * 3; this.mesh.instanceMatrix.needsUpdate = true;
+  }
   buildLamps(scene) {
-    this.lamps = [];
-    for (const n of this.nodes) { n.heads = n.heads || this._heads(n); for (const h of n.heads) this.lamps.push(h); }
+    this.lamps = []; this.cap = 1600; if (this.net.spans) this.roam = true;
+    if (!this.roam) for (const n of this.nodes) { n.heads = n.heads || this._heads(n); for (const h of n.heads) this.lamps.push(h); }
     const geo = new THREE.CircleGeometry(0.15, 10), mat = new THREE.MeshBasicMaterial({ toneMapped: false });
-    const im = (this.mesh = new THREE.InstancedMesh(geo, mat, this.lamps.length * 3)), o = new THREE.Object3D();
+    const im = (this.mesh = new THREE.InstancedMesh(geo, mat, (this.roam ? this.cap : this.lamps.length) * 3)), o = new THREE.Object3D();
+    if (this.roam) { for (let i = 0; i < this.cap * 3; i++) im.setColorAt(i, new THREE.Color(0x111111)); im.count = 0; }
     this.lamps.forEach((h, k) => {
       for (let j = 0; j < 3; j++) {
         o.position.set(h.x + h.fx * 0.0, h.hy + 0.34 - j * 0.34, h.z + h.fz * 0.0);
@@ -86,7 +97,7 @@ export class Signals {
   update(dt, px, pz) {
     this.time += dt; this.acc += dt;
     if (this.acc < 0.15) return;
-    this.acc = 0;
+    this.acc = 0; if (this.roam && !(Math.hypot(px - this.cx, pz - this.cz) < 200)) this._near(px, pz);
     let dirty = false;
     this.lamps.forEach((h, k) => {
       if (h.state >= 0 && Math.abs(h.x - px) + Math.abs(h.z - pz) > 900) return;

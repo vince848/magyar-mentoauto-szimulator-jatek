@@ -1,5 +1,7 @@
 // A kicsinyített Magyarország adatai: vetítés, országhatár, folyók, hegyek, városok, utak, vasutak.
 // Koordináták: x = kelet, z = dél, y = magasság; Budapest (Lánchíd, pesti hídfő) van a középpontban.
+import { BP } from '../terkep.js';
+import { BP_WORLD, BP_HOSPITALS, BP_STATION, BP_TRAMS } from './bpadat.js';
 
 const K = 3200, S0 = 150;
 /** Földrajzi koordináta → játékvilág. "Halszem" vetítés: Budapest környéke fel van nagyítva. */
@@ -16,9 +18,9 @@ const P = (list) => list.map((p) => (p.length === 3 ? [p[0], p[1]] : project(p[0
 const WIDE0 = 1750, WIDE = 0.24;
 export function widen(x, z) { const r = Math.hypot(x, z); if (r <= WIDE0) return [x, z]; const f = (r + WIDE * (r - WIDE0)) / r; return [x * f, z * f]; }
 
-export const WORLD = { minX: -7200, maxX: 8480, minZ: -4960, maxZ: 6880, cell: 10 };
+export const WORLD = BP ? BP_WORLD : { minX: -7200, maxX: 8480, minZ: -4960, maxZ: 6880, cell: 10 };
 
-export const BORDER = P([
+const BORDER_ = P([
   [16.11, 46.87], [16.45, 47.05], [16.48, 47.4], [16.7, 47.55], [16.42, 47.67], [16.7, 47.75], [17.05, 47.72],
   [17.12, 48.02], [17.5, 47.9], [17.85, 47.79], [18.1, 47.79], [-3100, -2380, 1], [-2760, -3080, 1], [-2300, -3430, 1],
   [-1800, -3590, 1], [-1300, -3650, 1], [-900, -3820, 1], [-450, -3960, 1], [200, -4030, 1], [1000, -3960, 1],
@@ -94,7 +96,7 @@ export const HILLS = [
 
 /** Városok. nx×nz utcarács, sp: utcaköz, st: beépítés jellege, j: az elkerülő út csomópontjának eltolása.
  *  zone: 'bp' fővárosi kerület, 'near' Budapest környéke, különben távoli vidék. */
-export const TOWNS = [
+const TOWNS_ = [
   // ── Budapest külső kerületei ──
   { id: 'csillag', name: 'Csillaghegy', zone: 'bp', c: [-815, -1700], nx: 3, nz: 3, sp: 106, rot: 0.03, st: 'house' },
   { id: 'bekas', name: 'Békásmegyer', zone: 'bp', c: [-835, -2060], nx: 2, nz: 2, sp: 116, rot: 0.05, st: 'panel' },
@@ -156,7 +158,7 @@ export const TOWNS = [
   { id: 'cegled', name: 'Cegléd', c: [2800, 2020], nx: 3, nz: 2, sp: 115, rot: 0.1, st: 'house', j: [-10, -285] },
   { id: 'sopron', name: 'Sopron', c: project(16.62, 47.66), nx: 3, nz: 2, sp: 115, rot: 0.1, st: 'old' },
 ];
-export const townById = Object.fromEntries(TOWNS.map((t) => [t.id, t]));
+export const townById = Object.fromEntries(TOWNS_.map((t) => [t.id, t]));
 
 // ───────────────────────── Budapest csomópontjai ─────────────────────────
 const CX = -225;
@@ -172,7 +174,7 @@ Object.assign(N, {
   kelenfold: [-660, 1000], m1m7: [-1420, 740], janos: [-1010, -455], budagyongye: [-1180, -545], huvosvolgy: [-1330, -800],
   becsi1: [-640, -760], becsi2: [-765, -965], svab: [-1110, -60], normafa: [-1290, -215],
 });
-export const NODES = N;
+const NODES_ = N;
 
 function arc(rk, a0, a1) {
   const r = R[rk], out = [];
@@ -208,7 +210,7 @@ function serp([ax, az], [bx, bz], n, amp, side = 1) {
 const at = (r, a) => polar(r, a);
 
 /** Utak: string = csomópont, [x,z] = vonalvezetési pont. */
-export const ROADS = [
+const ROADS_ = [
   // Körutak (Pest)
   { c: 'tram', n: 'Kiskörút', p: ring('r1', 'p-260', [-50, -30, 8, 45], 'p260') },
   { c: 'street', n: 'Izabella utca', p: ring('rm', 'p-410', [-50, -30, -10, 8, 26, 45, 66], 'p410') },
@@ -388,7 +390,7 @@ export const ROADS = [
 ];
 
 /** Vasútvonalak. A szintbeni útkereszteződésekbe fénysorompós átjáró, az autópályákhoz felüljáró kerül. */
-export const RAILS = [
+const RAILS_ = [
   { n: 'H5 HÉV', k: 'hev', p: [[-575, -1100], [-590, -1300], [-592, -1560], [-592, -1800], [-618, -2040], [-690, -2200], [-800, -2300], [-880, -2400], [-930, -2520], [-1050, -2590], [-1170, -2640], [-1235, -2720], [-1235, -2820], [-1160, -2880], [-1080, -2895]] },
   { n: 'Esztergomi vasút', k: 'mav', p: [[-900, -1235], [-1080, -1350], [-1280, -1465], [-1500, -1560], [-1640, -1680], [-1790, -1890], [-1960, -2020], [-2150, -2120], [-2270, -2290], [-2350, -2560]] },
   { n: 'Körvasút', k: 'mav', p: [[270, -3380], [290, -3100], [420, -2800], [470, -2480], [520, -2200], [590, -1880], [590, -1650], [598, -1420], [640, -1220], [715, -1085], at(1430, -41), at(1430, -30), at(1430, -20), at(1430, -10), at(1430, 0), at(1430, 10), at(1430, 20), at(1430, 30), at(1430, 40), at(1430, 50), at(1430, 58), [400, 1310], [290, 1420], [225, 1560], [195, 1750], [180, 2050], [130, 2300], [120, 2500], [170, 2800], [210, 3100]] },
@@ -399,7 +401,7 @@ export const RAILS = [
 ];
 
 /** Kórházak. at: útközeli pont, side: az út melyik oldalán (rossz érték esetén automatikus). */
-export const HOSPITALS = [
+const HOSPITALS_ = [
   { id: 'heim', name: 'Heim Pál Gyermekkórház', at: polar(705, 45), child: true, color: 0xffd9a8 },
   { id: 'bethesda', name: 'Bethesda Gyermekkórház', at: polar(1000, -17.5), child: true, color: 0xf3e2c0 },
   { id: 'janos', name: 'Szent János Kórház', at: [-930, -428], color: 0xe9c79a },
@@ -420,10 +422,10 @@ export const HOSPITALS = [
   { id: 'h-miskolc', name: 'Megyei Kórház, Miskolc', town: 'miskolc', color: 0xe6e2d6 },
   { id: 'h-szombathely', name: 'Markusovszky Kórház, Szombathely', town: 'szombathely', color: 0xe6e2d6 },
 ];
-export const STATION_AT = polar(410, -76);
+const STATION_AT_ = polar(410, -76);
 
 /** Villamosvonalak: csomópontsorozatok. */
-export const TRAM_LINES = [
+const TRAM_LINES_ = [
   { no: '4-6', count: 4, p: ['szell', 'b-560', 'p-560', 'r2-72', 'r2-50', 'r2-30', 'r2-10', 'r28', 'r226', 'r245', 'r266', 'p560', 'b560', 'moricz'] },
   { no: '1', count: 4, p: ['b-1000', 'p-1000', 'r3-72', 'r3-50', 'r3-30', 'r3-10', 'r38', 'r326', 'r345', 'r366', 'p1000', 'b1000'] },
   { no: '47-49', count: 2, p: ['p-260', 'r1-50', 'r1-30', 'r18', 'r145', 'p260', 'b260', 'moricz'] },
@@ -433,9 +435,13 @@ export const TRAM_LINES = [
 const W = (p) => { [p[0], p[1]] = widen(p[0], p[1]); return p; };
 {
   const seen = new Set(), once = (p) => { if (!seen.has(p)) { seen.add(p); W(p); } return p; };
-  BORDER.forEach(once); for (const r of RIVERS) r.pts.forEach(once); HILLS.forEach(once);
+  BORDER_.forEach(once); for (const r of RIVERS) r.pts.forEach(once); HILLS.forEach(once);
   for (const h of HILLS) { const k = Math.hypot(h[0], h[1]) > 2000 ? 1.14 : 1; h[2] *= k; h[3] *= k; }
-  for (const t of TOWNS) t.c = W([...t.c]);
-  for (const r of ROADS) { r.p = r.p.map((p) => (Array.isArray(p) ? W([...p]) : p)); if (r.at) for (const k in r.at) r.at[k] = W([...r.at[k]]); }
-  for (const r of RAILS) r.p = r.p.map((p) => W([...p]));
+  for (const t of TOWNS_) t.c = W([...t.c]);
+  for (const r of ROADS_) { r.p = r.p.map((p) => (Array.isArray(p) ? W([...p]) : p)); if (r.at) for (const k in r.at) r.at[k] = W([...r.at[k]]); }
+  for (const r of RAILS_) r.p = r.p.map((p) => W([...p]));
 }
+
+// a választott térkép adatai: a valódi Budapestnél az úthálózat külön adatfájlból jön
+const { minX, maxX, minZ, maxZ } = WORLD;
+export const BORDER = BP ? [[minX + 90, minZ + 90], [maxX - 90, minZ + 90], [maxX - 90, maxZ - 90], [minX + 90, maxZ - 90]] : BORDER_, TOWNS = BP ? [] : TOWNS_, NODES = BP ? [] : NODES_, ROADS = BP ? [] : ROADS_, RAILS = BP ? [] : RAILS_, HOSPITALS = BP ? BP_HOSPITALS : HOSPITALS_, STATION_AT = BP ? BP_STATION : STATION_AT_, TRAM_LINES = BP ? BP_TRAMS : TRAM_LINES_;
