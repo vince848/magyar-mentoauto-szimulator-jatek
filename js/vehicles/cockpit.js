@@ -15,7 +15,7 @@ const VERT = /* glsl */ `
 attribute vec3 aM; varying vec3 vP, vN, vC, vM; varying vec2 vU; uniform mat4 uL;
 void main(){ vec4 p = uL*vec4(position,1.); vP = p.xyz; vN = mat3(uL)*normal; vC = color; vM = aM; vU = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`;
 const FRAG = /* glsl */ `
-uniform vec3 uSun, uSunC, uSky, uGnd, uEye, uGlowC; uniform float uGlow; uniform sampler2D uNoise;
+uniform vec3 uSun, uSunC, uSky, uGnd, uEye, uGlowC; uniform float uGlow; uniform sampler2D uNoise, uGrain;
 #ifdef CMAP
 uniform sampler2D map, gmap;
 #endif
@@ -40,9 +40,14 @@ void main(){
 #else
   float g1 = texture2D(uNoise,uv*6.3).r, g3 = texture2D(uNoise,uv*6.3+.5).r;
   float near = 1.-smoothstep(.9,2.6,length(uEye-vP));
-  vec3 nn = normalize(n+vM.y*.16*near*(vec3(g1,g2,g3)-.5));
+  // bőr- és műanyagszemcse: apró, szabálytalan párnácskák; távolabb kisimul
+  vec3 gr = texture2D(uGrain,uv*7.5).rgb; vec2 gt = (gr.rg-.5)*2.; vec3 tx = a.x>a.z&&a.x>a.y ? vec3(0.,0.,1.) : vec3(1.,0.,0.), ty = a.y>a.x&&a.y>a.z ? vec3(0.,0.,1.) : vec3(0.,1.,0.);
+  vec3 nn = normalize(n+max(vM.y,0.)*near*(.045*(vec3(g1,g2,g3)-.5)+.30*(tx*gt.x+ty*gt.y)));
 #endif
-  vec3 alb = vC*(1.+vM.y*.5*(g2-.5));
+  vec3 alb = vC*(1.+max(vM.y,0.)*.22*(g2-.5));
+#ifndef SIMPLE
+  alb *= mix(1.,.62+.44*gr.b,clamp(vM.y,0.,1.)*near);
+#endif
 #ifdef CMAP
   alb *= texture2D(map,vU).rgb;
 #endif
@@ -58,6 +63,8 @@ void main(){
 #endif
   float low = smoothstep(.55,1.3,vP.y);
   E = E*mix(.42,1.,low)+(uSky*.15+uGnd*.13+uSunC*.028)*(.72+.28*nn.y)*mix(.6,1.,low);
+  // hangulatfény: éjjel a műszerfal és az ajtók alja halványan dereng
+  { float dl = vP.z-1.6, dy = vP.y-1.16; E += uGlowC*vec3(.75,1.,1.25)*(.045+.075/(1.+9.*dl*dl+14.*dy*dy)); }
   // a kijelzők derengése
   vec3 k = vec3(.43,1.4,1.58)-vP; float kd = dot(k,k); E += uGlowC*.05*max(dot(nn,k*inversesqrt(kd))*.7+.3,0.)/(kd+.06);
   k = vec3(-.05,1.44,1.54)-vP; kd = dot(k,k); E += uGlowC*.06*max(dot(nn,k*inversesqrt(kd))*.7+.3,0.)/(kd+.06);
@@ -72,6 +79,7 @@ void main(){
 #ifdef CMAP
   col += texture2D(gmap,vU).rgb*uGlow;
 #endif
+  if (vM.y<-.5) col = vC*(.10+uGlow*uGlow*1.5); // hangulatfény-csík
   gl_FragColor = vec4(col,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -81,18 +89,29 @@ const SH = { // közös uniformok
   uSun: { value: V(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uGnd: { value: new THREE.Color() }, uGlowC: { value: new THREE.Color() },
   uEye: { value: V(0.43, 1.79, 0.62) }, uGlow: { value: 1 },
 };
+/** Ismétlődő bőrmintázat: RG a felület dőlése, B a mélység (a barázdák sötétebbek). */
+let grainT = null;
+function grain() {
+  if (grainT) return grainT; const S = 256, N = 34, cs = S / N, P = [], H = new Float32Array(S * S), D = new Uint8Array(S * S * 4); let sd = 11; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < N * N; i++) P.push([((i % N) + 0.12 + rnd() * 0.76) * cs, (((i / N) | 0) + 0.12 + rnd() * 0.76) * cs]);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const cx = (x / cs) | 0, cy = (y / cs) | 0; let a = 1e9, b = 1e9; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const ix = cx + i, iy = cy + j, q = P[((iy + N) % N) * N + ((ix + N) % N)], dx = q[0] + (ix < 0 ? -S : ix >= N ? S : 0) - x, dy = q[1] + (iy < 0 ? -S : iy >= N ? S : 0) - y, d = dx * dx + dy * dy; if (d < a) { b = a; a = d; } else if (d < b) b = d; } H[y * S + x] = smoothstep(0, 0.42, (Math.sqrt(b) - Math.sqrt(a)) / cs); }
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const h = (i, j) => H[((y + j + S) % S) * S + ((x + i + S) % S)], k = (y * S + x) * 4; D[k] = clamp(128 + (h(-1, 0) - h(1, 0)) * 110, 0, 255); D[k + 1] = clamp(128 + (h(0, -1) - h(0, 1)) * 110, 0, 255); D[k + 2] = h(0, 0) * 255; D[k + 3] = 255; }
+  grainT = new THREE.DataTexture(D, S, S); grainT.wrapS = grainT.wrapT = THREE.RepeatWrapping; grainT.magFilter = THREE.LinearFilter; grainT.minFilter = THREE.LinearMipmapLinearFilter; grainT.generateMipmaps = true; grainT.anisotropy = 8; grainT.needsUpdate = true; return grainT;
+}
 const I4 = new THREE.Matrix4();
 const MATS = [];
 function cabinMat(uL = I4, map = null, gmap = null) {
-  const m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, vertexColors: true, side: THREE.DoubleSide, defines: map ? { CMAP: 1 } : {}, uniforms: { ...SH, uNoise: U.uNoise, uL: { value: uL }, map: { value: map }, gmap: { value: gmap } } }); MATS.push(m); return m;
+  const m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, vertexColors: true, side: THREE.DoubleSide, defines: map ? { CMAP: 1 } : {}, uniforms: { ...SH, uNoise: U.uNoise, uGrain: { value: grain() }, uL: { value: uL }, map: { value: map }, gmap: { value: gmap } } }); MATS.push(m); return m;
 }
 
 // ───────────────────────── alkatrész-gyűjtő ─────────────────────────
 const lin = new Map(), color = (c) => { if (!lin.has(c)) lin.set(c, new THREE.Color(c)); return lin.get(c); };
 /** Anyagfajták: c szín, g fényesség, s szemcse, m fémesség. */
-const SOFT = { c: 0x3f4143, g: 0.3, s: 1, m: 0 }, HARD = { c: 0x4c4e50, g: 0.38, s: 0.8, m: 0 }, DARK = { c: 0x24272a, g: 0.4, s: 0.5, m: 0 }, PIANO = { c: 0x0d0f11, g: 0.95, s: 0, m: 0 };
-const CHROME = { c: 0xc9ced1, g: 0.85, s: 0, m: 1 }, SATIN = { c: 0x9ea3a6, g: 0.55, s: 0.2, m: 0.75 }, GREY = { c: 0xb2b3b0, g: 0.2, s: 0.8, m: 0 }, CLOTH = { c: 0xb4b5b0, g: 0.05, s: 1.6, m: 0 }, SEAT = { c: 0x222325, g: 0.4, s: 1.2, m: 0 }, RUB = { c: 0x17191b, g: 0.25, s: 0.4, m: 0 };
-const LIGHT = { c: 0x9b9c99, g: 0.18, s: 1, m: 0 }, LEATHER = { c: 0x3a3a3b, g: 0.3, s: 1.2, m: 0 }, WHITE = { c: 0xe8e8e4, g: 0.2, s: 0.2, m: 0 };
+const SOFT = { c: 0x4a4c50, g: 0.3, s: 1, m: 0 }, HARD = { c: 0x5a5c5f, g: 0.38, s: 0.8, m: 0 }, DARK = { c: 0x24272a, g: 0.4, s: 0.5, m: 0 }, PIANO = { c: 0x0d0f11, g: 0.95, s: 0, m: 0 };
+const CHROME = { c: 0xc9ced1, g: 0.85, s: 0, m: 1 }, SATIN = { c: 0xb4b9bc, g: 0.55, s: 0.2, m: 0.75 }, GREY = { c: 0xb2b3b0, g: 0.2, s: 0.8, m: 0 }, CLOTH = { c: 0xb4b5b0, g: 0.05, s: 1.6, m: 0 }, SEAT = { c: 0x222325, g: 0.4, s: 1.2, m: 0 }, RUB = { c: 0x17191b, g: 0.25, s: 0.4, m: 0 };
+const STITCH = { c: 0xd8452c, g: 0.1, s: 0, m: 0 }; // a varrás a mentő pirosa
+const GLOW = { c: 0x4aa8ff, g: 0, s: -1, m: 0 };
+const LIGHT = { c: 0xa8a59d, g: 0.18, s: 1, m: 0 }, LEATHER = { c: 0x3a3a3b, g: 0.3, s: 1.2, m: 0 }, WHITE = { c: 0xe8e8e4, g: 0.2, s: 0.2, m: 0 };
 
 class Parts {
   constructor() { this.list = []; }
@@ -191,7 +210,10 @@ export class Cockpit {
     const UD = 0.6; P.grid(64, 34, (i, j) => dashAt(lerp(-0.965, 0.965, i), j * UD), SOFT); P.grid(64, 22, (i, j) => dashAt(lerp(-0.965, 0.965, i), lerp(UD, 1, j)), LIGHT); P.grid(64, 2, (i, j) => dashAt(lerp(-0.965, 0.965, i), lerp(UD - 0.006, UD + 0.004, j), 0.003), RUB);
     const strip = (x0, x1, u0, u1, off, mat, n = 40) => P.grid(n, 3, (i, j) => dashAt(lerp(x0, x1, i), lerp(u0, u1, j), off), mat);
     // díszléc, varrás, kesztyűtartó, légzsák körvonala
-    strip(-0.9, -0.36, 0.455, 0.475, 0.004, DARK);
+    strip(-0.93, -0.3, 0.448, 0.482, 0.004, PIANO); strip(-0.93, -0.3, 0.442, 0.448, 0.0055, CHROME); strip(-0.93, -0.3, 0.482, 0.488, 0.0055, CHROME); strip(0.72, 0.94, 0.448, 0.482, 0.004, PIANO, 14); strip(0.72, 0.94, 0.442, 0.448, 0.0055, CHROME, 14); strip(0.72, 0.94, 0.482, 0.488, 0.0055, CHROME, 14);
+    strip(-0.93, -0.3, 0.4895, 0.4945, 0.0045, GLOW); strip(0.72, 0.94, 0.4895, 0.4945, 0.0045, GLOW, 14);
+    const sew = (x0, x1, u) => { const n = Math.round((x1 - x0) / 0.0125); for (let i = 0; i < n; i++) { const a = dashAt(x0 + i * 0.0125, u, 0.0022), b = dashAt(x0 + i * 0.0125 + 0.0078, u, 0.0022); P.beam(a, b, 0.0022, 0.0018, 0.0007, STITCH, [0, 0, 1]); } };
+    sew(-0.92, -0.3, 0.4); sew(-0.92, -0.3, 0.386); strip(-0.92, -0.3, 0.3925, 0.394, 0.0012, { c: 0x0a0b0c, g: 0, s: 0, m: 0 }); // kettős varrás
     for (const [a, b, c, d] of [[-0.84, -0.32, 0.545, 0.5495], [-0.84, -0.32, 0.71, 0.7145], [-0.84, -0.835, 0.545, 0.7145], [-0.325, -0.32, 0.545, 0.7145], [-0.8, -0.36, 0.2, 0.204], [-0.8, -0.36, 0.3, 0.304], [-0.8, -0.796, 0.2, 0.304], [-0.364, -0.36, 0.2, 0.304]]) strip(a, b, c, d, 0.0015, { c: 0x0a0b0c, g: 0, s: 0, m: 0 }, 14);
     P.box(0.09, 0.02, 0.02, 0.008, DARK, { p: [-0.58, 1.075, 1.592] }); // kesztyűtartó fogantyúja
     // páramentesítő rács a szélvédő tövében
@@ -201,6 +223,7 @@ export class Cockpit {
       const f = frame(x, y, z, yaw, pitch); P.box(w + 0.018, h + 0.018, 0.05, 0.01, DARK, { p: [0, 0, -0.012], f }); P.box(w, h, 0.004, 0.002, RUB, { p: [0, 0, 0.0135], f }); const n = Math.round(h / 0.0165);
       for (let i = 0; i < n; i++) P.box(w - 0.004, 0.0035, 0.02, 0.0015, HARD, { p: [0, (i - (n - 1) / 2) * 0.0165, 0.014], r: [0.35, 0], f }); P.box(0.03, 0.012, 0.016, 0.004, HARD, { p: [0, -0.008, 0.024], f });
     };
+    for (const [x, y, z, w, h, yaw, pt] of [[0.815, 1.225, 1.64, 0.075, 0.125, -0.15, 0.1], [-0.83, 1.225, 1.64, 0.075, 0.125, 0.15, 0.1], [0.115, 1.235, 1.582, 0.075, 0.115, -0.05, 0.12], [-0.225, 1.235, 1.582, 0.075, 0.115, 0.05, 0.12]]) { const f = frame(x, y, z, yaw, pt); for (const q of [-1, 1]) { P.box(w + 0.024, 0.003, 0.006, 0.0012, SATIN, { p: [0, (q * (h + 0.021)) / 2, 0.014], f }); P.box(0.003, h + 0.024, 0.006, 0.0012, SATIN, { p: [(q * (w + 0.021)) / 2, 0, 0.014], f }); } }
     vent(0.815, 1.225, 1.64, 0.075, 0.125, -0.15, 0.1); vent(-0.83, 1.225, 1.64, 0.075, 0.125, 0.15, 0.1); vent(0.115, 1.235, 1.582, 0.075, 0.115, -0.05, 0.12); vent(-0.225, 1.235, 1.582, 0.075, 0.115, 0.05, 0.12);
     // műszercsoport: napellenzős burkolat
     const s = new THREE.Shape(), W = 0.265, H = 0.115; s.moveTo(-W, -H); s.lineTo(W, -H); s.lineTo(W, 0.035); s.bezierCurveTo(W, 0.105, W * 0.72, H, W * 0.45, H + 0.006); s.lineTo(-W * 0.45, H + 0.006); s.bezierCurveTo(-W * 0.72, H, -W, 0.105, -W, 0.035);
@@ -265,6 +288,7 @@ export class Cockpit {
       const at = (z, u, off = 0) => { const p = c.getPoint(u); return [s * (p.x - off), p.y, z]; };
       P.grid(24, 26, (i, j) => at(lerp(0.36, 2.16, i), j), HARD); P.grid(10, 8, (i, j) => at(lerp(0.4, 2.1, i), lerp(0.02, 0.66, j), 0.004), LIGHT);
       P.beam([s * 0.905, 1.392, 0.4], [s * 0.905, 1.392, 2.1], 0.022, 0.05, 0.008, RUB, [0, 1, 0]);
+      P.grid(12, 6, (i, j) => at(lerp(0.44, 1.46, i), lerp(0.655, 0.8, j), 0.007), { c: 0x3b3e42, g: 0.08, s: 1.5, m: 0 }); for (const u of [0.65, 0.805]) P.tube([at(0.44, u, 0.008), at(0.95, u, 0.008), at(1.46, u, 0.008)], 0.0026, SATIN, 16); P.tube([at(0.44, 0.64, 0.009), at(0.95, 0.64, 0.009), at(1.46, 0.64, 0.009)], 0.0022, GLOW, 16); for (let i = 0; i < 80; i++) P.beam(at(0.45 + i * 0.0125, 0.785, 0.009), at(0.4578 + i * 0.0125, 0.785, 0.009), 0.0022, 0.0018, 0.0007, STITCH, [0, 1, 0]);
       // könyöklő, húzó, kilincs, hangszóró, térképzseb
       P.box(0.11, 0.06, 0.72, 0.024, LIGHT, { p: [s * 0.87, 1.04, 1.02] }); P.box(0.06, 0.012, 0.12, 0.005, PIANO, { p: [s * 0.862, 1.072, 1.27], r: [0.08, 0] }); for (const q of [-0.026, 0.026]) P.box(0.036, 0.012, 0.04, 0.004, DARK, { p: [s * 0.862, 1.079, 1.27 + q], r: [0.16, 0] });
       if (s > 0) { P.box(0.03, 0.1, 0.17, 0.004, { c: 0x8ec9e6, g: 0.12, s: 0.6, m: 0 }, { p: [0.862, 0.72, 1.28], r: [0.1, 0, 0.12] }); P.box(0.028, 0.1, 0.17, 0.004, { c: 0xa9d8ee, g: 0.12, s: 0.6, m: 0 }, { p: [0.835, 0.71, 1.24], r: [0.02, 0.05, 0.1] }); } P.tube([[s * 0.9, 1.05, 1.5], [s * 0.845, 1.1, 1.47], [s * 0.845, 1.17, 1.42], [s * 0.905, 1.21, 1.38]], 0.013, DARK, 20);
@@ -280,7 +304,7 @@ export class Cockpit {
       P.box(w, 0.15, 0.52, 0.055, SEAT, { p: [x, 0.86, 0.6 + z], r: [-0.08, 0] }); P.box(w * 0.62, 0.02, 0.44, 0.01, { ...SEAT, c: 0x2b2c2f }, { p: [x, 0.938, 0.6 + z], r: [-0.08, 0] });
       for (const s of [1, -1]) { P.box(0.075, 0.17, 0.5, 0.035, SEAT, { p: [x + s * (w / 2 - 0.03), 0.875, 0.6 + z], r: [-0.08, 0], k: 0.8 }); P.box(0.075, 0.62, 0.17, 0.035, SEAT, { p: [x + s * (w / 2 - 0.03), 1.22, 0.24 + z], r: [-0.14, 0], k: 0.8 }); }
       P.box(w, 0.66, 0.13, 0.05, SEAT, { p: [x, 1.24, 0.225 + z], r: [-0.14, 0] }); P.box(w * 0.6, 0.52, 0.02, 0.01, { ...SEAT, c: 0x2b2c2f }, { p: [x, 1.25, 0.292 + z], r: [-0.14, 0] });
-      for (const s of [1, -1]) for (const o of [0, 0.013]) { const e = x + s * (w * 0.315 + o); P.tube([[e, 0.951 - 0.02, 0.38 + z], [e, 0.951, 0.6 + z], [e, 0.951 + 0.014, 0.82 + z]], 0.0013, { c: 0xe8d51f, g: 0.1, s: 0, m: 0 }, 10); P.tube([[e, 1.0, 0.345 + z], [e, 1.25, 0.309 + z], [e, 1.5, 0.27 + z]], 0.0013, { c: 0xe8d51f, g: 0.1, s: 0, m: 0 }, 10); }
+      for (const s of [1, -1]) for (const o of [0, 0.013]) { const e = x + s * (w * 0.315 + o); P.tube([[e, 0.951 - 0.02, 0.38 + z], [e, 0.951, 0.6 + z], [e, 0.951 + 0.014, 0.82 + z]], 0.0013, { c: 0xd8452c, g: 0.1, s: 0, m: 0 }, 10); P.tube([[e, 1.0, 0.345 + z], [e, 1.25, 0.309 + z], [e, 1.5, 0.27 + z]], 0.0013, { c: 0xd8452c, g: 0.1, s: 0, m: 0 }, 10); }
       for (const s of [1, -1]) P.cyl(0.006, 0.006, 0.12, CHROME, { p: [x + s * 0.06, 1.6, 0.17 + z] }, 8); P.box(0.27, 0.17, 0.09, 0.04, SEAT, { p: [x, 1.7, 0.175 + z] });
       P.box(w * 0.9, 0.36, 0.5, 0.03, HARD, { p: [x, 0.62, 0.55 + z], k: 0.6 });
     };
@@ -317,7 +341,7 @@ export class Cockpit {
     this._panel(0.2, 0.026, 400, 52, frame(-0.748, 1.372, 1.891, -0.12, 0), (g, e, w, h) => { g.fillStyle = '#1f63b5'; g.fillRect(0, 0, w, h); ctr(g, 34, 800); g.fillStyle = '#fff'; g.fillText('NITRIL KESZTYŰ  ·  L', w / 2, h / 2 + 2); void e; });
     const pf = new THREE.Matrix4().compose(V(-0.302, 1.3455, 1.915), new THREE.Quaternion().setFromEuler(new THREE.Euler(-PI / 2 - 0.03, PI - 0.18, 0, 'YXZ')), V(1, 1, 1));
     this._panel(0.2, 0.27, 400, 540, pf, (g, e, w, h) => {
-      g.fillStyle = '#f3f2ec'; g.fillRect(0, 0, w, h); g.fillStyle = '#c81f27'; g.fillRect(0, 0, w, 58); ctr(g, 34, 800); g.fillStyle = '#fff'; g.fillText('ESETLAP', w / 2, 31); g.strokeStyle = '#8f979b'; g.lineWidth = 2; ctr(g, 20, 600); g.textAlign = 'left'; g.fillStyle = '#3a4146';
+      g.fillStyle = '#b9b7ae'; g.fillRect(0, 0, w, h); g.fillStyle = '#a81c23'; g.fillRect(0, 0, w, 58); ctr(g, 34, 800); g.fillStyle = '#fff'; g.fillText('ESETLAP', w / 2, 31); g.strokeStyle = '#8f979b'; g.lineWidth = 2; ctr(g, 20, 600); g.textAlign = 'left'; g.fillStyle = '#3a4146';
       ['Név', 'Kor', 'Helyszín', 'Vérnyomás', 'Pulzus', 'SpO2', 'Ellátás', '', '', 'Kórház'].forEach((t, i) => { const y = 92 + i * 42; g.fillText(t, 22, y); g.beginPath(); g.moveTo(t ? 130 : 22, y + 12); g.lineTo(w - 22, y + 12); g.stroke(); }); void e;
     });
   }
@@ -343,7 +367,7 @@ export class Cockpit {
     icon(X(0), Y[2] - 10, 'door', true, '#dfe5e8'); icon(X(2), Y[2] - 10, 'wiper', s.wiper > 0, '#ffd21a'); both((q) => { q.fillStyle = '#ffcf1f'; q.beginPath(); q.moveTo(X(3) + 6, Y[2] - 60); q.lineTo(X(3) + 62, Y[2] + 38); q.lineTo(X(3) - 50, Y[2] + 38); q.closePath(); q.fill(); q.strokeStyle = '#14161a'; q.lineWidth = 5; q.save(); q.translate(X(3) + 6, Y[2] + 6); q.scale(0.85, 0.85); q.beginPath(); D.man(q); q.stroke(); q.restore(); });
     both((q) => { q.strokeStyle = q.fillStyle = OR; q.lineWidth = 5; const x = X(1), y = Y[2] - 10; q.beginPath(); q.arc(x, y, 40, 0, 7); q.stroke(); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2, c = Math.cos(a), z = Math.sin(a); q.beginPath(); q.moveTo(x + c * 32, y + z * 32); q.lineTo(x + c * 16 - z * 11, y + z * 16 + c * 11); q.lineTo(x + c * 16 + z * 11, y + z * 16 - c * 11); q.fill(); } });
     // a kiválasztott szirénahang kiírva
-    both((q, d) => { const on = s.siren || s.horn; q.fillStyle = on ? '#ff4a33' : d ? '#24282c' : '#000'; q.beginPath(); q.roundRect(40, 424, w - 80, 92, 14); q.fill(); q.fillStyle = on ? '#0c0d0f' : d ? '#c9d1d5' : '#7d878c'; T(q, (s.horn ? 'LÉGKÜRT' : s.tone || 'NÉ-NÓ').toUpperCase(), w / 2, 472, 66, 'center', 800); });
+    both((q, d) => { const on = s.siren || s.horn; q.fillStyle = on ? '#ff4a33' : d ? '#24282c' : '#000'; q.beginPath(); q.roundRect(40, 424, w - 80, 92, 14); q.fill(); q.fillStyle = on ? '#0c0d0f' : d ? '#c9d1d5' : '#7d878c'; T(q, (s.horn ? 'DUDA' : s.tone || 'NÉ-NÓ').toUpperCase(), w / 2, 472, 66, 'center', 800); });
     // alsó gombsor iránygombbal
     both((q, d) => { q.strokeStyle = q.fillStyle = OR; q.globalAlpha = d ? 1 : 0.75; q.lineWidth = 7; for (const x of [96, 204, w - 204, w - 96]) { q.beginPath(); q.roundRect(x - 44, 566, 88, 88, 26); q.stroke(); q.beginPath(); q.arc(x, 610, 26, 0, 7); q.stroke(); } q.beginPath(); q.arc(w / 2, 672, 104, 0, 7); q.stroke(); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2, c = Math.cos(a), z = Math.sin(a), x = w / 2, y = 672; q.beginPath(); q.moveTo(x + c * 84, y + z * 84); q.lineTo(x + c * 52 - z * 20, y + z * 52 + c * 20); q.lineTo(x + c * 52 + z * 20, y + z * 52 - c * 20); q.fill(); } q.lineWidth = 4; for (const [x, t] of [[w / 2 - 176, 'esc'], [w / 2 + 176, 'ok']]) { q.beginPath(); q.ellipse(x, 742, 42, 26, 0, 0, 7); q.stroke(); T(q, t, x, 741, 30); } q.globalAlpha = 1; });
     e.fillStyle = '#e8eef1'; g.fillStyle = '#e8eef1'; g.beginPath(); g.arc(w - 60, h - 44, 9, 0, 7); g.fill();
@@ -392,15 +416,15 @@ export class Cockpit {
     const ringAt = (a, k = 1) => { const r = R * k, x = Math.cos(a) * r, y = Math.sin(a) * r, f = -0.152 * k; return [x * (1 + 0.05 * smoothstep(-0.05, -0.16, y)), y < f + 0.03 ? f + 0.03 - (f + 0.03 - y) * 0.32 : y]; };
     const RW = { ...LEATHER, c: 0x2f2f30 }, rimg = (r0, k) => { const pts = []; for (let i = 0; i < 72; i++) { const [x, y] = ringAt((i / 72) * 2 * PI, k); pts.push(V(x, y, 0)); } return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 144, r0, 14, true); };
     { const t = rimg(0.0172, 1), q = t.attributes.position; for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), a = Math.atan2(y, x), [cx, cy] = ringAt(a), k = 1 + 0.16 * Math.exp(-Math.pow((a > 0 ? Math.min(Math.abs(a - 0.45), Math.abs(a - PI + 0.45)) : 9) * 3.2, 2)); q.setXY(i, cx + (x - cx) * k, cy + (y - cy) * k); } t.computeVertexNormals(); P.add(t, RW); }
-    P.add(rimg(0.0007, 0.912), { c: 0x6d7072, g: 0.05, s: 0, m: 0 }); // varrás
+    for (let i = 0; i < 118; i++) { const a = (i / 118) * 2 * PI, [x, y] = ringAt(a, 0.914), [u, v] = ringAt(a + 0.032, 0.914); P.beam([x, y, -0.003], [u, v, 0.003], 0.0017, 0.0017, 0.0006, STITCH, [0, 0, 1]); } // keresztöltés a karima belső oldalán
     // pajzs alakú légzsákfedél, széles oldalküllők, kettős alsó küllő
-    const PAD = { ...SOFT, c: 0x37383a, g: 0.22 }, s = new THREE.Shape(); s.moveTo(-0.082, 0.058); s.quadraticCurveTo(0, 0.078, 0.082, 0.058); s.bezierCurveTo(0.095, 0.03, 0.09, -0.01, 0.07, -0.045); s.quadraticCurveTo(0.055, -0.072, 0.034, -0.078); s.lineTo(-0.034, -0.078); s.quadraticCurveTo(-0.055, -0.072, -0.07, -0.045); s.bezierCurveTo(-0.09, -0.01, -0.095, 0.03, -0.082, 0.058);
+    const PAD = { ...SOFT, c: 0x424448, g: 0.22 }, s = new THREE.Shape(); s.moveTo(-0.082, 0.058); s.quadraticCurveTo(0, 0.078, 0.082, 0.058); s.bezierCurveTo(0.095, 0.03, 0.09, -0.01, 0.07, -0.045); s.quadraticCurveTo(0.055, -0.072, 0.034, -0.078); s.lineTo(-0.034, -0.078); s.quadraticCurveTo(-0.055, -0.072, -0.07, -0.045); s.bezierCurveTo(-0.09, -0.01, -0.095, 0.03, -0.082, 0.058);
     P.add(new THREE.ExtrudeGeometry(s, { depth: 0.022, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.014, bevelSegments: 5, curveSegments: 14 }), PAD, { p: [0, 0, -0.012] });
     P.cyl(0.05, 0.06, 0.09, HARD, { p: [0, 0, 0.06], r: [PI / 2, 0] }); P.cyl(0.03, 0.031, 0.004, PIANO, { p: [0, 0.012, -0.0262], r: [PI / 2, 0] }, 32); P.ring(0.03, 0.0026, CHROME, { p: [0, 0.012, -0.0272] }, 40); for (let i = 0; i < 3; i++) P.box(0.042, 0.0085, 0.003, 0.0012, CHROME, { p: [0, 0.012, -0.0285], r: [0, 0, (i * PI) / 3 + PI / 2] });
     // küllők: oldalt kezelőgombokkal, lent két szatén ág
     for (const q of [1, -1]) {
       const k = new THREE.Shape(); k.moveTo(0.06, 0.052); k.quadraticCurveTo(0.12, 0.05, 0.188, 0.046); k.lineTo(0.19, -0.012); k.quadraticCurveTo(0.13, -0.012, 0.062, -0.048); const e = new THREE.ExtrudeGeometry(k, { depth: 0.012, bevelEnabled: true, bevelSize: 0.005, bevelThickness: 0.006, bevelSegments: 3, curveSegments: 8 }); if (q < 0) e.scale(-1, 1, 1); P.add(e, PAD, { p: [0, 0, 0.0] });
-      P.beam([q * 0.031, -0.06, 0.006], [q * 0.05, -0.15, 0.003], 0.026, 0.016, 0.006, PAD);
+      P.beam([q * 0.031, -0.06, 0.006], [q * 0.05, -0.15, 0.003], 0.026, 0.016, 0.006, SATIN); P.beam([q * 0.092, -0.0205, -0.0055], [q * 0.176, -0.0085, -0.0055], 0.006, 0.004, 0.0015, SATIN);
     }
     P.box(0.1, 0.02, 0.016, 0.007, PAD, { p: [0, -0.136, 0.003] });
     this.wheelMat = cabinMat(this.wm); const w = P.mesh(this.wheelMat); sw.add(w);
@@ -417,7 +441,7 @@ export class Cockpit {
     const path = (m) => { g.beginPath(); g.moveTo(X(-0.89 + m), Y(m)); g.lineTo(X(0.89 - m), Y(m)); g.lineTo(X(0.79 - m), Y(L - m)); g.lineTo(X(-0.79 + m), Y(L - m)); g.closePath(); };
     g.fillStyle = '#060708'; path(0); g.fill(); g.globalCompositeOperation = 'destination-out'; path(0.032); g.fill(); g.globalCompositeOperation = 'source-over';
     const gr = g.createLinearGradient(0, Y(L), 0, Y(L - 0.2)); gr.addColorStop(0, 'rgba(18,40,52,.62)'); gr.addColorStop(1, 'rgba(18,40,52,0)'); g.fillStyle = gr; g.save(); path(0.02); g.clip(); g.fillRect(0, 0, w, h * 0.17); g.restore();
-    g.fillStyle = '#060708'; for (let k = 0; k < 3; k++) for (let i = 0; i < 190; i++) { const t = i / 189, r = 2.1 - k * 0.6, m = 0.038 + k * 0.0085; for (const [x, y] of [[lerp(-0.89 + m, 0.89 - m, t), m], [lerp(-0.79 + m, 0.79 - m, t), L - m]]) { g.beginPath(); g.arc(X(x), Y(y), r, 0, 7); g.fill(); } if (i < 134) for (const s of [1, -1]) { const u = i / 133, y = lerp(m, L - m, u), x = lerp(0.89, 0.79, y / L) - m; g.beginPath(); g.arc(X(s * x), Y(y), r, 0, 7); g.fill(); } }
+    for (let k = 0; k < 14; k++) { path(0.031 + k * 0.0016); g.strokeStyle = `rgba(6,7,8,${0.62 * Math.pow(1 - k / 14, 1.6)})`; g.lineWidth = 1.6; g.stroke(); } g.fillStyle = '#060708'; // a kerámiakeret puha széle
     g.beginPath(); g.roundRect(X(-0.085), Y(L), X(0.085) - X(-0.085), 118, 14); g.fill(); // esőérzékelő és kamera
     const t = tex(c), m = new THREE.Mesh(new THREE.PlaneGeometry(1.84, L), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     m.position.set(0, L / 2, 0.012); m.renderOrder = 7; this.frit = m;

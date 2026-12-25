@@ -29,14 +29,14 @@ Ezután nyisd meg a kiírt címet (Python esetén `http://localhost:8000`). A Th
 | `X` | sérült felvétele, beteg átadása, tankolás, mosás |
 | `F` / `B` | sziréna / kék fény külön |
 | `G` | szirénahang váltása |
-| `H` | légkürt |
+| `H` | duda |
 | `L` / `R` | fényszóró / ablaktörlő |
 | `C` | külső nézet vagy vezetőfülke |
 | `M` / `Esc` | nagy térkép / menü |
 | `K` / `J` | út a legközelebbi benzinkúthoz / autómosóhoz |
 | `V` / `T` | hangos navigáció / vissza az útra |
 
-Minden kapcsoló egérrel is kattintható, érintőképernyőn külön pedálok és kormánygombok jelennek meg. Az egér húzásával körül lehet nézni.
+Minden kapcsoló egérrel is kattintható, érintőképernyőn külön pedálok és kormánygombok jelennek meg. Külső nézetben az egér húzásával körül lehet nézni. A fülkében elég az egeret balra vagy jobbra vinni: a fej arra fordul, de az út eleje a kép szélén mindig látszik.
 
 ## Jó tudni
 
@@ -81,6 +81,7 @@ js/game/helyszin.js, kellek.js, people.js   baleseti helyszínek, roncsok, ember
 js/traffic/esemenyek.js   véletlen lezárások és balesetek
 js/traffic/           sávgráf, forgalom, dugók, lezárások, bunkó sofőrök, villamosok, vonatok, szövegbuborékok
 js/game/              küldetések, navigáció, pénz, tankolás és mosás, szereplők
+js/audio/duda.js      a duda hangja
 js/audio/             motor, sziréna, kürt, eső (Web Audio) és a navigáció beszélt hangja
 audio/navi.mp3        a navigáció előre felvett mondatdarabjai
 img/                  növények, talaj, burkolatok és falak képei

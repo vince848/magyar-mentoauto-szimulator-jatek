@@ -3,7 +3,7 @@
 const TAU = Math.PI * 2;
 
 /** A tölcsér átvitele: mélyvágás, rezonanciacsúcsok, magasvágás. 10 Hz-es táblázat. */
-function hornTable(hp, peaks, lp) {
+export function hornTable(hp, peaks, lp) {
   const T = new Float32Array(1200);
   for (let i = 1; i < T.length; i++) {
     const f = i * 10, r = (f / hp) ** 2; let a = r / Math.sqrt((1 - r) ** 2 + 1.7 * r);

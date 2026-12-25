@@ -7,14 +7,21 @@ export class CameraRig {
   constructor(camera, world, canvas) {
     this.cam = camera; this.world = world; this.h = 0; this.lx = 0; this.ly = 0; this.idle = 9; this.dist = 1; this.shake = 0; this.y = null; this.t = 0;
     this._e = new THREE.Euler(0, 0, 0, 'YXZ'); this._q = new THREE.Quaternion(); this._v = new THREE.Vector3(); this._w = new THREE.Vector3();
-    let p = null;
+    let p = null; this.canvas = canvas; this.mx = 0; this.look = 0; this.inside = false; // mx: az egér helye −1..1, look: oldalra nézés a fülkében
     canvas.addEventListener('pointerdown', (e) => { p = [e.clientX, e.clientY]; });
-    window.addEventListener('pointermove', (e) => { if (!p) return; this.lx = clamp(this.lx - (e.clientX - p[0]) * 0.006, -Math.PI, Math.PI); this.ly = clamp(this.ly + (e.clientY - p[1]) * 0.004, -0.5, 0.8); this.idle = 0; p = [e.clientX, e.clientY]; });
+    // a fülkében gombnyomás nélkül is néz: az egér helye dönti el, merre fordul a fej; a kezelőgombok fölött nem mozdul tovább
+    window.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && this.inside && canvas.contains(e.target)) this.mx = clamp((e.clientX / window.innerWidth) * 2 - 1, -1, 1); });
+    document.documentElement.addEventListener('pointerleave', () => (this.mx = 0)); window.addEventListener('blur', () => (this.mx = 0));
+    window.addEventListener('pointermove', (e) => { if (!p) return; if (this.inside && e.pointerType === 'mouse') { p[0] = e.clientX; } this.lx = clamp(this.lx - (e.clientX - p[0]) * 0.006, -Math.PI, Math.PI); this.ly = clamp(this.ly + (e.clientY - p[1]) * 0.004, -0.5, 0.8); this.idle = 0; p = [e.clientX, e.clientY]; });
     for (const t of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(t, () => (p = null));
   }
-  snap(d) { this.h = d.h; this.y = null; this.lx = this.ly = 0; this.dist = 1; }
+  snap(d) { this.h = d.h; this.y = null; this.lx = this.ly = this.look = this.mx = 0; this.dist = 1; }
+
+  /** Legfeljebb ennyire fordulhat a fej: az út eleje a kép szélén, „szemsarokból” mindig látszik. */
+  maxLook(tanH) { return Math.atan(tanH * 0.8); }
 
   update(dt, d, amb, cockpit, service) {
+    if (cockpit !== this.inside) { this.inside = cockpit; this.mx = this.look = 0; }
     const c = this.cam, sp = Math.abs(d.v); this.t += dt; this.idle += dt;
     if (this.idle > 1.6 && (sp > 3 || this.idle > 5)) { this.lx = damp(this.lx, 0, 3.5, dt); this.ly = damp(this.ly, 0, 3.5, dt); }
     this.shake = Math.max(0, this.shake - dt * 1.9); const sh = this.shake * this.shake * 0.11, w = this.t * 31, sx = Math.sin(w) * sh, sy = Math.sin(w * 0.83 + 1.7) * sh; // sima, lecsengő lengés
@@ -25,10 +32,14 @@ export class CameraRig {
     const low = service && (service.at === 'tunnel' || service.at === 'wash'); this.low = damp(this.low || 0, low ? 1 : 0, 3, dt);
     if (cockpit) {
       const e = this._v.copy(EYE); e.x += clamp(d.v * d.yaw * 0.006, -0.05, 0.05); e.z -= clamp(d.ax * 0.006, -0.05, 0.05);
-      amb.body.updateWorldMatrix(true, false); amb.body.localToWorld(e); c.position.copy(e);
-      amb.body.getWorldQuaternion(this._q); this._e.set(-(0.19 + this.ly * 0.7), Math.PI - 0.055 + clamp(this.lx, -1.9, 1.9) + d.steer * 0.22, 0); // a kamera -Z felé néz
+      amb.body.updateWorldMatrix(true, false);
+      const fov = clamp(Math.atan(1.13 / asp) * 114.6, 64, 78) + (asp < 1.2 ? 0 : sp * 0.1), lim = this.maxLook(Math.tan((fov * Math.PI) / 360) * asp);
+      const m = Math.abs(this.mx), k = clamp((m - 0.14) / 0.8, 0, 1), to = -Math.sign(this.mx) * k * (0.45 + 0.55 * k) * lim; this.look = damp(this.look, to, 7, dt); this.lx = clamp(this.lx, -lim, lim);
+      const yaw = clamp(-0.055 + this.look + this.lx + d.steer * 0.22, -lim, lim), turn = Math.abs(yaw) / lim; e.x += Math.sin(yaw) * 0.09; e.z += turn * turn * 0.05; // a fej a nyakkal együtt mozdul
+      c.position.copy(amb.body.localToWorld(this._w.copy(e)));
+      amb.body.getWorldQuaternion(this._q); this._e.set(-(0.19 + this.ly * 0.7), Math.PI + yaw, 0); // a kamera -Z felé néz
       c.quaternion.copy(this._q).multiply(new THREE.Quaternion().setFromEuler(this._e));
-      this._set(clamp(Math.atan(1.13 / asp) * 114.6, 64, 78) + (asp < 1.2 ? 0 : sp * 0.1), 0.28); // a látómezőbe mindkét külső tükör beleférjen
+      this._set(fov, 0.28); // a látómezőbe mindkét külső tükör beleférjen
     } else {
            this.h = this.h + wrapAngle(d.h - this.h) * (1 - Math.exp(-(2.6 + sp * 0.09) * dt));
       const a = this.h + this.lx + Math.PI, D = (11.8 + sp * 0.06) * (asp < 0.9 ? 1.3 : 1), H = 4.7 + this.ly * 7, ty = d.y + 1.95;

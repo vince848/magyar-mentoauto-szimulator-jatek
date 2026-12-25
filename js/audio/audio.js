@@ -1,6 +1,7 @@
 // A jármű, a sziréna és a környezet hangjai valós időben szintetizálva (Web Audio API). A navigáció hangja: voice.js.
 import { clamp, lerp } from '../core/utils.js';
 import { sirenBuffer } from './siren.js';
+import { hornBuffer, HORN_LOOP, HORN_START } from './duda.js';
 
 export const TONES = [
   { id: 'neno', label: 'Né-nó' },
@@ -56,10 +57,17 @@ export class GameAudio {
     if (this.sNode && (!on || this.sNode.id !== id)) { const { s, g } = this.sNode; g.gain.setTargetAtTime(0, t, 0.022); s.stop(t + 0.2); this.sNode = null; }
     if (on && !this.sNode) { const s = c.createBufferSource(), g = c.createGain(); s.buffer = this.sBuf[id] ||= sirenBuffer(c, id); s.loop = true; g.gain.setValueAtTime(0, t); s.connect(g); g.connect(this.sLow); s.start(t + 0.01); this.sNode = { s, g, id }; }
   }
+  /** A duda saját útvonala: a fülkében is erőteljes, csak tompább. Kétféle szakasz: indulás, majd ismétlődő kitartás. */
   _horn() {
-    const c = this.ctx, g = c.createGain(), lp = c.createBiquadFilter(), sh = c.createWaveShaper(); g.gain.value = 0; lp.type = 'lowpass'; lp.frequency.value = 1900; lp.Q.value = 1; sh.curve = this.curve(2.2);
-    const m = c.createGain(); m.gain.value = 0.4; for (const f of [233, 277, 349, 466]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = Math.random() * 10 - 5; o.connect(m); o.start(); }
-    m.connect(sh); sh.connect(lp); lp.connect(g); g.connect(this.out); this.hg = g.gain; this.air = this.noise(this.white, 'highpass', 2600, 0.6, this.out);
+    const c = this.ctx; this.hLow = c.createBiquadFilter(); this.hLow.type = 'lowpass'; this.hLow.frequency.value = 14000; this.hLow.Q.value = 0.4; this.hLow.connect(this.master); this.hLow.connect(this.verbIn); this.hBuf = {}; this.hNode = null;
+    ['mento', 'auto', 'kicsi', 'nagy'].forEach((k, i) => setTimeout(() => this._hornBuf(k), 30 + i * 420));
+  }
+  _hornBuf(k) { return (this.hBuf[k] ||= hornBuffer(this.ctx, k)); }
+  _hornSrc(k, dest, rate = 1) { const c = this.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = this._hornBuf(k); s.loop = true; s.loopStart = HORN_START; s.loopEnd = HORN_START + HORN_LOOP; s.playbackRate.value = rate; s.connect(g); g.connect(dest); return { s, g: g.gain }; }
+  _hornPlay(on, inn) {
+    const t = this.ctx.currentTime, v = inn ? 0.5 : 0.46;
+    if (!on && this.hNode) { const { s, g, t0 } = this.hNode, e = Math.max(t, t0 + 0.09); g.setValueAtTime(v, e); g.setTargetAtTime(0, e, 0.02); s.stop(e + 0.25); this.hNode = null; } // a legrövidebb koppintás is megszólal
+    if (on && !this.hNode) { const h = (this.hNode = this._hornSrc('mento', this.hLow)); h.t0 = t; h.g.setValueAtTime(v, t); h.s.start(t); }
   }
   _ambient() {
     this.rain = this.noise(this.white, 'highpass', 1800, 0.4); this.rainRoof = this.noise(this.white, 'bandpass', 620, 0.8); this.wind = this.noise(this.brown, 'bandpass', 260, 0.8); this.city = this.noise(this.brown, 'lowpass', 180, 0.4);
@@ -77,7 +85,7 @@ export class GameAudio {
     this.set(this.out.frequency, inn ? 1500 : 18000, 0.08); this.set(this.verbIn.gain, s.tunnel ? 1.5 : s.city ? 0.5 : 0.12, 0.2);
     // sziréna
     this.set(this.sLow.frequency, inn ? 1900 : 15000, 0.08); this._sirenPlay(!!s.siren); if (this.sNode) this.set(this.sNode.g.gain, inn ? 0.5 : 0.42, 0.012);
-    this.set(this.hg, s.horn ? 0.34 : 0, s.horn ? 0.012 : 0.05); this.set(this.air.g, s.horn ? 0.035 : 0, 0.02);
+    this.set(this.hLow.frequency, inn ? 3400 : 14000, 0.08); this._hornPlay(!!s.horn, inn);
     const t = this.ctx.currentTime, gust = 0.6 + 0.4 * Math.sin(t * 0.7) * Math.sin(t * 0.31 + 1), out = s.tunnel ? 0.12 : 1;
     this.set(this.rain.g, s.rain * 0.05 * out * lerp(1, 0.35, inn), 0.3); this.set(this.rainRoof.g, s.rain * out * lerp(0.03, 0.17, inn), 0.3);
     if (s.wash || s.pump || this.svc) { this.svc ||= [this.noise(this.white, 'bandpass', 900, 0.5), this.noise(this.brown, 'bandpass', 150, 2.5)]; const q = 0.7 + 0.3 * Math.sin(t * 13); this.set(this.svc[0].g, s.wash ? 0.16 * q : s.pump ? 0.018 : 0, 0.1); this.set(this.svc[1].g, s.wash ? 0.4 : s.pump ? 0.32 : 0, 0.1); }
@@ -95,8 +103,8 @@ export class GameAudio {
     const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(36, t + 0.2); this.env(g, 0.004, 0.26, 0.8 * v); o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.4);
   }
   carHorn(dx, dz, h, type) {
-    if (!this.ctx) return; const c = this.ctx, t = c.currentTime, dst = this.spot(dx, dz, h), f = type === 'bus' ? 262 : 370 + Math.random() * 80, L = 0.25 + Math.random() * 0.7, n = Math.random() < 0.4 ? 2 : 1;
-    for (let k = 0; k < n; k++) for (const m of [1, 1.26]) { const o = c.createOscillator(), g = c.createGain(), b = c.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = 2400; o.type = 'square'; o.frequency.value = f * m; const s = t + k * (L * 0.6 + 0.12), e = s + (n > 1 ? L * 0.6 : L); g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(0.13, s + 0.015); g.gain.setValueAtTime(0.13, e - 0.02); g.gain.linearRampToValueAtTime(0, e); o.connect(b); b.connect(g); g.connect(dst); o.start(s); o.stop(e + 0.02); }
+    if (!this.ctx) return; const t = this.ctx.currentTime, dst = this.spot(dx, dz, h), big = ['bus', 'truck', 'semi'].includes(type), L = 0.22 + Math.random() * 0.7, n = Math.random() < 0.4 ? 2 : 1, len = n > 1 ? L * 0.6 : L, rate = 0.94 + Math.random() * 0.13;
+    for (let k = 0; k < n; k++) { const s = t + 0.01 + k * (len + 0.12), q = this._hornSrc(big ? 'nagy' : type === 'city' || type === 'hatch' ? 'kicsi' : 'auto', dst, rate); q.g.setValueAtTime(0.42, s); q.g.setTargetAtTime(0, s + len, 0.018); q.s.start(s); q.s.stop(s + len + 0.2); }
   }
   tramBell(dx, dz, h) {
     if (!this.ctx) return; const c = this.ctx, dst = this.spot(dx, dz, h, 22);
