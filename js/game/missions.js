@@ -62,7 +62,7 @@ export class Missions {
   /** Az utcák zónánként: Budapest, környékbeli települések, távoli vidék. */
   _zones() {
     const { net, geo } = this.world, Z = { bp: [], near: [], far: [] };
-    if (net.spans) { for (const e of net.edges) if (e.len >= 60 && e.name && !e.tunnel && !e.decked && !e.spec.fast && e.cls !== 'ramp' && geo.kindAt((e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2) && geo.borderDist(e.x0, e.z0) > 500 && geo.borderDist(e.x1, e.z1) > 500) Z.bp.push(e); return Z; } // valódi Budapest
+    if (net.spans) { for (const e of net.edges) if (e.len >= 60 && e.name && !e.tunnel && !e.decked && !e.spec.fast && e.cls !== 'ramp' && e.cls !== 'drive' && geo.kindAt((e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2) && geo.borderDist(e.x0, e.z0) > 500 && geo.borderDist(e.x1, e.z1) > 500) Z.bp.push(e); return Z; } // valódi Budapest
     for (const e of net.edges) {
       if (e.bridge || e.tunnel || e.cls === 'highway' || e.len < 60) continue;
       const m = e.n >> 1, d = Math.hypot(e.X[m], e.Z[m]); if (geo.borderDist(e.X[m], e.Z[m]) < 40) continue;
@@ -150,7 +150,7 @@ export class Missions {
   _done() { const j = this.job; j.bonus += Math.round(70 * clamp(j.left / j.lim, 0, 1)); }
   _carry(pl, inn) {
     const back = [pl.x - Math.sin(pl.h) * 4.3, pl.z - Math.cos(pl.h) * 4.3], j = this.job;
-    const other = inn ? [j.px, j.pz] : lotPoint(this.hosp, this.hosp.zone.u, 28);
+    const other = inn ? [j.px, j.pz] : lotPoint(this.hosp, this.hosp.real ? 0 : this.hosp.zone.u, this.hosp.real ? 0.7 : 28);
     this.path = { a: inn ? back : back, b: other, y0: pl.y, y1: inn ? j.py : this.hosp.y, inn };
     this.helpers.visible = true; this.zone.visible = false;
   }

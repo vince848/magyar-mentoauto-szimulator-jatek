@@ -115,7 +115,8 @@ export class RoadSigns {
     }
   }
   _lots() {
-    for (const l of this.world.lots) if (l.type !== 'station') for (const dir of l.e.ow ? [1] : [1, -1]) { const s = dir === 1 ? l.s : l.e.len - l.s; this._put(l.type === 'hospital' ? 'hosp' : 'fuel', l.e, dir, Math.max((dir === 1 ? l.e.ta : l.e.tb) + 14, s - 78)); }
+    for (const l of this.world.lots) if (l.gate && l.type === 'hospital') for (const a of l.gate.arms) { const e = a.e, dir = -a.dir; if (e.cls !== 'drive' && !(e.ow && dir === -1) && e.len > 40) this._put('hosp', e, dir, Math.max((dir === 1 ? e.ta : e.tb) + 8, e.len - 55)); }
+    for (const l of this.world.lots) if (l.type !== 'station' && !l.real) for (const dir of l.e.ow ? [1] : [1, -1]) { const s = dir === 1 ? l.s : l.e.len - l.s; this._put(l.type === 'hospital' ? 'hosp' : 'fuel', l.e, dir, Math.max((dir === 1 ? l.e.ta : l.e.tb) + 14, s - 78)); }
   }
   /** Útbaigazító táblák: minden irányhoz a legközelebbi és egy távolabbi úti cél. */
   _guide() {

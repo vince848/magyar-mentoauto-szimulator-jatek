@@ -97,6 +97,10 @@ export function emitStrip(gb, net, e, A, B, gaps) {
     if (gap) continue;
     // a rézsű mindig leér a terepig
     const down = (o, lat, h) => { const a = F(o, lat, 0); return Math.min(h, net.geo.groundAt(a[0], a[2]) - o.y - 0.4); };
+    if (e.cls === 'drive') { // szegélykő, mögötte a kert
+      const c = 0.12, w = half + 0.16; Q(F(p, half, 0), F(p, half, c), F(q, half, c), F(q, half, 0), L.CONCRETE, CURB, [0, v0 * 3, 0.1, v1 * 3]); Q(F(p, half, c), F(p, w, c), F(q, w, c), F(q, half, c), L.CONCRETE, CURB, [0, v0 * 3, 0.1, v1 * 3], 0, [0, 1, 0]);
+      Q(F(p, w, c), F(p, w + 0.25, down(p, w + 0.25, -0.5)), F(q, w + 0.25, down(q, w + 0.25, -0.5)), F(q, w, c), L.CONCRETE, CURB, [0, v0 * 3, 0.25, v1 * 3]); continue;
+    }
     if (walk) Q(F(p, edge, top), F(p, edge + 0.15, down(p, edge + 0.15, -0.9)), F(q, edge + 0.15, down(q, edge + 0.15, -0.9)), F(q, edge, top), L.CONCRETE, CURB, [0, v0 * 3, 0.25, v1 * 3]);
     else {
       Q(F(p, half, 0), F(p, half + 1.8, -0.55), F(q, half + 1.8, -0.55), F(q, half, 0), L.GRAVEL, SKIRT, [0, v0 * 4, 0.5, v1 * 4]);

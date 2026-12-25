@@ -97,7 +97,7 @@ export class LaneGraph {
     if (a.exits) return a.exits;
     const all = [], net = this.net;
     for (const arm of a.node.arms) {
-      if (arm.e === a.e || (net.banned && net.banned(a.e, a.dir, arm.e, arm.dir))) continue;
+      if (arm.e === a.e || arm.e.cls === 'drive' || (net.banned && net.banned(a.e, a.dir, arm.e, arm.dir))) continue;
       const nl = arm.e.spec.lanes.length, probe = this.conn(a, this.lane(arm.e, arm.dir, Math.min(a.lane, nl - 1)));
       const t = probe.ang > 0.6 ? 1 : probe.ang < -0.6 ? -1 : 0;
       const to = t === 1 ? nl - 1 : t === -1 ? 0 : Math.min(a.lane, nl - 1);

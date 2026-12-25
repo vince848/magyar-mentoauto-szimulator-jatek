@@ -13,6 +13,7 @@ import { emitRail, emitCrossing, emitHall, hallWalls, hallAreas } from './railme
 import { GeoB, rgb } from './geobuilder.js';
 import { stations, emitStrip, emitNode, resolveTrams, railPieces } from './roadmesh.js';
 import { placeLots, finishLot, lotStrip, emitLot, lotObstacles, lotPoint, SERVICE } from './lots.js';
+import { campusArea, campusRoofs, campusSolids, campusStrip, emitEntrance, emitGate } from './korhaz.js';
 import { PARKS, placeBuildings, buildingPlacer, emitBuilding } from './buildings.js';
 import { listLandmarks, listRealLandmarks, emitLandmark, emitBridge, emitPortal } from './landmarks.js';
 import { lampGeometry, scatterTrees, scatterLamps } from './props.js';
@@ -49,28 +50,29 @@ export class World {
     this.tramLines = resolveTrams(net);
     const rail = (this.rail = net.rail = new Railway(net, geo));
     this.lots = placeLots(net, geo);
-    net.elevate([...this.lots.map((l) => ({ e: l.e, s0: l.s - l.w / 2 - 4, s1: l.s + l.w / 2 + 4 })), ...rail.flats()], rail.overs());
+    const plots = this.lots.filter((l) => !l.real), real = this.lots.filter((l) => l.real); net.elevate([...plots.map((l) => ({ e: l.e, s0: l.s - l.w / 2 - 4, s1: l.s + l.w / 2 + 4 })), ...rail.flats()], rail.overs());
     rail.elevate();
     this.gaps = new Map();
-    for (const l of this.lots) { finishLot(net, l); this.gaps.set(l.e, [...(this.gaps.get(l.e) || []), l.gap]); }
+    for (const l of plots) { finishLot(net, l); this.gaps.set(l.e, [...(this.gaps.get(l.e) || []), l.gap]); }
     // az átjáróknál megszakad a járda és a szegély
     for (const c of rail.level) this.gaps.set(c.e, [...(this.gaps.get(c.e) || []), ...[1, -1].map((side) => ({ side, s0: c.s - c.ext, s1: c.s + c.ext }))]);
+    for (const l of real) if (l.gate) this.gaps.set(l.e, [1, -1].map((side) => ({ side, s0: l.e.len - 13, s1: l.e.len + 1 })));
     this.station = this.lots.find((l) => l.type === 'station');
     this.hospitals = this.lots.filter((l) => l.type === 'hospital');
     await step(0.36, 'Terep igazítása…');
     this.holes = new Set();
-    if (BP) for (const l of this.lots) { const s = lotStrip(l), m = s.flat + 4; geo.extra.insert(s, Math.min(s.ax, s.bx) - m, Math.min(s.az, s.bz) - m, Math.max(s.ax, s.bx) + m, Math.max(s.az, s.bz) + m); }
+    if (BP) for (const l of this.lots) { const s = l.real ? campusStrip(l) : lotStrip(l), m = s.flat + 4; geo.extra.insert(s, Math.min(s.ax, s.bx) - m, Math.min(s.az, s.bz) - m, Math.max(s.ax, s.bx) + m, Math.max(s.az, s.bz) + m); }
     else { geo.carve([...net.strips(), ...rail.strips(), ...this.lots.map(lotStrip)]); for (const e of net.edges) if (e.tunnel) this._holes(e); }
     net.extendTunnels();
     await step(0.48, 'Városok, házak…');
     this.landmarks = BP ? listRealLandmarks(net, geo, this.lots) : listLandmarks(net, this.lots);
-    const reserved = [...this.lots.map((l) => l.obb), ...this.landmarks.map((l) => l.obb), ...rail.lines.flatMap(hallAreas)];
+    const reserved = [...this.lots.map((l) => l.obb), ...real.flatMap(campusArea), ...this.landmarks.map((l) => l.obb), ...rail.lines.flatMap(hallAreas)];
     const b = BP ? (this.placer = buildingPlacer(net, geo, reserved)) : placeBuildings(net, geo, reserved);
     this.buildings = b.list;
     const add = (o) => this.solids.insert(o, o.x - o.r, o.z - o.r, o.x + o.r, o.z + o.r);
     for (const o of this.buildings) add(o);
     for (const o of this.landmarks) add(o.f === 'heroes' ? makeOBB(o.x, o.z, 4, 4, o.obb.ux, o.obb.uz) : o.obb);
-    for (const l of this.lots) lotObstacles(l).forEach(add);
+    for (const l of this.lots) (l.real ? campusSolids(l) : lotObstacles(l)).forEach(add);
     for (const l of rail.lines) hallWalls(l).forEach(add);
     // udvarok: kerítés, kocsibeálló, medence, növények
     this.pads = []; this.padHash = new SpatialHash(24); for (const b of this.buildings) if (b.t === 'house') planYard(this, b); for (const [x, z, hl, hw, ux, uz] of this.pads) { const o = makeOBB(x, z, hl, hw, ux, uz); this.padHash.insert(o, x - o.r, z - o.r, x + o.r, z + o.r); }
@@ -80,7 +82,7 @@ export class World {
     this._townPts = new SpatialHash(80);
     for (const n of net.nodes) if (n.town && !n.junction) this._townPts.insert(n, n.x - 150, n.z - 150, n.x + 150, n.z + 150);
     this.flora = new Flora(this, this.scene); this.rev = 0;
-    this.lotAreas = this.lots.map((l) => l.obb);
+    this.lotAreas = [...this.lots.map((l) => l.obb), ...this.lots.filter((l) => l.real).flatMap((l) => [...campusRoofs(l), ...l.pads, makeOBB(l.x0 + l.vx * 8, l.z0 + l.vz * 8, 8, 9, l.ux, l.uz)])];
     this.lampGeo = lampGeometry();
     this._shared();
     this._far();
@@ -164,7 +166,11 @@ export class World {
     for (const p of net.portals) { net.pose(p.e, 1, p.s, 0, tmp); put(tmp.x, tmp.z, (t) => t.items.push((gb) => emitPortal(gb, net, p))); }
     for (const b of this.buildings) put(b.x, b.z, (t) => { t.items.push((gb) => emitBuilding(gb, b)); this._cell(b, t); if (b.plants) (t.plants ||= []).push(...b.plants); });
     for (const l of this.landmarks) put(l.x, l.z, (t) => t.items.push((gb) => emitLandmark(gb, this.geo, l)));
-    for (const l of this.lots) put(l.zx, l.zz, (t) => t.items.push((gb) => emitLot(gb, l, net)));
+    for (const l of this.lots) {
+      if (!l.real) { put(l.zx, l.zz, (t) => t.items.push((gb) => emitLot(gb, l, net))); continue; }
+      for (const b of l.blocks) { b.geo = this.geo; put(b.x, b.z, (t) => { t.items.push((gb) => emitBuilding(gb, b)); this._cell(b, t); }); }
+      put(l.zx, l.zz, (t) => t.items.push((gb) => emitEntrance(gb, l))); if (l.gate) put(l.gate.x, l.gate.z, (t) => t.items.push((gb) => emitGate(gb, l, net)));
+    }
   }
 
   _shared() {
@@ -367,6 +373,7 @@ export class World {
     for (const l of this.lots) {
       const hos = l.type === 'hospital', ry = Math.atan2(-l.vx, -l.vz);
       const f = (u, v) => lotPoint(l, u, v);
+      if (l.real) { this._campusLabels(l, plane, ry); continue; }
       if (hos) {
         const top = (l.big ? 28 : l.child ? 14 : 17.5) - 1.6;
         let p = f(0, 30.2); plane(labelTexture(l.name, { bg: '#f7f7f2', fg: '#b3151c', w: 1024, h: 128, size: 82, border: '#b3151c' }), 24, 3, p[0], l.y + top, p[1], ry);
@@ -379,6 +386,17 @@ export class World {
         const p = f(-5, 23.45); plane(labelTexture('ORSZÁGOS MENTŐSZOLGÁLAT · KÖZPONTI ÁLLOMÁS', { bg: '#ffd21a', fg: '#12402a', w: 1536, h: 80, size: 60, border: null, radius: 2 }), 24, 1.25, p[0], l.y + 5.2, p[1], ry);
       }
     }
+  }
+
+  /** Valódi kórház és mentőállomás feliratai: a bejárat fölött, az előtető szélén és a kapunál. */
+  _campusLabels(l, plane, ry) {
+    ry += Math.PI; const f = (u, v) => lotPoint(l, u, v), put = (text, o, w, h, u, v, y, r = ry) => { const p = f(u, v); return plane(labelTexture(text, o), w, h, p[0], l.y + y, p[1], r); };
+    if (l.type === 'station') { put('ORSZÁGOS MENTŐSZOLGÁLAT', { bg: '#ffd21a', fg: '#12402a', w: 1024, h: 96, size: 66, border: null, radius: 2 }, 9, 0.84, 0, 0.16, 4.35); }
+    else {
+      const dep = l.street ? Math.max(2.2, Math.min(l.zone.v - 5.2, 5)) : clamp(l.zone.v + 2.6, 5, 9); put(l.id === 'koranyi' ? 'FELVÉTELI AMBULANCIA' : l.child ? 'GYERMEK SÜRGŐSSÉGI' : 'SÜRGŐSSÉGI OSZTÁLY', { bg: '#c4161f', w: 1024, h: 64, size: 50, border: null, radius: 1 }, 8.2, 0.5, 0, dep + 0.07, 4.62);
+      put('MENTŐBEJÁRAT', { bg: '#c4161f', w: 512, h: 72, size: 52, border: null, radius: 3 }, 3.2, 0.45, 0, 0.06, 3.15); put(l.name, { bg: '#f7f7f2', fg: '#b3151c', w: 1024, h: 96, size: l.name.length > 32 ? 46 : 58, border: '#b3151c' }, 8.6, 0.8, 0, dep - 0.05, 5.32);
+    }
+    if (l.gate) { const e = l.e, s = Math.min(e.ta + 5, e.len * 0.4), p = this.net.pose(e, 1, s, e.spec.half + 0.75); plane(labelTexture(l.type === 'station' ? 'MENTŐÁLLOMÁS' : 'MENTŐBEJÁRAT', { bg: '#0b57a4', w: 512, h: 128, size: 62, border: '#ffffff', radius: 8 }), 1.9, 0.48, p.x - p.tx * 0.36, p.y + 1.75, p.z - p.tz * 0.36, Math.atan2(-p.tx, -p.tz)); }
   }
 
   /** Csempék betöltése a megadott pont körül; budget: legfeljebb ennyi építés egy hívásban. */
@@ -450,6 +468,7 @@ export class World {
         for (const l of this.lots) if (l.e === nr.e || Math.hypot(l.zx - x, l.zz - z) < 60) {
           const dx = x - l.x0, dz = z - l.z0, u = dx * l.ux + dz * l.uz, v = dx * l.vx + dz * l.vz;
           if (Math.abs(u) < l.w / 2 && v > -0.5 && v < l.d) { out.y = l.y + 0.02; out.type = 'lot'; return out; }
+          if (l.pads) for (const d of l.pads) if (circleOBB(x, z, 0.05, d)) { out.y = l.y + 0.02; out.type = 'lot'; return out; }
         }
         if (sp.walk && a < w && !this.inGap(nr.e, nr.s, side)) { out.y = nr.y + 0.16; out.type = 'walk'; return out; }
       }

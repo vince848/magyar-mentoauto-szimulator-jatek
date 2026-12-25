@@ -6,6 +6,7 @@ import { clamp, makeOBB } from '../core/utils.js';
 import { STATION_NAME } from '../config.js';
 import { BP } from '../terkep.js';
 import { BpData } from './bpadat.js';
+import { listCampuses } from './korhaz.js';
 
 function frame(net, e, s, side) {
   const p = net.pose(e, 1, s, 0);
@@ -62,12 +63,14 @@ function place(net, geo, taken, at, w, d) {
 
 export function placeLots(net, geo) {
   const taken = [], lots = [];
+  if (BP) { const L = listCampuses(net); lots.push(...L); taken.push(...L.map((l) => ({ ...l.obb, r: 90 }))); } else {
   const st = place(net, geo, taken, STATION_AT, 48, 40);
   lots.push(Object.assign(st, { type: 'station', name: STATION_NAME, zone: { u: 5, v: 15 } }));
   for (const h of HOSPITALS) {
     const at = h.at || [townById[h.town].center.x, townById[h.town].center.z];
     let l; try { l = place(net, geo, taken, at, h.big ? 62 : 54, 48); } catch (x) { if (!BP) throw x; (net.lost ||= []).push(h.name); continue; }
     lots.push(Object.assign(l, { type: 'hospital', name: h.name, id: h.id, child: h.child, tint: h.color, big: h.big, zone: { u: -4, v: 15 } }));
+  }
   }
   for (const a of BP ? BpData.land.meta.fuel : SERVICE_AT) {
     const at = typeof a === 'string' ? [townById[a].c[0], townById[a].c[1]] : a;

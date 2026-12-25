@@ -41,7 +41,7 @@ export class Traffic {
     this.onHorn = null;    // (x, z, típus) => hang
     this.bubbles = new Bubbles(scene);
     this.fleet = new Fleet(scene, max); this.types = this.fleet.types;
-    for (const l of world.lots) (l.e.keep ||= []).push([l.gap.s0 - 1, l.gap.s1 + 1]);
+    for (const l of world.lots) if (l.gap) (l.e.keep ||= []).push([l.gap.s0 - 1, l.gap.s1 + 1]);
     const D = THREE.DynamicDrawUsage;
     // fényszórók: földre vetülő fényfolt + csillogó pontok
     const pg = new THREE.PlaneGeometry(6.4, 15); pg.rotateX(-Math.PI / 2); pg.translate(0, 0.17, 9.2);
@@ -114,7 +114,7 @@ export class Traffic {
       const a = Math.random() * 6.283, d = lerp(first ? 30 : 110, 270, Math.sqrt(Math.random())), sp = Math.hypot(pl.vx, pl.vz) || 1, lead = Math.min(150, sp * 6);
       x = pl.x + Math.cos(a) * d + (pl.vx / sp) * lead; z = pl.z + Math.sin(a) * d + (pl.vz / sp) * lead;
     }
-    const nr = this.net.nearest(x, z, near ? 20 : 90);
+    const nr = this.net.nearest(x, z, near ? 20 : 90, null, (q) => q.cls !== 'drive');
     if (!nr || (nr.e.spec.minor && !near && Math.random() < (nr.e.c === undefined ? 0.45 : nr.e.c >= 3 ? 0.25 : 0.75))) return false; // a nagyobb utakon nagyobb a forgalom
     const dir = nr.e.ow || Math.random() < 0.5 ? 1 : -1, lanes = nr.e.spec.lanes.length, seg = this.graph.lane(nr.e, dir, (Math.random() * lanes) | 0);
     const s = (dir === 1 ? nr.s : nr.e.len - nr.s) - seg.t0;
@@ -149,9 +149,9 @@ export class Traffic {
   _jam(pl) {
     let e = null, dir = 1; const R = this.route;
     if (R && Math.random() < 0.7) { // az útvonalon, a mi irányunkban
-      const p = R.pts[Math.min(R.pts.length - 1, (this.routeI || 0) + 26 + ((Math.random() * 44) | 0))], st = p && R.steps[p.step]; if (st) { e = st.e; dir = st.dir; }
+      const p = R.pts[Math.min(R.pts.length - 1, (this.routeI || 0) + 26 + ((Math.random() * 44) | 0))], st = p && R.steps[p.step]; if (st && st.e.cls !== 'drive') { e = st.e; dir = st.dir; }
     }
-    if (!e) { const a = Math.random() * 6.283, d = 170 + Math.random() * 200, nr = this.net.nearest(pl.x + Math.cos(a) * d, pl.z + Math.sin(a) * d, 80); if (!nr) return; e = nr.e; dir = e.ow || Math.random() < 0.5 ? 1 : -1; }
+    if (!e) { const a = Math.random() * 6.283, d = 170 + Math.random() * 200, nr = this.net.nearest(pl.x + Math.cos(a) * d, pl.z + Math.sin(a) * d, 80, null, (q) => q.cls !== 'drive'); if (!nr) return; e = nr.e; dir = e.ow || Math.random() < 0.5 ? 1 : -1; }
     const T = pl.target; if (T && T.e === e) return; // a célpont elé nem kerül dugó
     if (e.tunnel || e.len < 80 || (e.keep && Math.random() < 0.7) || this.jams.some((j) => j.e === e) || (e.works && this.graph.lane(e, dir, 0).work) || (e.cls === 'country' && Math.random() < 0.55) || (e.spec.fast && Math.random() < 0.4) || (e.spec.minor && e.c < 3 && Math.random() < 0.8)) return;
     const segs = e.spec.lanes.map((_, i) => this.graph.lane(e, dir, i)), head = segs[0].len - 1.2 - Math.random() * 6; this.graph.at(segs[0], head, 0, this.a);

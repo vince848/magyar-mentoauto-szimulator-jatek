@@ -64,7 +64,7 @@ class Game {
     this.trains.onHorn = (x, z) => this.audio.trainHorn(x - this.drive.x, z - this.drive.z, this.drive.h);
     this.trains.onHit = (k) => { if (k === 'barrier') { this.audio.crash(4); this.missions.fine(15); this.hud.toast('Letörted a sorompót! −15 pont', 'bad'); } else this.hud.toast('Elütött a vonat!', 'bad'); };
     this.navTex = new THREE.CanvasTexture(this.hud.navScreen.canvas); this.navTex.colorSpace = THREE.SRGBColorSpace; this.navTex.anisotropy = 8; this.amb.setNavTexture(this.navTex); this.amb.setCockpit(false);
-    const l = this.world.station, a = Math.atan2(-l.vx, -l.vz); this.drive.place(l.zx, l.y, l.zz, a);
+    const l = this.world.station, a = l.out ?? Math.atan2(-l.vx, -l.vz); this.drive.place(l.zx, l.y, l.zz, a);
     this.applyQuality(); this.weather.set(this.opt.time, this.opt.weather); this.weather.apply(1); this.weather.dirty = 0; this.weather.refreshEnv(); this.world.setNight(this.weather.night); this.nightSet = this.weather.night; this.autoLights();
     // a kezdőhely környékének felépítése
     const q = QUALITY[this.opt.quality], near = Math.min(q.view, 700), t0 = performance.now(); let n = 0;

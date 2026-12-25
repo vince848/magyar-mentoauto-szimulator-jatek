@@ -14,6 +14,7 @@ export const ROAD = {
   one:     { half: 3.7,  lanes: [0],         walk: 2.8, speed: 11.1, layer: 38, carve: 8, rank: 0, minor: true, ow: true },
   one2:    { half: 4.6,  lanes: [-2.0, 2.0], walk: 3.2, speed: 13.9, layer: 39, carve: 8, rank: 2, ow: true },
   ramp:    { half: 3.4,  lanes: [0],         walk: 0,   speed: 16.7, layer: 40, carve: 8, rank: 1, ow: true },
+  drive:   { half: 3.1,  lanes: [1.5],       walk: 0,   speed: 5.5,  layer: 5, carve: 5, rank: -1, minor: true }, // kórházi behajtó
   half:    { half: 5.6,  lanes: [-1.9, 1.9], walk: 0,   speed: 33.0, layer: 41, carve: 12, rank: 3, fast: true, ow: true },
 };
 

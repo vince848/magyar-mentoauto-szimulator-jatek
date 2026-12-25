@@ -5,7 +5,7 @@ import { RoadNet } from './roadnet.js';
 import { BpData, BP_BRIDGES, words } from './bpadat.js';
 import { SpatialHash, clamp, lerp, wrapAngle } from '../core/utils.js';
 
-const CLS = ['street', 'avenue', 'tram', 'highway', 'one', 'one2', 'ramp', 'half'], specs = new Map();
+const CLS = ['street', 'avenue', 'tram', 'highway', 'one', 'one2', 'ramp', 'half', 'drive'], specs = new Map();
 /** Az úttípus a tényleges sebességkorláttal. */
 function specOf(cls, kmh) {
   const base = ROAD[cls], v = kmh ? clamp(kmh / 3.6, cls === 'half' || cls === 'highway' ? 19 : 5.5, cls === 'one' || cls === 'street' ? 19.5 : 36) : base.speed, k = cls + ':' + v; if (!specs.has(k)) specs.set(k, Object.assign(Object.create(base), base, { speed: v })); return specs.get(k);
@@ -59,7 +59,7 @@ export class BpNet extends RoadNet {
       for (let j = Math.floor((z0 - 16 - WORLD.minZ) / TILE); j <= Math.floor((z1 + 16 - WORLD.minZ) / TILE); j++) for (let i = Math.floor((x0 - 16 - WORLD.minX) / TILE); i <= Math.floor((x1 + 16 - WORLD.minX) / TILE); i++) if (i >= 0 && j >= 0 && i < this.gx && j < this.gz) (this.grid[j * this.gx + i] ||= []).push(e);
     }
     this._junctions();
-    for (const n of this.nodes) { n.fast = n.arms.some((q) => q.e.spec.fast); n.mark = n.arms.length > 2 && !n.rnd && n.arms.filter((q) => q.e.rank >= 2).length > 1; }
+    for (const n of this.nodes) { n.fast = n.arms.some((q) => q.e.spec.fast); n.mark = n.arms.filter((q) => q.e.cls !== 'drive').length > 2 && !n.rnd && n.arms.filter((q) => q.e.rank >= 2).length > 1; }
     this._soften(); this.hash = new LazyHash(this); this._bridges();
   }
   /** A lejtők éles töréseinek lekerekítése, hogy a kocsi ne ugorjon meg rajtuk; a csomópontok és a hidak magassága nem változik. */

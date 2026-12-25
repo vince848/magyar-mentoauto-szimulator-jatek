@@ -47,7 +47,7 @@ export class CameraRig {
     c.updateMatrixWorld();
   }
   menu(dt, lot, d) {
-    this.t += dt; const c = this.cam, a = Math.atan2(-lot.vx, -lot.vz) + 0.55 + Math.sin(this.t * 0.09) * 0.42, wide = c.aspect > 1.15;
+    this.t += dt; const c = this.cam, a = (lot.out ?? Math.atan2(-lot.vx, -lot.vz)) + 0.55 + Math.sin(this.t * 0.09) * 0.42, wide = c.aspect > 1.15;
     c.position.set(d.x + Math.sin(a) * 13.5, d.y + 3.0 + Math.sin(this.t * 0.13) * 0.5, d.z + Math.cos(a) * 13.5);
     // a kocsi a képernyő jobb felére kerül, hogy a menü ne takarja
     const s = wide ? 3.7 : 0; c.lookAt(this._w.set(d.x - Math.cos(a) * s, d.y + (wide ? 1.9 : 0.4), d.z + Math.sin(a) * s)); this._set(48, 0.5); c.updateMatrixWorld();

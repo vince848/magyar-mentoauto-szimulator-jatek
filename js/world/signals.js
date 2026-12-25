@@ -13,7 +13,7 @@ export class Signals {
     this.net = net;
     this.time = 0;
     // a valódi hálózaton a nagyobb utak kereszteződéseiben van lámpa, egymáshoz nem túl közel
-    const big = (n) => n.arms.filter((a) => a.e.c >= 3 || a.e.rank >= 2).length, real = (n) => n.arms.length > 2 && !n.rnd && !n.fast && big(n) > 2 && n.arms.some((a) => a.e.rank >= 2) && !n.arms.some((a) => a.e.cls === 'ramp' && a.e.len < 60);
+    const big = (n) => n.arms.filter((a) => a.e.c >= 3 || a.e.rank >= 2).length, real = (n) => n.arms.filter((a) => a.e.cls !== 'drive').length > 2 && !n.rnd && !n.fast && big(n) > 2 && n.arms.some((a) => a.e.rank >= 2) && !n.arms.some((a) => a.e.cls === 'ramp' && a.e.len < 60);
     this.nodes = net.spans ? net.nodes.filter(real) : net.nodes.filter((n) => {
       if (n.arms.length < 3 || n.junction || n.arms.some((a) => a.e.cls === 'highway' || a.e.cls === 'country')) return false;
       return (n.town && n.town.center === n) || n.arms.filter((a) => a.e.cls === 'avenue' || a.e.cls === 'tram').length >= 2;

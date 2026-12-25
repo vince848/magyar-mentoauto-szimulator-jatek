@@ -3,8 +3,9 @@ import sys, os, zlib, base64, json, pickle, collections as C, numpy as np, pyarr
 from scipy import ndimage as nd
 from szintek import geo, raster, log, W, GX, GZ
 from kozos import *
+import korhaz
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../data'); os.makedirs(OUT, exist_ok=True)
-CLS = ['street', 'avenue', 'tram', 'highway', 'one', 'one2', 'ramp', 'half']
+CLS = ['street', 'avenue', 'tram', 'highway', 'one', 'one2', 'ramp', 'half', 'drive']
 NOTE = '// Előállította: tools/budapest. Adatok: © OpenStreetMap közreműködők (ODbL), Overture Maps Foundation; domborzat: Terrain Tiles.\n'
 def split(a):  # kétbájtos számok alsó/felső bájtja külön: jobban tömörül
     a = np.asarray(a).astype('<i2'); b = a.view(np.uint8).reshape(-1, 2); return b[:, 0].tobytes() + b[:, 1].tobytes()
@@ -32,7 +33,7 @@ def kettos(E):
     return [e for i, e in enumerate(E) if i not in drop]
 
 def roads(D):
-    E, pos, y = kettos(D['E']), D['pos'], D['y']; used = {e[k] for e in E for k in 'uv'}; pos = {n: p for n, p in pos.items() if n in used}; ids = {n: i for i, n in enumerate(pos)}; names = {'': 0}
+    E, pos, y = D['E'], D['pos'], D['y']; used = {e[k] for e in E for k in 'uv'}; pos = {n: p for n, p in pos.items() if n in used}; ids = {n: i for i, n in enumerate(pos)}; names = {'': 0}
     E.sort(key=lambda e: (int(e['P'][0][0] // 640), int(e['P'][0][1] // 640))); P = np.array([pos[n] for n in ids])
     X, Z, Y, F = [], [], [], []
     for e in E:
@@ -67,7 +68,7 @@ def fuel(D, want=44):
     return [[int(round(x)) for x in P[q]] for q in Q]
 
 if __name__ == '__main__':
-    D = pickle.load(open(sys.argv[1] + '/szint.pkl', 'rb')); roads(D); A, K = land(D); T = np.round(D['T'] * 10).astype(int); d = np.diff(np.pad(T, ((0, 0), (1, 0))), axis=1); d[1:] = d[1:] - d[:-1]
+    D = pickle.load(open(sys.argv[1] + '/szint.pkl', 'rb')); D['E'] = kettos(D['E']); korhaz.utak(D, sys.argv[1]); roads(D); A, K = land(D); T = np.round(D['T'] * 10).astype(int); d = np.diff(np.pad(T, ((0, 0), (1, 0))), axis=1); d[1:] = d[1:] - d[:-1]
     # magasan fekvő tavak nem a Duna szintjén vannak: a játék egyetlen vízszintjéhez csak a Duna és a sík vidék vizei tartoznak
     S = D['S'].copy(); lab, n = nd.label(S < 0); up = nd.zoom(D['T'], (S.shape[0] / D['T'].shape[0], S.shape[1] / D['T'].shape[1]), order=1); med = nd.median(up, lab, np.arange(1, n + 1)); bad = np.concatenate([[False], med > 9])[lab]; print('vizek', n, 'ebből magasan', int((med > 9).sum()))
     wet = (S < 0) & ~bad; far = nd.distance_transform_edt(~wet) * 20; S = np.where((S >= 0) | bad, np.where(far > 60, 63, np.where(bad, np.minimum(far, 63), S)), S); S = np.clip(np.round(S * 2), -127, 127).astype(np.int8)

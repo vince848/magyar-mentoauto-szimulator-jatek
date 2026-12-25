@@ -5,6 +5,7 @@ import { rng, noise2, makeOBB, obbOverlap, SpatialHash } from '../core/utils.js'
 import { polar } from './mapdata.js';
 import { BP } from '../terkep.js';
 import { Pen, railing } from './pen.js';
+import { emitBlock } from './korhaz.js';
 import { houseKind, houseLook, emitHouse } from './houses.js';
 
 const PASTEL = [0xf3dfb2, 0xe9c88e, 0xf2e6cf, 0xe6b99b, 0xd9d3c4, 0xcfd8c2, 0xf0d2ba, 0xd8c3a5, 0xe8d9d2, 0xc9cfd6, 0xf6e3a6];
@@ -70,7 +71,7 @@ export function buildingPlacer(net, geo, reserved) {
 
   const edge = (e) => {
     const n0 = out.length; if (real) R = rng(e.id * 7919 + 11);
-    if (e.bridge || e.tunnel || e.spec.fast || e.cls === 'ramp') return [];
+    if (e.bridge || e.tunnel || e.spec.fast || e.cls === 'ramp' || e.cls === 'drive') return [];
     for (const side of [1, -1]) {
       let s = e.ta + 3;
       const end = e.len - e.tb - 3;
@@ -143,6 +144,7 @@ const facUV = (bay, fh) => (w, h) => [0, 0, Math.max(1, Math.round(w / bay)) / 4
 
 export function emitBuilding(gb, b, fine = null) {
   if (b.t === 'house') return emitHouse(gb, fine, b);
+  if (b.t === 'korhaz') return emitBlock(gb, fine, b, b.geo);
   if (fine) facadeRelief(fine, b);
   const col = rgb(b.col), { x, z, hl, hw, ux, uz, y } = b;
   // lábazat
