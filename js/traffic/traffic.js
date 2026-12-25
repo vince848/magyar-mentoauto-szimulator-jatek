@@ -257,7 +257,8 @@ export class Traffic {
     // szirénázó mentő közelít a kereszteződéshez: az udvariasak megállnak
     if (pl.alarm) {
       const dx = n.x - pl.x, dz = n.z - pl.z, d = Math.hypot(dx, dz), ap = (dx * pl.vx + dz * pl.vz) / (d || 1), same = pl.edge === a.e && pl.edgeDir === a.dir;
-      if (!same && (d < n.maxHalf + 9 || (c.mood !== 'rude' && c.relent <= 0 && d < 75 && (ap > 3 || d < 34)))) return 'siren';
+      const past = !this.plOver && !pl.left && conn.ang > -0.45 && Math.sin(pl.h) * Math.sin(c.hd) + Math.cos(pl.h) * Math.cos(c.hd) < -0.7; // szemből, egyenesen: nem keresztezik egymást
+      if (!same && !past && (d < n.maxHalf + 9 || (c.mood !== 'rude' && c.relent <= 0 && d < 75 && (ap > 3 || d < 34)))) return 'siren';
     }
     let used = 0;
     for (const o of n._in || []) {
@@ -304,12 +305,12 @@ export class Traffic {
     return true;
   }
   _siren(c, pl, dt) {
-    c.slowTo = 99;
+    c.slowTo = 99; c.soft = false;
     const rel = c.relent > 0; if (rel) c.relent -= dt;
     const dx = pl.x - c.x, dz = pl.z - c.z, hs = Math.sin(c.hd), hc = Math.cos(c.hd), f = dx * hs + dz * hc, l = -dx * hc + dz * hs, al = Math.sin(pl.h) * hs + Math.cos(pl.h) * hc; // l: + = jobbra
     const seg = c.seg, lanes = seg.k === 0 ? seg.e.spec.lanes : null, last = lanes ? lanes.length - 1 : 0, lane = seg.lane || 0;
     const behind = f < -2 && f > -88 && Math.abs(l) < 14 && al > 0.4, oncoming = f > 0 && f < 75 && Math.abs(l) < 14 && al < -0.4, beside = Math.abs(f) <= 9 && Math.abs(l) < 6.5;
-    const active = pl.alarm && (behind || oncoming || beside);
+    const facing = al < -0.4, active = pl.alarm && (behind || (this.plOver ? oncoming || beside : beside && al > 0.4)); // aki szemből jön, amíg a mentő a saját oldalán marad, zavartalanul halad tovább
     c.behind = behind ? -f : 0;
     if (!active) {
       c.react = Math.max(0, c.react - dt * 0.7);
@@ -320,6 +321,7 @@ export class Traffic {
     }
     if (seg.work && al > 0) return this._squeeze(c, dt, -f);
     const sp = seg.k === 0 ? seg.e.spec : null, edge = sp ? sp.half - c.w / 2 - 0.2 - seg.off + (sp.walk ? 0 : 1.2) : 0.8; // a szegélyig, országúton a padkára
+    if (facing) return this._giveWay(c, dt, f, beside);
     if (c.stay && this.plStill > 9 && Math.abs(f) < 34) { c.stay = false; c.relent = 8; if (behind && -f < 16) this.say(c, pick(SAY.relent)); } // ha a mentő végleg beszorult, mindenki helyet ad
     if (c.stay === null && seg.k === 0 && this.plStill < 8) c.stay = ((c.mood === 'rude' && c.trick !== 'cutter') || (c.v < 1.5 && c.id % 5 < 2 && !c.big)) && this._canStay(c); // dugóban páran a helyükön maradnak
     if ((c.stay && !rel) || (c.trick === 'cutter' && c.cutT > 0)) {
@@ -346,10 +348,28 @@ export class Traffic {
     const tight = this.plStill > 2.5 && Math.abs(f) < 40;
     c.tdev = lanes && last > 0 && lane < last ? -0.85 - extra * (seg.e.cls === 'tram' ? 0.5 : 0.85) : clamp(edge + (extra || tight ? 1.5 : 0), 0.3, 3.6);
     c.ind = c.tdev > 0 ? 1 : -1;
-    if (behind) c.slowTo = -f < 40 ? (last > 0 ? 6 : c.tdev - c.dev < 0.25 ? 0.01 : 3) : 9; else if (oncoming) c.slowTo = f < 40 ? 4.5 : 9;
+    if (behind) c.slowTo = -f < 40 ? (last > 0 ? 6 : c.tdev - c.dev < 0.25 ? 0.01 : 3) : 9;
     if (beside) c.slowTo = 1.5;
     if (behind && this.plStill > 4) c.slowTo = 6.5; // ha a mentő beszorult mögötte, araszol tovább, hogy legyen hely
     if (c.mood === 'polite' && !c.said && behind && -f < 26 && Math.random() < dt * 0.1) { c.said = true; this.say(c, pick(SAY.polite)); }
+  }
+  /** Átlóg-e a mentő a szembejövők oldalára? (this.plLat: a kocsiközép távolsága a felezővonaltól, + = a saját oldalán) */
+  _across(dt, pl) {
+    const nr = pl.near, e = pl.edge; if (!nr || !e) return; // kereszteződés közepén, úton kívül marad az előző állapot
+    if (e.ow) { this.plOver = pl.edgeDir === -1; this.plLat = this.plOver ? -Math.abs(nr.lat) : 9; return; }
+    const p = this.world.net.pose(e, 1, nr.s, 0, (this._ac ||= {})), al = Math.abs(Math.sin(pl.h) * p.tx + Math.cos(pl.h) * p.tz), o = pl.obb, lat = (this.plLat = nr.lat * pl.edgeDir), in_ = lat - o.hw * al - o.hl * Math.sqrt(Math.max(0, 1 - al * al));
+    if (in_ < -0.35) { this.plOver = true; this._overT = 0.7; } else if (in_ > -0.05 && (this._overT = (this._overT || 0) - dt) <= 0) this.plOver = false;
+  }
+  /** Szemből jön, és a mentő az ő sávjában van: előbb csak fékez és habozik, aztán komótosan lehúzódik és elengedi. */
+  _giveWay(c, dt, f, beside) {
+    const seg = c.seg, sp = seg.k === 0 ? seg.e.spec : null, last = sp ? sp.lanes.length - 1 : 0, lane = seg.lane || 0, tight = this.plStill > 2.5 && f < 40; c.stay = false; c.cutT = 0; c.soft = true; c.held = false;
+    const need = (c.need = c.mood === 'rude' ? 3 : c.mood === 'slow' ? 2.7 : 1.3 + (c.id % 5) * 0.2); c.react = Math.min(c.react + dt, need + 1.6); c.slowTo = beside ? 2 : f < 40 ? 4.5 : 9;
+    if (c.react < need) { if (c.mood === 'rude' && f < 35 && Math.random() < dt * 0.3) this.say(c, pick(SAY.rude)); return; }
+    if (sp) for (const o of seg.cars) { if (o === c || o.s <= c.s || !o.soft) continue; const d = o.s - o.tail - c.s - c.fo; if (d > -o.l * 0.6 && d < 3 && (o.react < o.need || o.held || o.tdev - o.dev > 0.35)) { c.held = true; c.tdev = c.dev; c.slowTo = 0.01; if (d < (o.back > 0 ? 1.4 : 0.3) && c.v < 0.1 && !c.tr) c.back = Math.max(c.back, 0.9); return; } } // előbb az előtte álló húzódik le; aki mellé gurult, visszatolat, különben beszorítaná
+    if (!sp) c.tdev = 0.8;
+    else if (lane < last && -this.plLat > seg.off + 0.9) c.tdev = -0.85; // a mentő a külső sávban jön: a belső sor középre húzódik
+    else c.tdev = clamp(sp.half - c.w / 2 - 0.2 + (sp.walk ? 0 : 1.2) - (last - lane) * 2.3 - seg.off + (tight ? 1.5 : 0), 0.3, 3.6);
+    c.ind = c.tdev > 0 ? 1 : -1; if (c.mood !== 'rude' && !c.said && f < 26 && Math.random() < dt * 0.1) { c.said = true; this.say(c, pick(SAY.polite)); }
   }
   /** Bójás szakasz: nem akarnak húzódni, aztán mégis, de csak nagyon lassan; előbb a külső, utána a belső sor. */
   _squeeze(c, dt, d) {
@@ -384,7 +404,7 @@ export class Traffic {
   // ───────── léptetés ─────────
   update(dt, pl) {
     this.plStill = pl.alarm && !pl.busy && pl.speed < 1.5 ? (this.plStill || 0) + dt : Math.max(0, Math.min(6, this.plStill || 0) - dt * 2);
-    this.t += dt;
+    this.t += dt; this._across(dt, pl);
     const want = Math.min(this.max - 12, Math.round(this.target * this.density));
     this.spawnT -= dt;
     if (this.spawnT <= 0) { this.spawnT = 0.08; if (this.cars.length < want) for (let i = 0; i < 14 && !this._spawn(pl, false); i++); }
@@ -417,7 +437,7 @@ export class Traffic {
     } else if (seg.k === 1 && Math.abs(seg.ang) > 0.5) c.ind = seg.ang > 0 ? 1 : -1;
     if (c.pass) c.ind = Math.sign(c.tdev - c.dev) || -1;
     v0 *= 1 + 0.025 * Math.sin(this.t * 0.23 + c.id * 2.1); // senki sem tart hajszálpontosan egy sebességet
-    const goal = this._goal(c), off = goal - c.dev, aside = c.hit <= 0 && Math.abs(off) > 0.08 && (c.pass ? c.back <= 0 : (c.react > 0 || c.cutT > 0) && Math.abs(c.tdev) > 0.05); // állásból is gurulva, elkormányozva húzódik félre
+    const goal = this._goal(c), off = goal - c.dev, aside = c.hit <= 0 && !(c.soft && c.back > 0) && Math.abs(off) > 0.08 && (c.pass ? c.back <= 0 : (c.react > 0 || c.cutT > 0) && Math.abs(c.tdev) > 0.05); // állásból is gurulva, elkormányozva húzódik félre
     if (aside && c.v < 1.6) v0 = clamp(v0, 1.1, 1.7);
     if (c.bold > 0) c.bold -= dt;
     if ((c.sense -= dt) <= 0) { c.sense = 0.09 + Math.random() * 0.05; this._look(c, pl); c.gate = true; c.rail = this._rail(c) ?? this._clear(c); if (seg.k === 0 && rest - front < 8 + (c.v * c.v) / 3.6) c.gate = this._mayEnter(c, c.n1, pl); }
@@ -458,13 +478,14 @@ export class Traffic {
       if (stop !== 'red' && stop !== 'rail' && stop !== 'jam') c.wait += dt;
       const byPl = c.lead === pl && c.gap < 9, dead = byPl || (c.lead && c.lead.hit > 0 && c.gap < 9);
       if (byPl && !pl.alarm && c.wait > 3.5 && this.t - c.angry > 7) { c.angry = this.t; this.onHorn && this.onHorn(c.x, c.z, c.type); if (Math.random() < 0.5) this.say(c, pick(SAY.blocked)); }
-      if (dead && c.wait > 4 && seg.k === 0 && !c.pass) this._overtake(c, byPl ? pl.obb : c.lead.obb);
+      if (dead && c.wait > 4 && seg.k === 0 && !c.pass && !(byPl && c.soft && !pl.busy && this.plStill < 45)) this._overtake(c, byPl ? pl.obb : c.lead.obb);
+      if (byPl && c.soft && c.tdev - c.dev > 0.4 && c.back <= 0 && !c.tr) { if (!(Math.abs(c.dev - c.mark) < 0.12)) { c.mark = c.dev; c.still = 0; } else if ((c.still += dt) > 5) { c.back = 2.8; c.still = -4; } } // orr-orr ellen, ha oldalra nem fér ki: kicsit visszatolat
       if (!dead && c.wait > 3 && stop !== 'yield' && !(c.bold > 0)) { c.bold = 3; c.sense = 0; if (c.wait > 9 && c.back <= 0) { c.back = 2.2; c.wait = 4; } }
     } else if (c.v > 1) c.wait = 0;
     if (c.pass) { const o = c.pass.o, u = (o.x - c.x) * Math.sin(c.hd) + (o.z - c.z) * Math.cos(c.hd); if (u < -o.hl - c.l / 2 - 1 || (c.pass.t -= dt) < 0) { c.pass = null; c.tdev = 0; } else c.tdev = c.pass.dev; }
 
     // ── oldalirányú helyzet: csak gurulás közben, a kormányszög és az oldalgyorsulás határain belül ──
-    const urge = c.react > 0.3 || c.cutT > 0 ? 1.7 : 1, free = !c.pass && c.react <= 0 && c.cutT <= 0 && !seg.work && !c.blk, sway = free ? clamp((c.v - 4) / 6, 0, 1) * (0.1 * Math.sin(c.odo * 0.021 + c.id * 1.3) + 0.05 * Math.sin(c.odo * 0.057 + c.id)) : 0;
+    const urge = !c.soft && (c.react > 0.3 || c.cutT > 0) ? 1.7 : 1, free = !c.pass && c.react <= 0 && c.cutT <= 0 && !seg.work && !c.blk, sway = free ? clamp((c.v - 4) / 6, 0, 1) * (0.1 * Math.sin(c.odo * 0.021 + c.id * 1.3) + 0.05 * Math.sin(c.odo * 0.057 + c.id)) : 0;
     const want = goal + sway - c.dev, wa = Math.abs(want), ratio = c.v < 3 ? 0.58 : lerp(0.58, 0.2, Math.min(1, (c.v - 3) / 5)), vlat = Math.min(c.v * ratio, 1.35 * urge), al = Math.max(0.75 * urge, 0) + (c.v < 3 ? 0.9 : 0);
     c.du += clamp(Math.sign(want) * Math.min(vlat, Math.sqrt(1.3 * al * wa), wa * 2.6) - c.du, -al * dt, al * dt); c.du = clamp(c.du, -vlat, vlat);
     // beszorulva „előre-hátra” állással jut ki, ahogy a szűk helyről szokás; ha már így sem megy, a helyén araszol kijjebb

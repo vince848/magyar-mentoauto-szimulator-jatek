@@ -51,6 +51,7 @@ Minden kapcsoló egérrel is kattintható, érintőképernyőn külön pedálok 
 - **Vezetőfülke:** a középső kijelző a navigáció, a kormány mögött a sebesség látszik, ezért nagy képernyőn ilyenkor eltűnik a kistérkép és a sebességmérő.
 - **Óvatosan:** sok ütközés, túl gyors kanyar vagy megcsúszás után a játék figyelmeztet. A szalagkorlát, a táblák és a kerítések szilárdak.
 - **Tükrök:** a fülkében a két külső és a belső tükör a valódi hátsó képet mutatja.
+- **Szembejövők:** amíg a mentő a saját sávjában megy, zavartalanul haladnak tovább. Ha átlóg az ő sávjukba, előbb fékeznek, pár másodperc múlva lehúzódnak, és elengedik.
 - **Dugó:** szirénára a legtöbben félrehúzódnak, páran a sávban maradnak. Mindig marad kerülőút: a sávok között, a villamossínen vagy a szembesávban.
 - **Vasúti átjáró:** pirosnál csak a jobb oldali félsorompó zár, szlalomban kikerülhető. A vonat valódi, érdemes körülnézni.
 - **Terület:** a menüben választható a Budapest, a Bp. + környék és az Országos. A távoli városokba (Debrecen, Miskolc, Balaton) ritkán jön hívás.

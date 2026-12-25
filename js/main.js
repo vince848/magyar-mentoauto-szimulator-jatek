@@ -242,6 +242,7 @@ class Game {
   // ───────── játékhurok ─────────
   _pl(dt) {
     const d = this.drive, nr = d.near; d.speed = Math.hypot(d.vx, d.vz); d.siren = this.amb.siren; d.alarm = this.amb.siren || this.amb.beacons; d.obb.vx = d.vx; d.obb.vz = d.vz; d.obb.y = d.y; d.busy = !!this.missions.prompt || this.missions.state === 'loading' || this.missions.state === 'unloading'; d.target = this.nav.target;
+    { const r = this.nav.route, q = r && r.pts[Math.min(this.nav.i, r.pts.length - 1)], t = q && r.turns.find((t) => t.d > q.d - 6); d.left = this.amb.ind < 0 || !!(t && t.ang < 0 && t.d - q.d < 60); } // balra készül: a szembejövők útját keresztezi
     d.edge = nr && Math.abs(nr.lat) < nr.e.spec.half + 1 ? nr.e : null; if (d.edge) { const p = this.world.net.pose(nr.e, 1, nr.s, 0, this._t || (this._t = {})); d.edgeDir = Math.sin(d.h) * p.tx + Math.cos(d.h) * p.tz >= 0 ? 1 : -1; }
     const c = this.camera.matrixWorld.elements; d.camH = Math.atan2(-c[8], -c[10]); void dt;
   }
