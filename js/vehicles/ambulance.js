@@ -2,7 +2,8 @@
 // Helyi tengelyek: +Z előre, +X balra, +Y fel.
 import * as THREE from 'three';
 import { Tri } from './models.js';
-import { Cockpit } from './cockpit.js';
+import { Cockpit, MIR } from './cockpit.js';
+import { Mirrors } from './mirrors.js';
 import { wheelGeometry } from './cars.js';
 import { carMaterial, shadowTexture, wheelBlur, wheelTurn } from './fleet.js';
 import { vanGeometry, WS } from './vanbody.js';
@@ -44,7 +45,7 @@ export class Ambulance {
     this.body = new THREE.Group();   // rugózás (dőlés, bólintás)
     this.root.add(this.body);
     scene.add(this.root);
-    this.siren = false; this.beacons = false; this.wiper = 0; this.head = false;
+    this.siren = false; this.beacons = false; this.wiper = 0; this.head = false; this.ind = 0; this.blink = false; this.indT = 0; this.indTurn = 0; // ind: −1 bal, 1 jobb irányjelző
     this.wipePhase = 0; this.wipeAng = A0;
     this._shell(); this._lights(scene); this._windshield(); this._interior();
     this.setCockpit(false);
@@ -115,11 +116,9 @@ export class Ambulance {
   }
 
   _interior() {
-    const c = (this.inside = new Cockpit(this.body)); this.cab = c.g; this.mirrorMat = c.mirrorMat; this.navMat = c.navMat; this.ws.add(c.frit);
-    // a tükrök közös visszanéző kamerája
-    this.mirrorCam = new THREE.PerspectiveCamera(34, 3.2, 0.5, 260); this.mirrorCam.position.set(0, 2.25, -3.3); this.mirrorCam.rotation.set(-0.06, 0, 0); this.root.add(this.mirrorCam);
+    const c = (this.inside = new Cockpit(this.body)); this.cab = c.g; this.navMat = c.navMat; this.ws.add(c.frit);
+    this.mirrors = new Mirrors(this.body, c.mirrorMats, MIR);
   }
-  setMirrorTexture(rt) { if (rt) { this.mirrorMat.map = rt.texture; this.mirrorMat.color.set(0xffffff); } else { this.mirrorMat.map = null; this.mirrorMat.color.set(0x55606a); } this.mirrorMat.needsUpdate = true; }
   setNavTexture(tex) { this.navMat.map = tex; this.navMat.color.set(0xffffff); this.navMat.needsUpdate = true; }
 
   setCockpit(on) {
@@ -127,6 +126,14 @@ export class Ambulance {
     this.cab.visible = this.inside.frit.visible = on; this.housing.visible = !on; this.drops.visible = true;
     for (const h of this.halos) h.m.visible = !on;
     for (const h of this.headHalos) h.visible = !on;
+  }
+
+  /** Irányjelző: dir −1 bal, 1 jobb; ugyanarra az oldalra nyomva kikapcsol. */
+  signal(dir) { this.ind = this.ind === dir ? 0 : dir; this.indT = 0; this.indTurn = 0; }
+  _indicator(dt, s) {
+    this.blink = !!this.ind && this.indT % 0.7 < 0.38; if (!this.ind) return; this.indT += dt;
+    // kanyar után, a kormány visszaforgásakor magától kikapcsol
+    const turn = -(s.yaw || 0) * this.ind; this.indTurn = Math.max(0, this.indTurn + turn * dt); if (this.indTurn > 0.75 && s.steer * -this.ind < 0.05) this.signal(this.ind);
   }
 
   /** dt mp; s: {steer, speed, roll, pitch, brake, rain, snow, night, rough} */
@@ -142,7 +149,7 @@ export class Ambulance {
     for (let i = 0; i < 2; i++) this.pl[i].intensity = on[i] * lerp(9, 110, s.night);
     this.spot.intensity = this.head ? lerp(5, 46, s.night) : 0;
     for (const h of this.headHalos) h.material.opacity = this.head ? lerp(0.35, 0.8, s.night) : 0;
-    this.lamps.set(this.head ? 1 : 0, s.brake ? 1 : 0, 0, 0);
+    this._indicator(dt, s); this.lamps.set(this.head ? 1 : 0, s.brake ? 1 : 0, this.blink && this.ind < 0 ? 1.6 : 0, this.blink && this.ind > 0 ? 1.6 : 0);
     if (this.cockpit) this.inside.update(dt, { steer: s.steer, w: s.w, tunnel: s.tunnel, flash: on[0] + on[1], lamp: s.lamp });
 
     // ablaktörlő

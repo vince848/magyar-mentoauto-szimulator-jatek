@@ -49,6 +49,8 @@ export class Hud {
   press(act, on) { const k = 'p:' + act; if (this.cache[k] !== on) { this.cache[k] = on; for (const b of document.querySelectorAll(`[data-act="${act}"]`)) b.setAttribute('aria-pressed', String(on)); } }
 
   toast(text, cls = '') { const t = $('toasts'), d = document.createElement('div'); d.textContent = text; d.className = cls; t.append(d); while (t.children.length > 3) t.firstChild.remove(); setTimeout(() => d.remove(), 2900); }
+  /** Nagy, sárga figyelmeztetés középen. */
+  warn(title, text) { const e = $('warn'); $('warnTitle').textContent = title; $('warnText').textContent = text; e.hidden = false; e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); clearTimeout(this.warnT); this.warnT = setTimeout(() => (e.hidden = true), 4200); }
   progress(p, text) { $('loadBar').style.width = Math.round(p * 100) + '%'; $('loadText').textContent = text; }
   loaded() { $('load').classList.add('done'); setTimeout(() => $('load').remove(), 700); }
 
@@ -76,7 +78,7 @@ export class Hud {
         <div class="row pay"><span>Fuvardíj</span><b>${ft(j.pay)}</b></div>`;
     } else {
       const back = m.state === 'toBase', go = G.nav.target && !back ? G.nav.target.kind : ''; key = m.state + m.score + go; el.style.setProperty('--c', css(NAV_COLORS.base));
-      h = `<h2>${back ? 'Vissza a bázisra' : go === 'fuel' ? 'Tankolás' : go === 'wash' ? 'Autómosás' : 'Készenlét'}</h2><p>${go === 'fuel' ? 'Állj a kútoszlop mellé, és nyomd meg az E gombot.' : go === 'wash' ? 'Gurulj be a mosó közepéig, és nyomd meg az E gombot.' : 'Új riasztás bármikor fogadható.'}</p>${score}`;
+      h = `<h2>${back ? 'Vissza a bázisra' : go === 'fuel' ? 'Tankolás' : go === 'wash' ? 'Autómosás' : 'Készenlét'}</h2><p>${go === 'fuel' ? 'Állj a kútoszlop mellé, és nyomd meg az X gombot.' : go === 'wash' ? 'Gurulj be a mosó közepéig, és nyomd meg az X gombot.' : 'Új riasztás bármikor fogadható.'}</p>${score}`;
     }
     if (this.cache.job !== key) { this.cache.job = key; el.innerHTML = h; }
   }
@@ -97,7 +99,7 @@ export class Hud {
     this.text('moneyText', ft(e.money)); this.set('money', e.money < 0, (q, v) => q.classList.toggle('neg', v));
   }
 
-  drawGauge(kmh, rpm, gear, limit) {
+  drawGauge(kmh, rpm, gear, limit, ind, blink) {
     const g = this.gauge, C = 180, a0 = Math.PI * 0.76, a1 = Math.PI * 2.24, max = 140, F = '"Barlow Semi Condensed","Arial Narrow",Arial,sans-serif'; g.clearRect(0, 0, 360, 360);
     g.fillStyle = 'rgba(11,18,19,.66)'; g.beginPath(); g.arc(C, C, 176, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 2; g.stroke();
     const A = (v) => lerp(a0, a1, clamp(v / max, 0, 1)); g.lineCap = 'butt'; g.lineWidth = 13;
@@ -105,6 +107,7 @@ export class Hud {
     if (kmh > 0.5) { g.strokeStyle = kmh > limit + 40 ? '#ee3b38' : '#ffd21a'; g.beginPath(); g.arc(C, C, 153, a0, A(kmh)); g.stroke(); }
     g.fillStyle = '#dbe4e3'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `600 22px ${F}`; g.strokeStyle = '#dbe4e3'; g.lineWidth = 3;
     for (let v = 0; v <= max; v += 10) { const a = A(v), c = Math.cos(a), s = Math.sin(a), big = v % 20 === 0; g.beginPath(); g.moveTo(C + c * 142, C + s * 142); g.lineTo(C + c * (big ? 126 : 134), C + s * (big ? 126 : 134)); g.stroke(); if (big) g.fillText(v, C + c * 106, C + s * 106); }
+    for (const d of [-1, 1]) if (ind === d) { const X = (q) => C + d * q; g.fillStyle = blink ? '#35e07a' : 'rgba(53,224,122,.18)'; g.beginPath(); [[74, -70], [48, -92], [48, -79], [22, -79], [22, -61], [48, -61], [48, -48]].forEach(([x, y], k) => (k ? g.lineTo(X(x), C + y) : g.moveTo(X(x), C + y))); g.fill(); }
     g.fillStyle = '#fff'; g.font = `700 104px ${F}`; g.fillText(Math.round(kmh), C, C - 2); g.font = `600 26px ${F}`; g.fillStyle = '#a9b6b5'; g.fillText('km/h', C, C + 62);
     g.font = `700 26px ${F}`; g.fillStyle = '#fff'; g.fillText(gear, C, C + 104);
     g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 6; g.beginPath(); g.moveTo(C - 60, C + 134); g.lineTo(C + 60, C + 134); g.stroke(); g.strokeStyle = rpm > 3.6 ? '#ee3b38' : '#4d8bff'; g.beginPath(); g.moveTo(C - 60, C + 134); g.lineTo(C - 60 + 120 * clamp(rpm / 4.4, 0, 1), C + 134); g.stroke();
@@ -118,11 +121,11 @@ export class Hud {
     this.text('wiperLabel', ['Ablaktörlő', 'Törlő lassú', 'Törlő gyors'][amb.wiper]); this.text('camLabel', G.cockpit ? 'Külső nézet' : 'Vezetőfülke'); this.text('toneLabel', G.toneLabel);
     const sv = G.service, free = (m.state === 'base' || m.state === 'toBase' || m.state === 'done') && !sv.job && !sv.prompt; this.show('alarm', free && $('result').hidden);
     const p = m.prompt || sv.prompt; this.show('prompt', !!p);
-    if (p) { this.text('promptText', p.ready ? p.text : p.wait || 'Állj meg a zónában'); this.set('promptIcon', p.kind === 'fuel' || p.kind === 'spare' ? '#i-fuel' : p.kind === 'wash' ? '#i-wash' : '#i-stretcher', (e, v) => e.setAttribute('href', v)); this.text('promptSub', p.ready ? 'Nyomd meg az E gombot' : p.text); this.set('prompt', p.ready, (e, v) => e.classList.toggle('wait', !v)); }
+    if (p) { this.text('promptText', p.ready ? p.text : p.wait || 'Állj meg a zónában'); this.set('promptIcon', p.kind === 'fuel' || p.kind === 'spare' ? '#i-fuel' : p.kind === 'wash' ? '#i-wash' : '#i-stretcher', (e, v) => e.setAttribute('href', v)); this.text('promptSub', p.ready ? 'Nyomd meg az X gombot' : p.text); this.set('prompt', p.ready, (e, v) => e.classList.toggle('wait', !v)); }
     const busy = m.state === 'loading' || m.state === 'unloading', sj = sv.job; this.show('progress', busy || !!sj);
     if (sj) { const e = $('progress'); e.firstElementChild.textContent = sj.kind === 'wash' ? 'Mosás…' : `Tankolás… ${Math.round(G.eco.fuel * 100)}%`; e.lastElementChild.firstElementChild.style.width = Math.round((sv.progress || 0) * 100) + '%'; }
     if (busy) { const e = $('progress'); e.firstElementChild.textContent = m.state === 'loading' ? 'A sérült beemelése…' : 'Betegátadás a sürgősségin…'; e.lastElementChild.firstElementChild.style.width = Math.round((m.progress || 0) * 100) + '%'; }
-    this.drawGauge(kmh, d.rpm, d.v < -0.3 ? 'R' : kmh < 0.6 ? 'N' : d.gear, (d.near ? d.near.e.spec.speed : 14) * 3.6);
+    this.drawGauge(kmh, d.rpm, d.v < -0.3 ? 'R' : kmh < 0.6 ? 'N' : d.gear, (d.near ? d.near.e.spec.speed : 14) * 3.6, amb.ind, amb.blink); this.press('indL', amb.ind < 0 && amb.blink); this.press('indR', amb.ind > 0 && amb.blink);
     if ((this.mt -= dt) <= 0) {
       this.mt = 0.066; const c = this.mini, k = Math.min(2, window.devicePixelRatio || 1), w = Math.round(c.clientWidth * k), h = Math.round(c.clientHeight * k);
       if (w && h) { if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } this.map.draw(this.mctx, w, h, this._navOpt(G, h / lerp(250, 520, clamp(kmh / 100, 0, 1)), k * 0.95, 0.68)); }

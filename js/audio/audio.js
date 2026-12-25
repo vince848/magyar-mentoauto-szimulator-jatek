@@ -117,6 +117,9 @@ export class GameAudio {
   pickup() { this.notes([[523, 0, 0.16], [659, 0.12, 0.16], [784, 0.24, 0.3]]); }
   success() { this.notes([[523, 0, 0.2], [659, 0.13, 0.2], [784, 0.26, 0.2], [1047, 0.39, 0.6]]); this.notes([[262, 0.39, 0.7], [392, 0.39, 0.7]], 'triangle', 0.12); }
   fail() { this.notes([[392, 0, 0.35], [330, 0.32, 0.35], [262, 0.64, 0.9]], 'triangle', 0.2); }
+  /** Az irányjelző reléje: be- és kikapcsoláskor más a kattanás. */
+  relay(on) { this.notes([[on ? 1500 : 1050, 0, 0.018]], 'square', 0.035); }
+  caution() { this.notes([[880, 0, 0.14], [660, 0.17, 0.24]], 'triangle', 0.22); }
   click() { this.notes([[1900, 0, 0.025]], 'square', 0.03); }
   wiper() { if (!this.ctx) return; const c = this.ctx, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.white; b.type = 'bandpass'; b.Q.value = 2; b.frequency.setValueAtTime(420, c.currentTime); b.frequency.linearRampToValueAtTime(760, c.currentTime + 0.3); this.env(g, 0.08, 0.3, 0.05); s.connect(b); b.connect(g); g.connect(this.master); s.start(0, Math.random()); s.stop(c.currentTime + 0.45); }
   setVolume(v) { this.volume = v; if (this.ctx) this.set(this.master.gain, this.muted ? 0 : v, 0.04); }

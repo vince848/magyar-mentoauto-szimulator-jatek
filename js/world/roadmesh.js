@@ -27,6 +27,21 @@ export function stations(e) {
   return list;
 }
 
+/** Az autópálya szalagkorlátjának darabjai ütközéshez: [{x, z, y, hl, ux, uz}]. Ugyanott van, ahol az emitStrip rajzolja. */
+export const RAIL_OFF = 0.35;
+export function railPieces(net, e, gaps) {
+  const out = []; if (e.cls !== 'highway' || e.spec.walk) return out; const st = stations(e), g = e.spec.half + RAIL_OFF + 0.03;
+  for (let i = 0; i < st.length - 1; i++) {
+    const sa = st[i][0], sb = st[i + 1][0], mid = (sa + sb) / 2; if (sb - sa < 0.02 || e.flag[clamp(Math.round(mid / e.ds), 0, e.n)]) continue;
+    for (const sd of [1, -1]) {
+      if (gaps && gaps.some((q) => q.side === sd && mid > q.s0 && mid < q.s1)) continue;
+      const p = net.pose(e, 1, sa, g * sd), q = net.pose(e, 1, sb, g * sd), dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1;
+      out.push({ x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, y: (p.y + q.y) / 2, hl: l / 2, ux: dx / l, uz: dz / l });
+    }
+  }
+  return out;
+}
+
 export function emitStrip(gb, net, e, A, B, gaps) {
   const [sa, layA] = A, [sb] = B, half = e.spec.half, walk = e.spec.walk;
   if (sb - sa < 0.02) return;
@@ -74,7 +89,7 @@ export function emitStrip(gb, net, e, A, B, gaps) {
       Q(F(p, half, 0), F(p, half + 1.8, -0.55), F(q, half + 1.8, -0.55), F(q, half, 0), L.GRAVEL, SKIRT, [0, v0 * 4, 0.5, v1 * 4]);
       Q(F(p, half + 1.8, -0.55), F(p, half + 3.6, -2.6), F(q, half + 3.6, -2.6), F(q, half + 1.8, -0.55), L.GRAVEL, SKIRT, [0, v0 * 4, 0.7, v1 * 4]);
       if (e.cls === 'highway') {
-        const g = half + 0.35;
+        const g = half + RAIL_OFF;
         Q(F(p, g, 0.42), F(p, g, 0.78), F(q, g, 0.78), F(q, g, 0.42), L.PLAIN, RAIL, [0, 0, 0.2, 1]);
         Q(F(q, g + 0.05, 0.42), F(q, g + 0.05, 0.78), F(p, g + 0.05, 0.78), F(p, g + 0.05, 0.42), L.PLAIN, RAIL, [0, 0, 0.2, 1]);
         const c = F(p, g + 0.1, 0);

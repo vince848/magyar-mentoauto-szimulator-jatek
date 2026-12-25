@@ -2,7 +2,7 @@
 import { damp } from './utils.js';
 
 const HOLD = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hand', KeyH: 'horn' };
-const PRESS = { KeyC: 'camera', KeyF: 'siren', KeyB: 'beacons', KeyG: 'tone', KeyL: 'lights', KeyR: 'wiper', KeyE: 'act', KeyN: 'alarm', KeyM: 'map', KeyT: 'reset', KeyV: 'voice', KeyK: 'toFuel', KeyJ: 'toWash', Escape: 'menu', KeyP: 'menu', Enter: 'enter' };
+const PRESS = { KeyC: 'camera', KeyF: 'siren', KeyB: 'beacons', KeyG: 'tone', KeyL: 'lights', KeyR: 'wiper', KeyX: 'act', KeyQ: 'indL', KeyE: 'indR', KeyN: 'alarm', KeyM: 'map', KeyT: 'reset', KeyV: 'voice', KeyK: 'toFuel', KeyJ: 'toWash', Escape: 'menu', KeyP: 'menu', Enter: 'enter' };
 
 export class Input {
   constructor(onAction) {

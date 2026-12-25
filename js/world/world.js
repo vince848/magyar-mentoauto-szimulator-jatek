@@ -7,7 +7,7 @@ import { RoadNet } from './roadnet.js';
 import { Railway } from './railway.js';
 import { emitRail, emitCrossing, emitHall, hallWalls } from './railmesh.js';
 import { GeoB, rgb } from './geobuilder.js';
-import { stations, emitStrip, emitNode, resolveTrams } from './roadmesh.js';
+import { stations, emitStrip, emitNode, resolveTrams, railPieces } from './roadmesh.js';
 import { placeLots, finishLot, lotStrip, emitLot, lotObstacles, lotPoint, SERVICE } from './lots.js';
 import { PARKS, placeBuildings, emitBuilding } from './buildings.js';
 import { listLandmarks, emitLandmark, emitBridge, emitPortal } from './landmarks.js';
@@ -29,6 +29,7 @@ export class World {
     this.queue = [];
     this.solids = new SpatialHash(32);
     this.treeSolids = new SpatialHash(16);
+    this.barriers = new SpatialHash(16); // szalagkorlát, táblák, oszlopok, kerítések
   }
 
   async init(progress) {
@@ -75,6 +76,18 @@ export class World {
     this.signals.buildLamps(this.scene);
     this._labels();
     this.roadSigns = new RoadSigns(this, this.scene);
+    this._barriers();
+  }
+
+  /** Szilárd utcai tárgy: x, z közép, hl/hw fél méret, y: talajszint, kind: 'rail' | 'sign' | 'pole' | 'wall'. */
+  barrier(x, z, hl, hw, ux, uz, y, kind) { const o = makeOBB(x, z, hl, hw, ux, uz); o.y = y; o.kind = kind; this.barriers.insert(o, x - o.r, z - o.r, x + o.r, z + o.r); return o; }
+  _barriers() {
+    const { net } = this, post = (x, z, y, kind, r = 0.09) => this.barrier(x, z, r, r, 1, 0, y, kind);
+    for (const e of net.edges) for (const p of railPieces(net, e, this.gaps.get(e))) this.barrier(p.x, p.z, p.hl, 0.07, p.ux, p.uz, p.y, 'rail');
+    for (const s of this.roadSigns.list) post(s.x, s.z, s.y, 'sign');
+    for (const b of this.roadSigns.boards) this.barrier(b.x, b.z, b.w * 0.46, 0.1, Math.cos(b.ry), -Math.sin(b.ry), b.y, 'sign');
+    for (const n of this.signals.nodes) for (const h of n.heads) if (h.pole) post(h.px, h.pz, h.y, 'pole', 0.11);
+    for (const c of this.rail.level) for (const g of c.gates) { post(g.x, g.z, g.y, 'pole', 0.24); post(g.x - g.tx * 0.9 - g.tz * 0.35, g.z - g.tz * 0.9 + g.tx * 0.35, g.y, 'pole'); }
   }
 
   /** A terepháló kihagyott cellái az alagútszájaknál. */

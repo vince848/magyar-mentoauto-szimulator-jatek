@@ -19,6 +19,7 @@ import { NAV_COLORS, Navigation, distText } from './game/navigation.js';
 import { Missions } from './game/missions.js';
 import { Economy, PAY, ft } from './game/economy.js';
 import { Service } from './game/service.js';
+import { Manners } from './game/manners.js';
 import { Voice } from './audio/voice.js';
 import { GameAudio, TONES } from './audio/audio.js';
 import { Input } from './core/input.js';
@@ -54,6 +55,7 @@ class Game {
     this.voice = new Voice(); this.nav = new Navigation(this.world.net, this.voice); this.eco = new Economy();
     this.service = new Service(this.scene, this.world, this.eco, { event: (e, d) => this.event(e, d) });
     this.missions = new Missions(this.scene, this.world, this.nav, this.eco, { weather: () => this.opt.weather, event: (e, d) => this.event(e, d) });
+    this.manners = new Manners((w) => { this.hud.warn(w.title, w.text); this.audio.caution(); this.nav.say([w.say], `${w.title} ${w.text}.`, 2); });
     this.rig = new CameraRig(this.camera, this.world, document.getElementById('stage')); this.hud.attach(this.world);
     this.traffic.onHorn = (x, z, t) => this.audio.carHorn(x - this.drive.x, z - this.drive.z, this.drive.h, t);
     this.trams.onBell = (x, z) => this.audio.tramBell(x - this.drive.x, z - this.drive.z, this.drive.h);
@@ -87,7 +89,7 @@ class Game {
   }
   /** Minden árnyaló előre lefordul (a tükörhöz is), hogy menet közben ne akadjon meg a kép. */
   async _compile() {
-    const r = this.renderer; try { await r.compileAsync(this.scene, this.camera); const rt = this.composer ? this.composer.readBuffer : this.mirror; if (rt) { r.setRenderTarget(rt); const p = r.compileAsync(this.scene, this.camera); r.setRenderTarget(null); await p; } } catch { r.setRenderTarget(null); }
+    const r = this.renderer; try { await r.compileAsync(this.scene, this.camera); const rt = this.composer ? this.composer.readBuffer : this.amb.mirrors.target; if (rt) { r.setRenderTarget(rt); const p = r.compileAsync(this.scene, this.camera); r.setRenderTarget(null); await p; } } catch { r.setRenderTarget(null); }
   }
   /** Túlterheléskor a böngésző eldobhatja a 3D-s képet: a játék ilyenkor megáll, és magától helyreáll. */
   _lost() {
@@ -117,9 +119,7 @@ class Game {
   autoLights() { this.amb.head = this.opt.time === 'ejszaka' || this.opt.weather !== 'tiszta'; }
   applyQuality() {
     const q = (this.q = QUALITY[this.opt.quality]); this.res = this.vk = 0; this.stuck = {}; this.trial = null; this.raised = this.noUp = false; this.weather.setShadow(q.shadow); this.world.flora.set(q.leaf, q.grass); this.traffic.target = q.cars; this.missions.scope = this.opt.scope;
-    if (this.mirror) { this.mirror.dispose(); this.mirror = null; }
-    if (q.mirror) this.mirror = new THREE.WebGLRenderTarget(q.mirror * 2, Math.round(q.mirror * 0.62), { type: THREE.HalfFloatType });
-    this.amb.setMirrorTexture(this.mirror || null); this.amb.inside.simple(this.opt.quality === 'low');
+    this.amb.mirrors.resize(q.mirror, q.shadow ? 4 : 0); this.amb.inside.simple(this.opt.quality === 'low');
     if (this.composer) { this.composer.dispose(); this.composer = null; }
     if (q.bloom || !this.direct) {
       const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); this.composer = new EffectComposer(this.renderer, rt);
@@ -187,6 +187,7 @@ class Game {
       case 'beacons': amb.beacons = !amb.beacons; if (!amb.beacons) amb.siren = false; break;
       case 'tone': audio.tone = (audio.tone + 1) % TONES.length; this.toneLabel = TONES[audio.tone].label; break;
       case 'lights': amb.head = !amb.head; break;
+      case 'indL': case 'indR': amb.signal(a === 'indL' ? -1 : 1); break;
       case 'wiper': amb.wiper = (amb.wiper + 1) % 3; break;
       case 'act': return m.prompt ? m.act(this.drive) : this.service.act(this.drive);
       case 'toFuel': case 'toWash': return this.goService(a === 'toFuel' ? 'fuel' : 'wash', true);
@@ -195,7 +196,7 @@ class Game {
       case 'reset': this.reset(); break;
       default: return false;
     }
-    if (['siren', 'beacons', 'tone', 'lights', 'wiper', 'camera'].includes(a)) audio.click();
+    if (['siren', 'beacons', 'tone', 'lights', 'wiper', 'camera', 'indL', 'indR'].includes(a)) audio.click();
     void key; return true;
   }
   /** Navigálás a legközelebbi kúthoz vagy mosóhoz. Beteggel a kocsiban vagy riasztás közben az úti cél nem változik. */
@@ -249,8 +250,8 @@ class Game {
       d.step(h, inp, w.grip); this._pl(h); const hit = (s) => (worst = Math.max(worst, s));
       tr.collide(d, hit); this.trams.collide(d, hit); this.trains.collide(d, hit); for (const k of d.hits) worst = Math.max(worst, k.speed);
     }
-    if (worst > 1.4 && (this.hitT || 0) <= 0) { this.hitT = 0.35; audio.crash(worst); this.rig.shake = Math.min(1, worst * 0.07); if (worst > 3) { m.crash(worst); if (m.job) this.hud.toast('Ütközés! −10 pont', 'bad'); } }
-    this.hitT = (this.hitT || 0) - dt;
+    if (worst > 1.4 && (this.hitT || 0) <= 0) { this.hitT = 0.35; audio.crash(worst); this.rig.shake = Math.min(1, worst * 0.07); if (worst > 3) { m.crash(worst); if (m.job) this.hud.toast('Ütközés! −10 pont', 'bad'); } this.manners.hit(worst, m.state === 'toHospital'); }
+    this.hitT = (this.hitT || 0) - dt; this.manners.update(dt, d, w.grip, m.state === 'toHospital');
     if (inp.horn && !this.hornOn) tr.honk(d); this.hornOn = inp.horn;
     if ((d.surface === 'water' && d.y < -0.5) || d.y < -6) { if (!this.fading) this.hud.toast('A mentő nem úszik! Vissza az útra.', 'bad'); this.reset(); }
     if (d.atBorder && (this.borderT = (this.borderT || 0) - dt) <= 0) { this.borderT = 6; this.hud.toast('Országhatár: itt véget ér a térkép'); }
@@ -289,11 +290,12 @@ class Game {
     const { drive: d, amb, weather: w } = this, c = w.cur; U.uTime.value += dt; U.uFade.value = this.cockpit ? 0 : 1; U.uFA.value.set(this.camera.position.x, this.camera.position.z); U.uFB.value.set(d.x, d.z);
     amb.root.position.set(d.x, d.y, d.z); amb.root.rotation.set(-d.gPitch, d.h, d.gRoll, 'YXZ');
     const shelter = d.inTunnel ? 0 : 1, w0 = amb.wipeAng;
-    amb.dirt = this.eco.dirt; amb.update(dt, { steer: d.steer, speed: d.v, roll: d.roll, pitch: d.pitch, heave: d.heave, brake: d.braking, rain: c.rain * shelter, snow: c.flakes * shelter, night: w.night, w, tunnel: d.inTunnel, lamp: this.city && Math.abs(d.v) > 1 ? 0.5 + 0.5 * Math.sin((d.x + d.z) * 0.16) : 0.5 });
+    amb.dirt = this.eco.dirt; amb.update(dt, { steer: d.steer, yaw: d.yaw, speed: d.v, roll: d.roll, pitch: d.pitch, heave: d.heave, brake: d.braking, rain: c.rain * shelter, snow: c.flakes * shelter, night: w.night, w, tunnel: d.inTunnel, lamp: this.city && Math.abs(d.v) > 1 ? 0.5 + 0.5 * Math.sin((d.x + d.z) * 0.16) : 0.5 });
+    if (amb.blink !== this.wasBlink) { this.wasBlink = amb.blink; if (amb.ind) this.audio.relay(amb.blink); }
     if (amb.wiper && Math.sign(amb.wipeAng - w0) !== this.wd) { this.wd = Math.sign(amb.wipeAng - w0); this.audio.wiper(); }
     if (this.cockpit && this.frame % 3 === 0) {
       const kmh = Math.abs(d.v) * 3.6, i = this.nav.info, tg = this.nav.target;
-      amb.inside.drawDash({ kmh, rpm: d.rpm, gear: d.v < -0.3 ? 'R' : kmh < 0.6 ? 'N' : 'D' + d.gear, beacons: amb.beacons, siren: amb.siren, head: amb.head, wiper: amb.wiper, clock: this.clock, temp: this.temp, limit: this.limit, fuel: this.eco.fuel, nav: i && tg ? { dist: distText(i.dist), color: '#' + NAV_COLORS[tg.kind].toString(16).padStart(6, '0') } : null });
+      amb.inside.drawDash({ kmh, rpm: d.rpm, gear: d.v < -0.3 ? 'R' : kmh < 0.6 ? 'N' : 'D' + d.gear, beacons: amb.beacons, siren: amb.siren, head: amb.head, wiper: amb.wiper, clock: this.clock, temp: this.temp, limit: this.limit, fuel: this.eco.fuel, ind: amb.ind, blink: amb.blink, nav: i && tg ? { dist: distText(i.dist), color: '#' + NAV_COLORS[tg.kind].toString(16).padStart(6, '0') } : null });
       amb.inside.buttons({ beacons: amb.beacons, siren: amb.siren, head: amb.head, wiper: amb.wiper, horn: this.horn, tone: this.toneLabel });
     }
     if (Math.abs(w.night - this.nightSet) > 0.004) { this.nightSet = w.night; this.world.setNight(w.night); }
@@ -309,15 +311,15 @@ class Game {
     const cam = this.camera, sp = Math.max(1, Math.hypot(d.vx, d.vz)); world.stream(d.x, d.z, this.view * Math.min(1, w.cur.fog + 0.3), this.q, 3, d.vx / sp, d.vz / sp);
     w.update(dt, this._f || (this._f = new THREE.Vector3()), this._vel || (this._vel = new THREE.Vector3()), d.inTunnel, this.cockpit); this._f.set(d.x + Math.sin(d.camH || d.h) * 45, d.y, d.z + Math.cos(d.camH || d.h) * 45); this._vel.set(d.vx, 0, d.vz);
     world.updateLabels(cam); const lights = w.night > 0.25 || w.cur.rain > 0.4 || w.cur.flakes > 0.4 || this.opt.weather === 'kod';
-    this.traffic.draw(cam, this.cockpit && !!this.mirror, w.night, lights); this.trams.draw(cam, this.view, w.night); this.trains.draw(cam, this.view, w.night); this.audio.train(this.trains.nearest, s === 'pause' ? 0 : this.trains.nearSpeed);
+    this.traffic.draw(cam, this.cockpit && this.amb.mirrors.on, w.night, lights); this.trams.draw(cam, this.view, w.night); this.trains.draw(cam, this.view, w.night); this.audio.train(this.trains.nearest, s === 'pause' ? 0 : this.trains.nearSpeed);
     this.audio.update(dt, { running: s === 'play' || s === 'menu', rpm: d.rpm, throttle: d.throttle, speed: Math.abs(d.v), slip: d.slip, ground: d.surface === 'ground', snow: w.cur.snow, wet: w.cur.wet, rain: w.cur.rain, wind: w.cur.wind, siren: this.amb.siren && s === 'play', horn: this.horn && s === 'play', wash: !!this.service.job && this.service.job.kind === 'wash' && s === 'play', pump: !!this.service.job && this.service.job.kind === 'fuel' && s === 'play', cockpit: this.cockpit, tunnel: d.inTunnel, city: this.city });
     if (s === 'play') this.hud.update(dt, this); else if (s === 'map') this.hud.drawBig(this);
   }
   render() {
     const r = this.renderer; if (this.state === 'map') return; r.info.reset();
-    if (this.cockpit && this.mirror && this.frame % 2 === 0) { // visszapillantó
-      const { cab, glassOut, drops } = this.amb, sh = r.shadowMap.autoUpdate; cab.visible = drops.visible = false; r.shadowMap.autoUpdate = false;
-      r.setRenderTarget(this.mirror); r.render(this.scene, this.amb.mirrorCam); r.setRenderTarget(null); cab.visible = true; drops.visible = this.amb.baseWet > 0.01; r.shadowMap.autoUpdate = sh; void glassOut;
+    if (this.cockpit && this.amb.mirrors.on) { // visszapillantó tükrök: a saját fülke nélkül
+      const { cab, drops, inside, mirrors } = this.amb, w = drops.visible; cab.visible = drops.visible = inside.frit.visible = false;
+      mirrors.render(r, this.scene, this.camera, this.frame, this.opt.quality === 'low' || this.res > 2 ? 2 : 1); cab.visible = inside.frit.visible = true; drops.visible = w;
     }
     if (this.composer) { this.composer.render(); return; }
     const m = this.small; if (!m) { r.render(this.scene, this.camera); return; }

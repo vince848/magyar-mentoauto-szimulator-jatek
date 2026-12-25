@@ -165,6 +165,9 @@ const dashAt = (x, u, off = 0) => {
   return [x, p.y - t.z * off - e * 0.012, p.z + t.y * off + e * e * 0.13 - c * 0.045];
 };
 
+/** A tükörlapok közepe; a jobb oldali kicsit előrébb ül, hogy a vezetőülésből is rálátni. */
+export const MIR = { left: [1.175, 1.6, 1.96], right: [-1.13, 1.6, 2.06], mid: [0.02, 1.992, 1.462] };
+
 export class Cockpit {
   constructor(body) {
     this.g = new THREE.Group(); body.add(this.g); this.body = body; this.st = '';
@@ -369,7 +372,8 @@ export class Cockpit {
     needle(180, s.rpm, 6); needle(844, s.kmh, 200);
     for (const [cx, v] of [[180, 0.5], [844, clamp(s.fuel ?? 1, 0, 1)]]) { const a = PI * (1 + v), c = Math.cos(a), q = Math.sin(a); g.strokeStyle = '#ff4a30'; g.lineWidth = 4; g.beginPath(); g.moveTo(cx, 292); g.lineTo(cx + c * 32, 292 + q * 32); g.stroke(); g.fillStyle = '#20262b'; g.beginPath(); g.arc(cx, 292, 7, 0, 7); g.fill(); }
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.font = font(112, 700); g.fillText(Math.round(s.kmh), 512, 128); g.font = font(26, 500); g.fillStyle = '#93a0a8'; g.fillText('km/h', 512, 192);
-    g.font = font(24, 600); g.textAlign = 'left'; g.fillText(s.clock, 372, 32); g.textAlign = 'right'; g.fillText(s.temp + ' °C', 652, 32);
+    for (const d of [-1, 1]) { const on = s.ind === d && s.blink, X = (q) => 512 + d * q; g.fillStyle = on ? '#35e07a' : '#1c2227'; g.beginPath(); g.moveTo(X(142), 84); g.lineTo(X(118), 62); g.lineTo(X(118), 75); g.lineTo(X(98), 75); g.lineTo(X(98), 93); g.lineTo(X(118), 93); g.lineTo(X(118), 106); g.closePath(); g.fill(); } // irányjelző
+    g.fillStyle = '#93a0a8'; g.font = font(24, 600); g.textAlign = 'left'; g.fillText(s.clock, 372, 32); g.textAlign = 'right'; g.fillText(s.temp + ' °C', 652, 32);
     g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 2; g.beginPath(); g.moveTo(372, 216); g.lineTo(652, 216); g.stroke();
     // fokozat, megengedett sebesség, útvonal
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = font(50, 700); g.fillText(s.gear, 412, 256); g.fillStyle = '#fff'; g.beginPath(); g.arc(612, 256, 27, 0, 7); g.fill(); g.strokeStyle = '#d5202a'; g.lineWidth = 7; g.stroke(); g.fillStyle = '#111'; g.font = font(30, 800); g.fillText(s.limit, 612, 258);
@@ -422,13 +426,13 @@ export class Cockpit {
   _mirrors() {
     const P = new Parts();
     P.box(0.315, 0.09, 0.03, 0.014, DARK, { p: [0.02, 1.992, 1.462], r: [0.1, 0] }); P.cyl(0.011, 0.011, 0.1, DARK, { p: [0.015, 2.062, 1.505], r: [0.7, 0] }, 12); P.box(0.11, 0.05, 0.09, 0.02, DARK, { p: [0, 2.14, 1.58], r: [-0.6, 0] });
-    for (const s of [1, -1]) { const yaw = s * -0.36; P.box(0.235, 0.42, 0.075, 0.034, RUB, { f: frame(s * 1.175, 1.6, 1.96, yaw, 0) }); P.box(0.212, 0.395, 0.01, 0.005, PIANO, { p: [0, 0, 0.034], f: frame(s * 1.175, 1.6, 1.96, yaw, 0) }); P.beam([s * 0.97, 1.42, 1.98], [s * 1.12, 1.45, 1.98], 0.05, 0.06, 0.018, RUB, [0, 1, 0]); P.beam([s * 0.93, 1.38, 1.84], [s * 0.93, 1.38, 2.12], 0.03, 0.12, 0.012, RUB, [1, 0, 0]); }
+    for (const s of [1, -1]) { const F = () => frame(...MIR[s > 0 ? 'left' : 'right'], s * -0.36, 0); P.box(0.235, 0.42, 0.075, 0.034, RUB, { f: F() }); P.box(0.212, 0.395, 0.01, 0.005, PIANO, { p: [0, 0, 0.034], f: F() }); P.beam([s * 0.97, 1.42, 1.98], [s * 1.12, 1.45, 1.98], 0.05, 0.06, 0.018, RUB, [0, 1, 0]); P.beam([s * 0.93, 1.38, 1.84], [s * 0.93, 1.38, 2.12], 0.03, 0.12, 0.012, RUB, [1, 0, 0]); }
     this.g.add(P.mesh(cabinMat()));
-    const mm = (this.mirrorMat = new THREE.MeshBasicMaterial({ color: 0x55606a }));
-    const mir = (w, h, u0, u1, v0, v1, f) => { const p = new THREE.PlaneGeometry(w, h), uv = p.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, lerp(u0, u1, uv.getX(i)), lerp(v0, v1, uv.getY(i))); const m = new THREE.Mesh(p, mm); m.applyMatrix4(f); m.frustumCulled = false; this.g.add(m); };
+    this.mirrorMats = {}; const mir = (k, w, h, f) => { const u0 = 1, u1 = 0, v0 = 0, v1 = 1, mm = (this.mirrorMats[k] = new THREE.MeshBasicMaterial({ color: 0x55606a })); // a kép vízszintesen tükrözve kerül a lapra
+      const p = new THREE.PlaneGeometry(w, h), uv = p.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, lerp(u0, u1, uv.getX(i)), lerp(v0, v1, uv.getY(i))); const m = new THREE.Mesh(p, mm); m.applyMatrix4(f); m.frustumCulled = false; this.g.add(m); };
     const off = (f, z) => f.multiply(new THREE.Matrix4().makeTranslation(0, 0, z));
-    mir(0.292, 0.07, 0.72, 0.28, 0.2, 0.8, off(new THREE.Matrix4().compose(V(0.02, 1.992, 1.462), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.1, PI, 0, 'YXZ')), V(1, 1, 1)), 0.0165));
-    mir(0.196, 0.378, 0.32, 0.0, 0, 1, off(frame(1.175, 1.6, 1.96, -0.36, 0), 0.0405)); mir(0.196, 0.378, 1.0, 0.68, 0, 1, off(frame(-1.175, 1.6, 1.96, 0.36, 0), 0.0405));
+    mir('mid', 0.292, 0.07, off(new THREE.Matrix4().compose(V(0.02, 1.992, 1.462), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.1, PI, 0, 'YXZ')), V(1, 1, 1)), 0.0165));
+    mir('left', 0.196, 0.378, off(frame(...MIR.left, -0.36, 0), 0.0405)); mir('right', 0.196, 0.378, off(frame(...MIR.right, 0.36, 0), 0.0405));
   }
 
   /** Alacsony grafikánál egyszerűbb fényszámítás. */

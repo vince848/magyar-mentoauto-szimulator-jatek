@@ -26,9 +26,9 @@ export class CameraRig {
     if (cockpit) {
       const e = this._v.copy(EYE); e.x += clamp(d.v * d.yaw * 0.006, -0.05, 0.05); e.z -= clamp(d.ax * 0.006, -0.05, 0.05);
       amb.body.updateWorldMatrix(true, false); amb.body.localToWorld(e); c.position.copy(e);
-      amb.body.getWorldQuaternion(this._q); this._e.set(-(0.19 + this.ly * 0.7), Math.PI + clamp(this.lx, -1.9, 1.9) + d.steer * 0.22, 0); // a kamera -Z felé néz
+      amb.body.getWorldQuaternion(this._q); this._e.set(-(0.19 + this.ly * 0.7), Math.PI - 0.055 + clamp(this.lx, -1.9, 1.9) + d.steer * 0.22, 0); // a kamera -Z felé néz
       c.quaternion.copy(this._q).multiply(new THREE.Quaternion().setFromEuler(this._e));
-      this._set(asp < 1.2 ? 78 : 64 + sp * 0.12, 0.28);
+      this._set(clamp(Math.atan(1.13 / asp) * 114.6, 64, 78) + (asp < 1.2 ? 0 : sp * 0.1), 0.28); // a látómezőbe mindkét külső tükör beleférjen
     } else {
            this.h = this.h + wrapAngle(d.h - this.h) * (1 - Math.exp(-(2.6 + sp * 0.09) * dt));
       const a = this.h + this.lx + Math.PI, D = (11.8 + sp * 0.06) * (asp < 0.9 ? 1.3 : 1), H = 4.7 + this.ly * 7, ty = d.y + 1.95;

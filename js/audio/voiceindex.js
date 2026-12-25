@@ -1,5 +1,5 @@
 // A navigációs hang felvételeinek helye az audio/navi.mp3 fájlban: kulcs → [kezdő bájt, hossz bájtban, időtartam ms-ban].
-export const CLIPS = {
+export const CLIPS = { "ov-utk": [1942171, 12669, 2456], "ov-kanyar": [1954840, 14498, 2842], "ov-beteg": [1969338, 10710, 2087], 
   "d50": [0, 6661, 1275],
   "d100": [6661, 6139, 1174],
   "d200": [12800, 7314, 1409],

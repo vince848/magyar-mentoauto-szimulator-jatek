@@ -25,7 +25,8 @@ Ezután nyisd meg a kiírt címet (Python esetén `http://localhost:8000`). A Th
 | `W A S D` / nyilak | gáz, fék és tolatás, kormány |
 | `Szóköz` | kézifék |
 | `N` | riasztás fogadása |
-| `E` | sérült felvétele, beteg átadása, tankolás, mosás |
+| `Q` `E` | bal és jobb irányjelző (kanyar után magától kikapcsol) |
+| `X` | sérült felvétele, beteg átadása, tankolás, mosás |
 | `F` / `B` | sziréna / kék fény külön |
 | `G` | szirénahang váltása |
 | `H` | légkürt |

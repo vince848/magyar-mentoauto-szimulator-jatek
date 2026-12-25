@@ -133,6 +133,7 @@ export class Drive {
     };
     w.solids.query(this.x - R, this.z - R, this.x + R, this.z + R, test);
     w.treeSolids.query(this.x - R, this.z - R, this.x + R, this.z + R, test);
+    this._barriers(); this._posts();
     // országhatár: láthatatlan, rugalmas fal
     const g = w.geo, bd = g.borderDist(this.x, this.z), onRoad = nr && nr.d < nr.e.spec.half + 12;
     // a határhoz simuló utakon szabad a közlekedés, csak a határátkelő sorompója állít meg
@@ -150,6 +151,25 @@ export class Drive {
       this.gate = { d: bd, n: nx * sh + nz * ch };
       if (bd < 6) { this.x += nx * Math.min(1.5, 6 - bd); this.z += nz * Math.min(1.5, 6 - bd); this._sync(); this.bounce(nx, nz, 0, 0); }
     }
+  }
+
+  /** Szalagkorlát, táblák, oszlopok, kerítések: körönként mindig a legmélyebb érintkezés számít, így a korlát illesztésein sem akad el. */
+  _barriers() {
+    const w = this.world, sh = Math.sin(this.h), ch = Math.cos(this.h), R = 4;
+    for (let it = 0; it < 2; it++) for (const c of CIRCLES) {
+      const x = this.x + sh * c, z = this.z + ch * c; let best = null, kind = '';
+      w.barriers.query(x - R, z - R, x + R, z + R, (o) => { if (o.hl < 0.3 || Math.abs(o.y - this.y) > 4) return; const k = circleOBB(x, z, CR, o); if (k && (!best || k.depth > best.depth)) { best = k; kind = o.kind; } });
+      if (!best) continue; this.x += best.nx * best.depth; this.z += best.nz * best.depth; this._sync();
+      this.bounce(best.nx, best.nz, sh * c - best.nx * CR, ch * c - best.nz * CR, 0, 0, 1, kind);
+    }
+  }
+
+  /** Oszlopok: a kocsi teljes téglalapja számít, így az oldala mellett sem csúszhat bele egy tábla. */
+  _posts() {
+    const R = 4.2; this.world.barriers.query(this.x - R, this.z - R, this.x + R, this.z + R, (o) => {
+      if (o.hl >= 0.3 || Math.abs(o.y - this.y) > 4) return; const k = obbOverlap(this.obb, o); if (!k) return;
+      this.x -= k.nx * k.depth; this.z -= k.nz * k.depth; this._sync(); this.bounce(-k.nx, -k.nz, o.x - this.x, o.z - this.z, 0, 0, 1, o.kind);
+    });
   }
 
   /** Hídkorlát és alagútfal. */

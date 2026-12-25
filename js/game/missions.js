@@ -138,7 +138,7 @@ export class Missions {
     this.hooks.event('toBase');
   }
 
-  /** E gomb. */
+  /** X gomb. */
   act(pl) {
     if (!this.prompt || !this.prompt.ready) return false;
     if (this.state === 'toScene') { this._done(); this.state = 'loading'; this.t = 0; this._carry(pl, true); this.hooks.event('loading', this.job); return true; }
