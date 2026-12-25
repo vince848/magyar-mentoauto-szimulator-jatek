@@ -97,8 +97,7 @@ function road(g, r, cls) {
   if (cls === 'country') { line(0, 0.14, 4); line(-4.15, 0.16); line(4.15, 0.16); }
   if (cls === 'avenue') { line(-0.13, 0.12); line(0.13, 0.12); line(3.72, 0.13, 4); line(-3.72, 0.13, 4); }
   if (cls === 'highway') {
-    g.fillStyle = '#5d7044'; g.fillRect((spec.half - 0.75) * px, 0, 1.5 * px, SIZE);
-    speckle(g, r, 0, 0, 0, 0);
+    g.fillStyle = '#5a6140'; g.fillRect((spec.half - 0.75) * px, 0, 1.5 * px, SIZE); if (PHOTO[13]) { const c = toned(13, [98, 104, 66]); for (let k = 0; k < 6; k++) g.drawImage(c, 0, 0, SIZE * 0.75, SIZE, (spec.half - 0.75) * px, k * SIZE / 6, 1.5 * px, SIZE / 6 + 1); } for (const s of [-0.75, 0.75]) { g.fillStyle = 'rgba(60,52,40,.55)'; g.fillRect((spec.half + s - 0.09) * px, 0, 0.18 * px, SIZE); }
     for (const s of [-1, 1]) { line(s * 1.0, 0.2); line(s * 4.8, 0.16, 6); line(s * 8.7, 0.2); }
   }
   if (cls === 'tram') {

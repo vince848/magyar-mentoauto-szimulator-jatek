@@ -52,7 +52,7 @@ vec4 cabin(vec3 o, vec3 d, vec4 A, vec4 B, float id){
   for(int k=0;k<2;k++){ float s=k==0?x:-x;
     t=cbB(o,i,vec3(s,top-.7,A.x),vec3(.235,.44,.075),sh); if(t<b){ b=t; c=vec4(seat*sh,0.); }
     t=cbB(o,i,vec3(s,top-.17,A.x-.03),vec3(.125,.075,.045),sh); if(t<b){ b=t; c=vec4(seat*sh,0.); }
-    if(k==0||fract(id*7.3)>.62){ float u=k==0?id:id+.37; vec3 wear=mix(mix(vec3(.05,.07,.13),vec3(.20,.21,.22),step(.5,fract(u*3.1))),vec3(.24,.05,.05),step(.8,fract(u*11.3)));
+    if(id>=0.&&(k==0||fract(id*7.3)>.62)){ float u=k==0?id:id+.37; vec3 wear=mix(mix(vec3(.05,.07,.13),vec3(.20,.21,.22),step(.5,fract(u*3.1))),vec3(.24,.05,.05),step(.8,fract(u*11.3)));
       t=cbS(o,d,vec3(s,top-.62,A.x+.16),vec3(.225,.36,.13)); if(t>0.&&t<b){ b=t; c=vec4(wear*(.55+.6*(o.y+d.y*t-top+.8)),0.); }
       t=cbS(o,d,vec3(s,top-.2,A.x+.17),vec3(.088,.125,.105)); if(t>0.&&t<b){ b=t; vec3 p=o+d*t; c=vec4(p.y>top-.15||p.z<A.x+.14?mix(vec3(.035,.025,.02),vec3(.22,.14,.07),fract(u*5.)):vec3(.52,.35,.27),0.); } } }
   if(B.x<A.x-.75){ t=cbB(o,i,vec3(0.,top-.72,A.x-.92),vec3(A.w-.12,.42,.09),sh); if(t<b){ b=t; c=vec4(seat*sh,0.); } for(int k=0;k<2;k++){ t=cbB(o,i,vec3(k==0?x:-x,top-.24,A.x-.95),vec3(.12,.065,.04),sh); if(t<b){ b=t; c=vec4(seat*sh,0.); } } }
@@ -149,7 +149,7 @@ else {
 else {
   float dirt = (.16 + .5 * cId * cId) * smoothstep(.75, .22, vOp.y) * cN(vOp.zy * vec2(2.3, 5.) + cId * 30.) * (1. - gGl); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.19, .17, .145), dirt * gM.x);
   gLow = mix(.6, 1., smoothstep(.12, .55, vOp.y));
-  if (gGl > .5 && cL < .5) { vec4 k = cDist < 90. ? cabin(vOp, vOd, vCa, vCb, cId) : vec4(vec3(.03), .12); gOpen = k.a; diffuseColor.rgb = k.rgb * .2 * (1. - k.a); }
+  if (gGl > .5 && cL < .5) { vec4 k = cDist < 90. ? cabin(vOp, vOd, vCa, vCb, vSt.x < -.5 ? -1. - cId : cId) : vec4(vec3(.03), .12); gOpen = k.a; diffuseColor.rgb = k.rgb * .2 * (1. - k.a); }
 }
 #endif
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86,.9,.95), uSnow * smoothstep(.55, .95, vUpN.y) * .8 * (1. - gGl) * step(cL, 8.5));`)
@@ -163,14 +163,14 @@ if (cB > .5) { vec2 lp = fract(vec2(vOp.x + vOp.z, vOp.y * 1.2) * 22.) - .5; flo
 { float L = cL; vec3 c = diffuseColor.rgb; totalEmissiveRadiance += c * vec3(1., .8, .56) * uNight * mix(.05, .2, uCity) * (.45 + .55 * vUpN.y);
 if (gOpen > .01) { vec3 dv = normalize(vWp - cameraPosition); totalEmissiveRadiance += envAt(dv, .25) * street(dv, vWp, .12) * gOpen * vec3(.50, .56, .55); }
 if (L > .5 && L < 8.5) {
-  if (L < 1.5) totalEmissiveRadiance += vec3(1., .95, .84) * vSt.x * 2.6;
-  else if (L < 2.5) totalEmissiveRadiance += vec3(1., .02, .012) * (vSt.x * .42 + vSt.y * 1.35);
+  if (L < 1.5) totalEmissiveRadiance += vec3(1., .95, .84) * max(0., vSt.x) * 2.6;
+  else if (L < 2.5) totalEmissiveRadiance += vec3(1., .02, .012) * (max(0., vSt.x) * .42 + vSt.y * 1.35);
   else if (L < 3.5) totalEmissiveRadiance += vec3(1., .02, .012) * vSt.y * 1.5;
   else if (L < 4.5) totalEmissiveRadiance += vec3(1., .42, .03) * vSt.z * 2.4;
   else if (L < 5.5) totalEmissiveRadiance += vec3(1., .42, .03) * vSt.w * 2.4;
   else if (L < 6.5) totalEmissiveRadiance += c * 1.5;
   else if (L < 7.5) totalEmissiveRadiance += (c + .12) * vec3(1., .86, .62) * uNight * 1.5;
-  else totalEmissiveRadiance += vec3(.95, .98, 1.) * 1.25;
+  else totalEmissiveRadiance += vec3(.95, .98, 1.) * (vSt.x < -.5 ? 0. : 1.25); // -1: üres, parkoló autó
 } }`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
 vec3 cR = transformDirectionByInverseViewMatrix(reflect(-geometryViewDir, geometryNormal), viewMatrix); float cFar = smoothstep(25., 140., cDist);
@@ -215,11 +215,11 @@ export class Fleet {
       if (t) for (const [nm, v] of [['iCa', t.cab], ['iCb', t.cab2]]) { const a = new Float32Array(n * 4); for (let i = 0; i < n; i++) a.set(v, i * 4); g.setAttribute(nm, new THREE.InstancedBufferAttribute(a, 4)); }
       return m;
     };
-    for (const k in this.types) { const t = this.types[k], n = t.big ? 26 : k === 'super' ? 20 : 80; this.im[k] = [0, 1, 2].map((lod) => mk(t.make(lod), lod === 0 ? Math.min(n, 34) : n, lod < 2, this.mat, t)); }
-    this.wheels = {}; for (const k of ['alloy', 'multi', 'cover', 'truck']) this.wheels[k] = [mk(wheelGeometry(k), 200, true, wm), mk(wheelGeometry(k, true), 420, true, wm)];
+    for (const k in this.types) { const t = this.types[k], n = t.big ? 26 : k === 'super' ? 20 : 120; this.im[k] = [0, 1, 2].map((lod) => mk(t.make(lod), lod === 0 ? Math.min(n, 46) : n, lod < 2, this.mat, t)); }
+    this.wheels = {}; for (const k of ['alloy', 'multi', 'cover', 'truck']) this.wheels[k] = [mk(wheelGeometry(k), 320, true, wm), mk(wheelGeometry(k, true), 1000, true, wm)];
     // árnyékfoltok a kocsik alatt
     const sg = new THREE.PlaneGeometry(1, 1); sg.rotateX(-Math.PI / 2);
-    this.ao = localInstances(new THREE.InstancedMesh(sg, new THREE.MeshBasicMaterial({ map: shadowTexture(), color: 0x000000, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), max + 40)); this.ao.instanceMatrix.setUsage(D); this.ao.count = 0; this.ao.frustumCulled = false; this.ao.renderOrder = 1; this.ao.cap = max + 40; scene.add(this.ao);
+    this.ao = localInstances(new THREE.InstancedMesh(sg, new THREE.MeshBasicMaterial({ map: shadowTexture(), color: 0x000000, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), max + 260)); this.ao.instanceMatrix.setUsage(D); this.ao.count = 0; this.ao.frustumCulled = false; this.ao.renderOrder = 1; this.ao.cap = max + 260; scene.add(this.ao);
     this.all = [...Object.values(this.im).flat(), ...Object.values(this.wheels).flat()];
     this._m = new THREE.Matrix4(); this._b = new THREE.Matrix4(); this._w = new THREE.Matrix4(); this._e = new THREE.Euler(0, 0, 0, 'YXZ'); this._q = new THREE.Quaternion(); this._p = new THREE.Vector3(); this._s = new THREE.Vector3(1, 1, 1); this._c = new THREE.Color(); this._cols = new Map();
   }

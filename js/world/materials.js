@@ -21,7 +21,7 @@ const VERT_MAIN = /* glsl */ `
 #endif
 `;
 
-function patch(mat, key, { vPars = '', vBegin = '', vMain = '', fPars = '', color = '', rough = '', emissive = '', normal = '', ambient = '' }) {
+export function patch(mat, key, { vPars = '', vBegin = '', vMain = '', fPars = '', color = '', rough = '', emissive = '', normal = '', ambient = '' }) {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_PARS + vPars).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + vBegin).replace('#include <project_vertex>', '#include <project_vertex>\n' + VERT_MAIN + vMain);
@@ -114,7 +114,7 @@ export function initMaterials() {
         float h = h21(cell+vSeed*37.7), h2 = h21(cell*1.7+vSeed*11.3);
         float on = step(shop?.35:.66, h);
         vec3 c = mix(vec3(1.,.72,.38), vec3(.85,.93,1.), step(.8,h2));
-        totalEmissiveRadiance += c*on*gWin*uNight*(shop?.18+tx.rgb*1.1:gLay>26.5 ? .12+tx.rgb*1.5 : vec3(.3+.6*h2));
+        totalEmissiveRadiance += c*on*gWin*uNight*(shop?.05+tx.rgb*.85:gLay>26.5 ? .12+tx.rgb*1.5 : vec3(.3+.6*h2));
       }
       if (vSeed>90.) totalEmissiveRadiance += diffuseColor.rgb*(vSeed<100. ? vSeed-90. : (vSeed-100.)*uNight); // 90+: mindig világít, 100+: éjjel`,
   });

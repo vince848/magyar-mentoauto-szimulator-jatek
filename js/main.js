@@ -9,6 +9,9 @@ import { QUALITY } from './config.js';
 import { loadFlora } from './world/flora.js';
 import { initMaterials, setDetail, U } from './world/materials.js';
 import { loadSurfaces } from './world/textures.js';
+import { AoPass } from './core/ao.js';
+import { Parked } from './world/utcakep.js';
+import { Walkers } from './world/jarokelok.js';
 import { World } from './world/world.js';
 import { Weather } from './world/weather.js';
 import { Ambulance } from './vehicles/ambulance.js';
@@ -53,7 +56,7 @@ class Game {
     this.weather = new Weather(this.scene, r, this.camera);
     this.hud.progress(0.72, 'Járművek…'); await new Promise((q) => setTimeout(q, 0));
     this.amb = new Ambulance(this.scene); this.drive = new Drive(this.world);
-    this.traffic = new Traffic(this.world, this.scene, 300); this.trams = new Trams(this.world, this.scene); this.traffic.trams = this.trams; this.trains = new Trains(this.world, this.scene);
+    this.traffic = new Traffic(this.world, this.scene, 300); this.trams = new Trams(this.world, this.scene); this.traffic.trams = this.trams; this.world.carTypes = this.traffic.types; this.parked = this.traffic.parked = new Parked(this.world); this.walkers = new Walkers(this.world, this.scene); this.trains = new Trains(this.world, this.scene);
     this.voice = new Voice(); this.nav = new Navigation(this.world.net, this.voice); this.eco = new Economy();
     this.service = new Service(this.scene, this.world, this.eco, { event: (e, d) => this.event(e, d) });
     this.missions = new Missions(this.scene, this.world, this.nav, this.eco, { weather: () => this.opt.weather, event: (e, d) => this.event(e, d) }, this.traffic);
@@ -121,12 +124,12 @@ class Game {
   }
   autoLights() { this.amb.head = this.opt.time === 'ejszaka' || this.opt.weather !== 'tiszta'; }
   applyQuality() {
-    const q = (this.q = QUALITY[this.opt.quality]); this.res = this.vk = 0; this.stuck = {}; this.trial = null; this.raised = this.noUp = false; this.weather.setShadow(q.shadow); this.world.flora.set(q.leaf, q.grass); this.traffic.target = q.cars; this.missions.scope = this.opt.scope;
+    const q = (this.q = QUALITY[this.opt.quality]); this.res = this.vk = 0; this.stuck = {}; this.trial = null; this.raised = this.noUp = false; this.weather.setShadow(q.shadow); this.world.flora.set(q.leaf, q.grass); this.traffic.target = q.cars; this.traffic.parkRange = q.parked; this.walkers.set(q.people); this.missions.scope = this.opt.scope;
     setDetail(this.opt.quality !== 'low'); this.amb.mirrors.resize(q.mirror, q.shadow ? 4 : 0); this.amb.inside.simple(this.opt.quality === 'low');
-    if (this.composer) { this.composer.dispose(); this.composer = null; }
+    if (this.composer) { for (const p of this.composer.passes) if (p.dispose) p.dispose(); this.composer.dispose(); this.composer = null; }
     if (q.bloom || !this.direct) {
-      const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); this.composer = new EffectComposer(this.renderer, rt);
-      this.composer.addPass(new RenderPass(this.scene, this.camera)); this.bloom = null;
+      const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: q.bloom ? new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) : null }); this.composer = new EffectComposer(this.renderer, rt);
+      this.composer.addPass(new RenderPass(this.scene, this.camera)); this.bloom = null; if (q.bloom) this.composer.addPass(new AoPass(this.camera));
       if (q.bloom) {
         const b = (this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.32, 0.5, 1.0)), m = b.materialHighPassFilter; this.composer.addPass(b);
         // egyetlen kiugróan fényes vagy hibás képpont se tudjon az egész képen felvillanni
@@ -289,6 +292,12 @@ class Game {
     if (nr) { const { x, z } = this.drive, t = nr.e.town || [nr.e.a.town, nr.e.b.town].find((q) => q && Math.hypot(q.center.x - x, q.center.z - z) < 280); this.street = (nr.e.name || (nr.e.cls === 'ramp' ? 'Összekötő út' : 'Névtelen út')) + (t && !nr.e.name.includes(t.name) ? `, ${t.name}` : ''); }
   }
 
+  /** Járókelők és parkoló autók; a helyszín és az úton lévő akadályok környéke szabad marad. */
+  _street(dt) {
+    const d = this.drive, w = this.weather.cur, j = this.missions.job, Z = (this._clearZ ||= []); Z.length = 0; if (j && j.x !== undefined) Z.push({ x: j.x, z: j.z, r: 34 }, { x: j.px ?? j.x, z: j.pz ?? j.z, r: 30 });
+    const A = this.missions.actors; if (A) Z.push({ x: A.x, z: A.z, r: 34 }); for (const v of this.traffic.events.list) Z.push({ x: v.x, z: v.z, r: 30 });
+    this.parked.update(dt, d.x, d.z, Z, this.q.parked); this.walkers.update(dt, d, this.weather.night, Math.max(w.rain, w.flakes * 0.6));
+  }
   _visual(dt) {
     const { drive: d, amb, weather: w } = this, c = w.cur; U.uTime.value += dt; U.uFade.value = this.cockpit ? 0 : 1; U.uFA.value.set(this.camera.position.x, this.camera.position.z); U.uFB.value.set(d.x, d.z);
     amb.root.position.set(d.x, d.y, d.z); amb.root.rotation.set(-d.gPitch, d.h, d.gRoll, 'YXZ');
@@ -308,13 +317,14 @@ class Game {
   tick(dt) {
     const s = this.state, { drive: d, world, weather: w } = this; this.frame++; moveOrigin(d.x, d.z);
     if (s === 'play') this.step(dt); else if (s === 'menu') { this._pl(dt); this._rails(dt); this.traffic.update(dt, d); world.signals.update(dt, d.x, d.z); d.rpm = 0.8; }
+    if (s !== 'pause' && s !== 'map') this._street(dt);
     const live = s !== 'map';
     this._visual(s === 'pause' ? 0 : dt);
     if (s === 'menu') this.rig.menu(dt, world.station, d); else if (live) this.rig.update(dt, d, this.amb, this.cockpit, this.service);
     const cam = this.camera, sp = Math.max(1, Math.hypot(d.vx, d.vz)); world.stream(d.x, d.z, this.view * Math.min(1, w.cur.fog + 0.3), this.q, 3, d.vx / sp, d.vz / sp);
     w.update(dt, this._f || (this._f = new THREE.Vector3()), this._vel || (this._vel = new THREE.Vector3()), d.inTunnel, this.cockpit); this._f.set(d.x + Math.sin(d.camH || d.h) * 45, d.y, d.z + Math.cos(d.camH || d.h) * 45); this._vel.set(d.vx, 0, d.vz);
     world.updateLabels(cam); const lights = w.night > 0.25 || w.cur.rain > 0.4 || w.cur.flakes > 0.4 || this.opt.weather === 'kod';
-    this.traffic.draw(cam, this.cockpit && this.amb.mirrors.on, w.night, lights); this.trams.draw(cam, this.view, w.night); this.trains.draw(cam, this.view, w.night); this.audio.train(this.trains.nearest, s === 'pause' ? 0 : this.trains.nearSpeed);
+    this.traffic.draw(cam, this.cockpit && this.amb.mirrors.on, w.night, lights); this.walkers.draw(cam, this.cockpit && this.amb.mirrors.on); this.trams.draw(cam, this.view, w.night); this.trains.draw(cam, this.view, w.night); this.audio.train(this.trains.nearest, s === 'pause' ? 0 : this.trains.nearSpeed);
     this.audio.update(dt, { running: s === 'play' || s === 'menu', rpm: d.rpm, throttle: d.throttle, speed: Math.abs(d.v), slip: d.slip, ground: d.surface === 'ground', snow: w.cur.snow, wet: w.cur.wet, rain: w.cur.rain, wind: w.cur.wind, siren: this.amb.siren && s === 'play', horn: this.horn && s === 'play', wash: !!this.service.job && this.service.job.kind === 'wash' && s === 'play', pump: !!this.service.job && this.service.job.kind === 'fuel' && s === 'play', cockpit: this.cockpit, tunnel: d.inTunnel, city: this.city });
     if (s === 'play') this.hud.update(dt, this); else if (s === 'map') this.hud.drawBig(this);
   }

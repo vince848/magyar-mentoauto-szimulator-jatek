@@ -159,8 +159,8 @@ function bays(b) {
 }
 function shopFront(gb, b, base, h, col) {
   const q = new Pen(gb, b.x, b.z, b.y, b.fx, b.fz, b.seed), B = bays(b), X = b.hl, D = b.hw, w = (X * 2) / B.length, y0 = base - b.y, fac = b.t === 'ecl' ? b.layer : L.ECL_A, P = (u, f, y) => q.P(u, f, y); if (y0 < -0.01) q.box(-X, X, -D, D, y0, 0, L.STONE, rgb(0xb5aa98), { noTop: true });
-  B.forEach((k, i) => { const u = -X + i * w, r = k < 0 ? [(i % 2) / 4, 0, (i % 2) / 4 + 0.25, 0.25] : [(k % 2) / 2, 0, (k % 2) / 2 + 0.5, 1]; gb.quad(P(u, D, 0), P(u + w, D, 0), P(u + w, D, h), P(u, D, h), k < 0 ? fac : shopLayer(k), col, r, b.seed + i * 1.7); });
-  for (const [a, c, n] of [[[X, D], [X, -D], Math.round(D / 1.7)], [[X, -D], [-X, -D], Math.round(X / 1.7)], [[-X, -D], [-X, D], Math.round(D / 1.7)]]) gb.quad(P(a[0], a[1], 0), P(c[0], c[1], 0), P(c[0], c[1], h), P(a[0], a[1], h), fac, col, [0, 0, n / 4, 0.25], b.seed + n);
+  B.forEach((k, i) => { const u = -X + i * w, r = k < 0 ? [(i % 2) / 4, 0.25, (i % 2) / 4 + 0.25, 0.5] : [(k % 2) / 2, 0, (k % 2) / 2 + 0.5, 1]; gb.quad(P(u, D, 0), P(u + w, D, 0), P(u + w, D, h), P(u, D, h), k < 0 ? fac : shopLayer(k), col, r, b.seed + i * 1.7); });
+  for (const [a, c, n] of [[[X, D], [X, -D], Math.round(D / 1.7)], [[X, -D], [-X, -D], Math.round(X / 1.7)], [[-X, -D], [-X, D], Math.round(D / 1.7)]]) gb.quad(P(a[0], a[1], 0), P(c[0], c[1], 0), P(c[0], c[1], h), P(a[0], a[1], h), fac, col, [0, 0.25, n / 4, 0.5], b.seed + n);
 }
 
 const facUV = (bay, fh) => (w, h) => [0, 0, Math.max(1, Math.round(w / bay)) / 4, Math.max(1, Math.round(h / fh)) / 4];

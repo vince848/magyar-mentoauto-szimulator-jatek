@@ -619,6 +619,7 @@ export class Traffic {
       for (const f of [1, -1]) { const o = f > 0 ? c : back, s = Math.sin(o.hd), q = Math.cos(o.hd), L = f * ((f > 0 ? c.l / 2 : bl2) + 0.06), W = c.w * L0[1], y = o.y + L0[0] + Math.tan(o.pitch) * L, ex = o.x - cx, ez = o.z - cz, face = -(ex * s + ez * q) * f / (Math.hypot(ex, ez) || 1); if (face < 0.05) continue; const k = face * lerp(0.55, 1, night), r = f > 0 ? 1 : c.brake ? 1 : 0.4;
         for (const l of [W, -W]) { const i = ng * 3; this.gp[i] = o.x - ORIGIN.x + s * L + q * l; this.gp[i + 1] = y; this.gp[i + 2] = o.z - ORIGIN.z + q * L - s * l; this.gc[i] = r * k; this.gc[i + 1] = (f > 0 ? 0.93 : 0.05) * k; this.gc[i + 2] = (f > 0 ? 0.76 : 0.02) * k; ng++; } }
     }
+    if (this.parked) this.parked.draw(F, cx, cz, fx, fz, all, this.parkRange || 160);
     F.end();
     this.pools.count = np; this.pools.visible = np > 0; if (np) this.pools.instanceMatrix.needsUpdate = true; this.poolMat.opacity = 0.34 * night;
     this.glow.visible = ng > 0; this.glow.geometry.setDrawRange(0, ng); if (ng) { this.glow.geometry.attributes.position.needsUpdate = true; this.glow.geometry.attributes.color.needsUpdate = true; }

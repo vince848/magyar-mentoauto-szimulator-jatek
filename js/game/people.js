@@ -12,6 +12,7 @@ export class Body {
   _v(p, n, c) { this.P.push(p.x, p.y, p.z); this.N.push(n.x, n.y, n.z); this.K.push(c.r, c.g, c.b); return this.P.length / 3 - 1; }
   /** Pontokon átfutó cső. pts: [Vector3], r: [[oldalra, előre]] vagy szám; fw: „előre” irány a keresztmetszethez; cols: szakaszonkénti szín. */
   tube(pts, r, col, { fw = V(0, 0, 1), n = 10, caps = true } = {}) {
+    if (Body.q < 1) { const r0 = Array.isArray(r[0]) ? r[0][0] : r[0]; if (r0 < 0.012) return this; n = Math.max(5, Math.round(n * Body.q)); }
     const m = pts.length, rows = [], F = [];
     for (let i = 0; i < m; i++) { const t = pts[Math.min(m - 1, i + 1)].clone().sub(pts[Math.max(0, i - 1)]).normalize(), s = new THREE.Vector3().crossVectors(fw, t); if (s.lengthSq() < 1e-4) s.crossVectors(V(1, 0, 0), t); s.normalize(); F.push([s, new THREE.Vector3().crossVectors(t, s).normalize(), t]); }
     const R = (i) => (Array.isArray(r[i]) ? r[i] : [r[i], r[i]]), cc = (i) => C(Array.isArray(col) ? col[Math.min(i, col.length - 1)] : col), split = Array.isArray(col);
@@ -23,6 +24,7 @@ export class Body {
   }
   /** Ellipszoid saját tengelyekkel; clip(u): csak a kijelölt rész marad (u: egységgömb pontja). */
   ball(c, rx, ry, rz, col, { m = null, n = 14, clip = null } = {}) {
+    if (Body.q < 1) { if (Body.q < 0.6 && rx < 0.02) return this; n = Math.max(5, Math.round(n * Body.q)); }
     const k = C(col), h = Math.ceil(n * 0.7), g = []; for (let j = 0; j <= h; j++) for (let i = 0; i <= n; i++) { const a = (j / h) * 3.1416, b = (i / n) * 6.2832, u = V(Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)), p = V(u.x * rx, u.y * ry, u.z * rz), nn = V(u.x / rx, u.y / ry, u.z / rz).normalize(); if (m) { p.applyMatrix4(m); nn.transformDirection(m); } g.push([this._v(p.add(c), nn, k), u]); }
     for (let j = 0; j < h; j++) for (let i = 0; i < n; i++) { const a = g[j * (n + 1) + i], b = g[j * (n + 1) + i + 1], d = g[(j + 1) * (n + 1) + i], e = g[(j + 1) * (n + 1) + i + 1]; if (clip && !(clip(a[1]) && clip(b[1]) && clip(d[1]) && clip(e[1]))) continue; this.I.push(a[0], b[0], d[0], b[0], e[0], d[0]); }
     return this;
@@ -32,6 +34,9 @@ export class Body {
   build(mat4 = null) { const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(this.P, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(this.N, 3)); o.setAttribute('color', new THREE.Float32BufferAttribute(this.K, 3)); o.setIndex(this.I); if (mat4) o.applyMatrix4(mat4); return o; }
   mesh(mat4 = null) { const m = new THREE.Mesh(this.build(mat4), M.prop); m.castShadow = m.receiveShadow = true; return m; }
 }
+
+/** Részletesség: 1 alatt kevesebb háromszögből áll a test (a távolabbi járókelőkhöz). */
+Body.q = 1;
 
 /** Testhelyzetek: ízületek a [bal, jobb] oldalra. A fekvő helyzet állva van megadva, a végén dől le. */
 const STAND = { pel: [0, 0.95, 0], chest: [0, 1.27, 0], neck: [0, 1.47, -0.005], hip: 0.09, knee: [[0.1, 0.5, 0.02], [-0.1, 0.5, 0.02]], ank: [[0.105, 0.085, -0.02], [-0.105, 0.085, -0.02]], toe: [0.02, -0.02, 1], elb: [[0.265, 1.13, -0.03], [-0.265, 1.13, -0.03]], wr: [[0.28, 0.87, 0.05], [-0.28, 0.87, 0.05]], head: [0, 0, 0] };

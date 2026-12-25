@@ -18,6 +18,7 @@ import { PARKS, placeBuildings, buildingPlacer, emitBuilding } from './buildings
 import { listLandmarks, listRealLandmarks, emitLandmark, emitBridge, emitPortal } from './landmarks.js';
 import { lampGeometry, scatterTrees, scatterLamps } from './props.js';
 import { planYard } from './houses.js';
+import { planStreet } from './utcakep.js';
 import { Flora } from './flora.js';
 import { Signals } from './signals.js';
 import { RoadSigns } from './signs.js';
@@ -136,7 +137,7 @@ export class World {
     return best;
   }
   *_cellSteps(c) {
-    c.busy = true; const gb = new GeoB(); for (const b of c.list) { emitBuilding(SINK, b, gb); yield; }
+    c.busy = true; const gb = new GeoB(); for (const b of c.list) { if (b.emit) b.emit(gb); else emitBuilding(SINK, b, gb); yield; }
     const g = gb.build(c.x, c.z); yield; c.busy = false; if (!g) { c.list = []; this.cells.forEach((v, k) => { if (v === c) this.cells.delete(k); }); return; }
     const m = new THREE.Mesh(g, M.static); m.castShadow = m.receiveShadow = true; m.visible = false; m.position.set(c.x, 0, c.z); m.updateMatrixWorld(true); m.matrixAutoUpdate = false; c.mesh = m; this.liveCells.add(c); this.scene.add(m);
   }
@@ -325,6 +326,8 @@ export class World {
       t.night = [pools, glow]; pools.visible = glow.visible = U.uNight.value > 0.3;
       grp.add(poles, heads, pools, glow);
     }
+    // parkoló autók, utcabútor
+    if (!t.street && this.carTypes) { t.street = true; t.list0 = trees; yield; const st = planStreet(this, t, this.carTypes); t.cars = st.cars; for (const q of st.items) this._cell(q, t); t.list0 = null; yield; }
     t.group = grp; t.state = 2; this.live.add(t); t.solid = true; t.list = trees; this.rev++;
     grp.position.set(t.cx, 0, t.cz); grp.updateMatrixWorld(true); grp.traverse((m) => { m.matrixAutoUpdate = false; });
     this.scene.add(grp);

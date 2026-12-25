@@ -19,9 +19,9 @@ export const ROAD = {
 };
 
 export const QUALITY = {
-  low:    { label: 'Alacsony', view: 620,  pixel: 0.8, maxPx: 1.3e6, shadow: 0,    trees: 0.75, leaf: 30, fine: 45,  grass: 0, bloom: false, mirror: 112, cars: 58 },
-  medium: { label: 'Közepes',  view: 950,  pixel: 1.0, maxPx: 2.1e6, shadow: 1536, trees: 1.0, leaf: 38, fine: 100, grass: 23, bloom: false, mirror: 192, cars: 105 },
-  high:   { label: 'Magas',    view: 1350, pixel: 1.5, maxPx: 3.2e6, shadow: 2048, trees: 1.15, leaf: 52, fine: 150, grass: 30, bloom: true,  mirror: 300, cars: 132 },
+  low:    { label: 'Alacsony', view: 620,  pixel: 0.8, maxPx: 1.3e6, shadow: 0,    trees: 0.75, leaf: 30, fine: 45,  grass: 0, bloom: false, mirror: 112, cars: 58, parked: 75, people: 12 },
+  medium: { label: 'Közepes',  view: 950,  pixel: 1.0, maxPx: 2.1e6, shadow: 1536, trees: 1.0, leaf: 38, fine: 100, grass: 23, bloom: false, mirror: 192, cars: 105, parked: 130, people: 32 },
+  high:   { label: 'Magas',    view: 1350, pixel: 1.5, maxPx: 3.2e6, shadow: 2048, trees: 1.15, leaf: 52, fine: 150, grass: 30, bloom: true,  mirror: 300, cars: 132, parked: 175, people: 46 },
 };
 
 export const WEATHER = {

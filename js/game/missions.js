@@ -99,7 +99,7 @@ export class Missions {
 
   /** Van-e fa, lámpa vagy tábla a sérült helyén, az út bármelyik oldalán? */
   _tight(e, s, only) {
-    const w = this.world, side = e.spec.half + (e.spec.walk ? 1.5 : 2.2), hit = (o, x, z, r) => (circleOBB(x, z, r, o) ? true : undefined);
+    const w = this.world, side = e.spec.half + (e.spec.walk ? 1.5 : 2.2), hit = (o, x, z, r) => (o.kind !== 'car' && circleOBB(x, z, r, o) ? true : undefined);
     for (const dir of only ? [only] : e.ow ? [1] : [1, -1]) for (const [a, r] of [[0, 1.5], [2.2, 0.8]]) { const p = w.net.pose(e, dir, (dir === 1 ? s : e.len - s) + a, side); for (const g of [w.treeSolids, w.solids, w.barriers]) if (g.query(p.x - r, p.z - r, p.x + r, p.z + r, (o) => hit(o, p.x, p.z, r))) return true; }
     return false;
   }

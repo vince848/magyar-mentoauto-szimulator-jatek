@@ -158,7 +158,7 @@ export class Drive {
     const w = this.world, sh = Math.sin(this.h), ch = Math.cos(this.h), R = 4;
     for (let it = 0; it < 2; it++) for (const c of CIRCLES) {
       const x = this.x + sh * c, z = this.z + ch * c; let best = null, kind = '';
-      w.barriers.query(x - R, z - R, x + R, z + R, (o) => { if (o.hl < 0.3 || Math.abs(o.y - this.y) > 4) return; const k = circleOBB(x, z, CR, o); if (k && (!best || k.depth > best.depth)) { best = k; kind = o.kind; } });
+      w.barriers.query(x - R, z - R, x + R, z + R, (o) => { if (o.hl < 0.3 || o.off || Math.abs(o.y - this.y) > 4) return; const k = circleOBB(x, z, CR, o); if (k && (!best || k.depth > best.depth)) { best = k; kind = o.kind; } });
       if (!best) continue; this.x += best.nx * best.depth; this.z += best.nz * best.depth; this._sync();
       this.bounce(best.nx, best.nz, sh * c - best.nx * CR, ch * c - best.nz * CR, 0, 0, 1, kind);
     }
@@ -167,7 +167,7 @@ export class Drive {
   /** Oszlopok: a kocsi teljes téglalapja számít, így az oldala mellett sem csúszhat bele egy tábla. */
   _posts() {
     const R = 4.2; this.world.barriers.query(this.x - R, this.z - R, this.x + R, this.z + R, (o) => {
-      if (o.hl >= 0.3 || Math.abs(o.y - this.y) > 4) return; const k = obbOverlap(this.obb, o); if (!k) return;
+      if (o.hl >= 0.3 || o.off || Math.abs(o.y - this.y) > 4) return; const k = obbOverlap(this.obb, o); if (!k) return;
       this.x -= k.nx * k.depth; this.z -= k.nz * k.depth; this._sync(); this.bounce(-k.nx, -k.nz, o.x - this.x, o.z - this.z, 0, 0, 1, o.kind);
     });
   }
