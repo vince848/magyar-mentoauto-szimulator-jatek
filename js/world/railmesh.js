@@ -1,6 +1,7 @@
 // Vasúti pálya geometriája: zúzottkő, talpfák, sínek, felsővezeték, vasúti hidak, állomási csarnokok és az útátjárók álló részei.
 import { L } from './textures.js';
 import { rgb } from './geobuilder.js';
+import { HALL, HW } from './railway.js';
 import { makeOBB, lerp } from '../core/utils.js';
 
 const BALLAST = rgb(0x8c857b), SLEEPER = rgb(0x6d675f), TOP = rgb(0xb4babd), SIDE = rgb(0x5f4a3b), PANEL = rgb(0x55585a), DECK = rgb(0x7d8582), POLE = rgb(0x7b8486), WIRE = rgb(0x2c3033);
@@ -71,7 +72,6 @@ export function emitCrossing(gb, c) {
 /** A lámpák helye: két piros felül, fehér alul (a színezést a trains.js végzi). */
 export const gateLamps = (g) => { const mx = g.x - g.tx * 0.9 - g.tz * 0.35, mz = g.z - g.tz * 0.9 + g.tx * 0.35, fx = mx - g.tx * 0.145, fz = mz - g.tz * 0.145; g.rot = Math.atan2(-g.tx, -g.tz); return (g.lamps = [[-0.24, 2.44], [0.24, 2.44], [0, 2.1]].map(([r, h]) => ({ x: fx - g.tz * r, y: g.y + h, z: fz + g.tx * r }))); };
 
-const HALL = 34, HW = 4.6;
 /** Végállomási csarnok a vonal végén: ebből indulnak és ide érkeznek a szerelvények. */
 export function emitHall(gb, l, k) {
   const d = k ? 1 : -1, x = l.X[k], z = l.Z[k], y = l.Y[k], tx = l.TX[k] * d, tz = l.TZ[k] * d, at = (f, r) => [x + tx * f - tz * r, z + tz * f + tx * r], mid = at(2 + HALL / 2, 0), H = 8.2, dark = rgb(0x2a2b2d);
@@ -82,6 +82,7 @@ export function emitHall(gb, l, k) {
   gb.box(mid[0], y + H - 0.4, mid[1], HALL / 2, HW, y + H - 0.1, tx, tz, L.PLAIN, dark, { bottom: true });
   gb.roof(mid[0], y + H, mid[1], HALL / 2, HW, 2.6, tx, tz, 0.05, L.TILE, rgb(0xe0c8b8), 0.6, YELLOW);
 }
+export const hallAreas = (l) => [0, l.n].map((k) => { const d = k ? 1 : -1, tx = l.TX[k] * d, tz = l.TZ[k] * d; return makeOBB(l.X[k] + tx * (2 + HALL / 2), l.Z[k] + tz * (2 + HALL / 2), HALL / 2 + 1, HW + 1, tx, tz); });
 export function hallWalls(l) {
   const out = [];
   for (const k of [0, l.n]) {

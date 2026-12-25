@@ -44,7 +44,7 @@ export function placeBuildings(net, geo, reserved) {
     let lo = Infinity, hi = -Infinity;
     for (const [a, b] of pts) {
       const qx = x + p.tx * a * (w / 2) + vx * b * (dep / 2), qz = z + p.tz * a * (w / 2) + vz * b * (dep / 2);
-      if (!net.isClear(qx, qz, 0.05, e)) return false;
+      if (!net.isClear(qx, qz, house ? 1.1 : 0.05)) return false;
       if (geo.shoreAt(qx, qz) < 5 || geo.borderDist(qx, qz) < 15) return false;
       if (net.nearest(qx, qz, 16, null, (q) => q.cls === 'highway' && q !== e)) return false;
       const h = geo.groundAt(qx, qz);

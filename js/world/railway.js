@@ -4,6 +4,7 @@ import { clamp, lerp, SpatialHash, makeOBB } from '../core/utils.js';
 import { segDist } from './geography.js';
 
 const STEP = 8;
+export const HALL = 34, HW = 4.6; // a végállomás csarnokának hossza és fél szélessége
 export const RAIL_HALF = 2.6;          // a zúzottkő ágyazat fél szélessége
 export const BAR = 9.5;                // a sorompó távolsága a vágánytengelytől az út mentén
 
@@ -22,11 +23,18 @@ function smooth(pts) {
   out.push(pts[pts.length - 1]); return out;
 }
 
+/** A végállomás csarnoka nem érhet útra: a vonal addig rövidül, amíg a csarnok helye szabad. */
+function trimEnds(q, net) {
+  const free = (p, o) => { const l = Math.hypot(p[0] - o[0], p[1] - o[1]) || 1, tx = (p[0] - o[0]) / l, tz = (p[1] - o[1]) / l; for (let f = 0; f <= HALL + 6; f += 4) for (const r of [-HW - 2, 0, HW + 2]) if (!net.roadClear(p[0] + tx * f - tz * r, p[1] + tz * f + tx * r, 1)) return false; return true; };
+  for (const end of [0, 1]) { if (end) q.reverse(); let i = 0; while (i < q.length * 0.2 && i < 70 && !free(q[i], q[i + 2])) i++; if (free(q[i], q[i + 2])) q.splice(0, i); if (end) q.reverse(); }
+  return q;
+}
+
 export class Railway {
   constructor(net, geo) {
     this.net = net; this.geo = geo; this.crossings = [];
     this.lines = RAILS.map((r, id) => {
-      const q = smooth(r.p), cum = [0];
+      const q = trimEnds(smooth(r.p), net), cum = [0];
       for (let i = 1; i < q.length; i++) cum.push(cum[i - 1] + Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]));
       const len = cum[cum.length - 1], n = Math.round(len / STEP), X = new Float32Array(n + 1), Z = new Float32Array(n + 1), TX = new Float32Array(n + 1), TZ = new Float32Array(n + 1);
       for (let i = 0, k = 0; i <= n; i++) { const s = (len * i) / n; while (k < cum.length - 2 && cum[k + 1] < s) k++; const t = clamp((s - cum[k]) / (cum[k + 1] - cum[k] || 1), 0, 1); X[i] = lerp(q[k][0], q[k + 1][0], t); Z[i] = lerp(q[k][1], q[k + 1][1], t); }

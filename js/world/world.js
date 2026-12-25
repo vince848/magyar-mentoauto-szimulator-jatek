@@ -5,7 +5,7 @@ import { WORLD } from './mapdata.js';
 import { Geography, NX, NZ } from './geography.js';
 import { RoadNet } from './roadnet.js';
 import { Railway } from './railway.js';
-import { emitRail, emitCrossing, emitHall, hallWalls } from './railmesh.js';
+import { emitRail, emitCrossing, emitHall, hallWalls, hallAreas } from './railmesh.js';
 import { GeoB, rgb } from './geobuilder.js';
 import { stations, emitStrip, emitNode, resolveTrams, railPieces } from './roadmesh.js';
 import { placeLots, finishLot, lotStrip, emitLot, lotObstacles, lotPoint, SERVICE } from './lots.js';
@@ -58,7 +58,7 @@ export class World {
     net.extendTunnels();
     await step(0.48, 'Városok, házak…');
     this.landmarks = listLandmarks(net, this.lots);
-    const reserved = [...this.lots.map((l) => l.obb), ...this.landmarks.map((l) => l.obb)];
+    const reserved = [...this.lots.map((l) => l.obb), ...this.landmarks.map((l) => l.obb), ...rail.lines.flatMap(hallAreas)];
     const b = placeBuildings(net, geo, reserved);
     this.buildings = b.list;
     const add = (o) => this.solids.insert(o, o.x - o.r, o.z - o.r, o.x + o.r, o.z + o.r);

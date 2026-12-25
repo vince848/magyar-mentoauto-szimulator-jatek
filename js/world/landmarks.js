@@ -265,12 +265,16 @@ export function emitBridge(gb, net, e) {
       const k = s < s0 ? -1 : 1; gb.box(a[0] + p.tx * 1.5 * k, p.y + 3.2, a[2] + p.tz * 1.5 * k, 0.7, 0.7, p.y + 4.9, p.tx, p.tz, L.PLAIN, rgb(0xb9ad95));
     }
   } else if (type === 'erzsebet') {
-    for (const t of [0.04, 0.96]) {
+    for (const t of [0.08, 0.92]) {
       const s = S(t), p = net.pose(e, 1, s, 0); pier(s, w + 1.5, rgb(0xc9c9c4), L.CONCRETE);
       for (const d of [-1, 1]) gb.beam(P(s, d * (w + 1.2), -6), P(s, d * (w - 0.6), 31), 1.0, white);
       gb.beam(P(s, -w, 24), P(s, w, 24), 0.8, white); gb.beam(P(s, -w, 30.5), P(s, w, 30.5), 1, white); void p;
     }
-    for (const d of [-1, 1]) { chain(0.04, 0.96, 31, 31, 27, d, 0.3, white, true); chain(-0.2, 0.04, 0.5, 31, 0, d, 0.3, white, false); chain(0.96, 1.2, 31, 0.5, 0, d, 0.3, white, false); }
+    for (const d of [-1, 1]) { chain(0.08, 0.92, 31, 31, 27, d, 0.3, white, true); }
+    // a hátrakötő kábelek a hídfőnél, a járda mellett, lehorgonyzó tömbben végződnek, még a kereszteződés előtt
+    for (const [s, t] of [[Math.max(e.ta + 9, s0 - 16), 0.08], [Math.min(e.len - e.tb - 9, s1 + 16), 0.92]]) for (const d of [-1, 1]) {
+      const a = P(s, d * (w + 1), 0.9), p = net.pose(e, 1, s, 0); gb.beam(P(S(t), d * (w - 0.4), 31), a, 0.3, white); gb.box(a[0], p.y - 5, a[2], 1.7, 0.75, p.y + 1.5, p.tx, p.tz, L.CONCRETE, rgb(0xc9c9c4));
+    }
   } else if (type === 'szabadsag') {
     const g = rgb(0x3f7a58), H = (t) => { const a = Math.abs(t - 0.5) * 2, k = 0.48; return a < k ? 4 + 13 * Math.pow(a / k, 2) : 17 - 13.5 * (a - k) / (1 - k); };
     for (const t of [0.26, 0.74]) pier(S(t), w + 2, STONE);
