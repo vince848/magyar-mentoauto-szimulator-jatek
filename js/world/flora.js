@@ -51,7 +51,7 @@ const V_PARS = 'uniform float uFade, uR, uGR, uTime; uniform vec2 uFA, uFB; unif
 const F_PARS = 'uniform sampler2D uFlora; uniform float uSnow, uWet; varying vec2 vQ; varying float vF; varying vec3 vWN; varying vec3 vTint;\n';
 // a kissé elmosott minta nyugodtabb képet ad menet közben, mint a tűéles
 const ALPHA = 'vec4 fl = texture2D(uFlora, vQ, BIAS); float al = fl.a-(1.-vF)*1.02; al = clamp((al-.5)/max(fwidth(al),.002)+.5,0.,1.);\n';
-const LOOK = 'fl.rgb *= vTint; fl.rgb = mix(fl.rgb, vec3(.86,.9,.95), uSnow*smoothstep(-.1,.7,vWN.y)*.8); fl.rgb *= mix(1.,.72,uWet);\n';
+const LOOK = 'fl.rgb *= vTint; fl.rgb = mix(vec3(dot(fl.rgb,vec3(.3,.6,.1))), fl.rgb, .68)*vec3(1.02,.94,1.); fl.rgb = mix(fl.rgb, vec3(.86,.9,.95), uSnow*smoothstep(-.1,.7,vWN.y)*.8); fl.rgb *= mix(1.,.72,uWet);\n';
 // a lomb áteresztő: a nap felőli és az ellenfényes oldal is világos marad
 const SOFT = '#if NUM_DIR_LIGHTS > 0\n normal = normalize(normal+directionalLights[0].direction*.3); totalEmissiveRadiance += diffuseColor.rgb*directionalLights[0].color*pow(max(dot(normalize(vViewPosition),-directionalLights[0].direction),0.),3.)*.12;\n#endif\n';
 

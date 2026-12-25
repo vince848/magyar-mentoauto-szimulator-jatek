@@ -7,7 +7,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { QUALITY } from './config.js';
 import { loadFlora } from './world/flora.js';
-import { initMaterials, U } from './world/materials.js';
+import { initMaterials, setDetail, U } from './world/materials.js';
+import { loadSurfaces } from './world/textures.js';
 import { World } from './world/world.js';
 import { Weather } from './world/weather.js';
 import { Ambulance } from './vehicles/ambulance.js';
@@ -44,7 +45,7 @@ class Game {
     this.audio = new GameAudio(); this.input = new Input((a) => this.action(a, true)); this.hud = new Hud(this, (a) => this.action(a), this.input);
     this.hud.progress(0.04, 'Anyagok, textúrák…'); await new Promise((r) => setTimeout(r, 30));
     try { await Promise.race([Promise.all([600, 700, 800].map((w) => document.fonts.load(`${w} 40px "Barlow Semi Condensed"`, 'Őű'))), new Promise((r) => setTimeout(r, 2500))]); } catch { /* helyettesítő betűtípus */ }
-    await loadFlora();
+    await Promise.all([loadFlora(), loadSurfaces()]);
     const r = this._renderer();
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(56, 1, 0.5, 6500);
     initMaterials();
@@ -121,7 +122,7 @@ class Game {
   autoLights() { this.amb.head = this.opt.time === 'ejszaka' || this.opt.weather !== 'tiszta'; }
   applyQuality() {
     const q = (this.q = QUALITY[this.opt.quality]); this.res = this.vk = 0; this.stuck = {}; this.trial = null; this.raised = this.noUp = false; this.weather.setShadow(q.shadow); this.world.flora.set(q.leaf, q.grass); this.traffic.target = q.cars; this.missions.scope = this.opt.scope;
-    this.amb.mirrors.resize(q.mirror, q.shadow ? 4 : 0); this.amb.inside.simple(this.opt.quality === 'low');
+    setDetail(this.opt.quality !== 'low'); this.amb.mirrors.resize(q.mirror, q.shadow ? 4 : 0); this.amb.inside.simple(this.opt.quality === 'low');
     if (this.composer) { this.composer.dispose(); this.composer = null; }
     if (q.bloom || !this.direct) {
       const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); this.composer = new EffectComposer(this.renderer, rt);

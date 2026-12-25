@@ -130,7 +130,7 @@ export function emitLot(gb, l, net) {
     // sürgősségi előtető
     box(-4, 25, 9, 5.6, 4.5, 5.2, L.PLAIN, rgb(0xd3222a), { bottom: true, topCol: rgb(0xdddddd) });
     for (const u of [-12.4, 4.4]) for (const v of [20, 29.5]) box(u, v, 0.2, 0.2, 0, 4.5, L.PLAIN, rgb(0xe8e8e8));
-    box(-4, 30.3, 4, 0.2, 0, 3.4, L.SHOP_A, rgb(0xcfe5ee), { uv: () => [0.27, 0.12, 0.48, 0.68] });
+    box(-4, 30.3, 4, 0.2, 0, 3.4, L.SHOP_A, rgb(0xcfe5ee), { uv: () => [0.035, 0.11, 0.31, 0.66] });
     bay(l.zone.u, 15, 6, 3.4, rgb(0xd3222a));
     for (const u of [-W + 6, W - 8]) for (const k of [0, 1]) bay(u + k * 3.2, 12, 1.5, 2.7, white);
     // kereszt az oromzaton
@@ -156,7 +156,7 @@ function emitService(gb, l, { flat, box, bay, y }) {
   bay(S.u, S.v, S.hu, S.hv, rgb(0xffffff)); bay(S.u, 16.2, S.hu, S.hv, rgb(0xffffff));
   // üzlet
   box(S.u, 25.6, 10.5, 4.2, 0, 4.1, L.PLAIN, white, { top: L.GRAVEL }); box(S.u, 21.3, 10.55, 0.12, 3.15, 4.0, L.PLAIN, teal, { seed: 100.35 });
-  box(S.u, 21.36, 8.8, 0.06, 0.25, 2.95, L.SHOP_A, rgb(0xcfe5ee), { uv: () => [0.27, 0.12, 0.48, 0.68], noTop: true }); for (let k = -4; k <= 4; k++) box(S.u + k * 2.2, 21.27, 0.05, 0.05, 0.1, 3.0, L.PLAIN, steel);
+  box(S.u, 21.36, 8.8, 0.06, 0.25, 2.95, L.SHOP_A, rgb(0xcfe5ee), { uv: () => [0.035, 0.11, 0.31, 0.66], noTop: true }); for (let k = -4; k <= 4; k++) box(S.u + k * 2.2, 21.27, 0.05, 0.05, 0.1, 3.0, L.PLAIN, steel);
   box(S.u + 9.6, 22.4, 0.5, 0.5, 0, 1.0, L.PLAIN, rgb(0x1a7a3c));
   // árjelző oszlop az út mellett
   box(-31.2, 1.7, 0.16, 0.85, 0, 1.0, L.PLAIN, grey); box(-31.2, 1.7, 0.2, 1.0, 1.0, 6.4, L.PLAIN, teal, { seed: 100.15 }); box(-31.2, 1.7, 0.21, 1.01, 6.4, 6.6, L.PLAIN, org, { seed: 100.4 });

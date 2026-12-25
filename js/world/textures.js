@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { rng } from '../core/utils.js';
 import { ROAD } from '../config.js';
+import { shopCell, signSheet, streetSheet, SHOPS } from './boltok.js';
 import { BP } from '../terkep.js';
 
 export const L = {
@@ -11,11 +12,28 @@ export const L = {
   ECL_A: 12, ECL_B: 13, BRICK: 14, MODERN: 15, PANEL: 16, GLASS: 17, HOUSE: 18, SHOP_A: 19, SHOP_B: 20, HOSPITAL: 21, GARAGE: 22,
   TILE: 23, SLATE: 24, GRAVEL: 25, PLAIN: 26,
   WIN: 27, PLASTER: 28, ROCK: 29, WOOD: 30, BRICKS: 31, PAVER: 32, TILEG: 33, SOLAR: 34, HEDGE: 35, POOL: 36, LOUVER: 37, ONE: 38, ONE2: 39, RAMP: 40, HALF: 41,
+  SHOP_X: 42, SIGN: 48, UTCA: 50, // SHOP_X: hat további üzletréteg, SIGN: két cégtáblaréteg
 };
-const SIZE = 512, COUNT = BP ? 42 : 38;
+/** Az i. üzletmező rétege; rétegenként kettő van egymás mellett. */
+export const shopLayer = (i) => (i < 4 ? L.SHOP_A + (i >> 1) : L.SHOP_X + (i >> 1) - 2);
+const SIZE = 512, COUNT = 51;
 /** A WIN réteg 4×4 mezője: nyílászárók. */
 export const W = { DOUBLE: 0, SINGLE: 1, FRENCH: 2, PANO: 3, DARK: 4, DOOR: 5, DOORM: 6, GARAGE: 7, GARAGED: 8, CHURCH: 9, ROSE: 10, BROWN: 11, TALL: 12, CLOCK: 13, SLIDE: 14, GATE: 15 };
 
+// ── fényképes felületek (ambientCG, CC0): 4×4-es rács, img/felulet.jpg a szín, img/dombor.jpg a normál (R,G) és az érdesség (B) ──
+const PHOTO = {}, FACES = {}; let BASE = null;
+export async function loadSurfaces(base = 'img/') {
+  const get = async (n) => { const r = await fetch(base + n); if (!r.ok) throw new Error(n); const b = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' }), [c, g] = canvas(SIZE * 4, SIZE * 4); g.drawImage(b, 0, 0); return (i) => g.getImageData((i % 4) * SIZE, (i >> 2) * SIZE, SIZE, SIZE).data; };
+  try { const [a, b] = await Promise.all([get('felulet.jpg'), get('dombor.jpg')]); for (let i = 0; i < 15; i++) PHOTO[i] = { c: a(i), n: b(i) }; } catch { /* marad a rajzolt felület */ }
+}
+/** Melyik réteg melyik fényképből készül: [mező, ismétlés, átlagszín]. */
+const SURF = { [L.WALK]: [2, 1, [150, 148, 143]], [L.COBBLE]: [3, 1, [120, 115, 107]], [L.PAVER]: [4, 2, [176, 170, 160]], [L.STONE]: [5, 1, [176, 168, 152]], [L.ROCK]: [6, 2, [164, 152, 132]], [L.BRICKS]: [7, 2, [166, 104, 82]], [L.TILE]: [8, 1, [168, 92, 66]], [L.TILEG]: [8, 1, [176, 176, 176], 1], [L.SLATE]: [9, 1, [100, 105, 111]], [L.PLASTER]: [10, 1, [236, 234, 229]], [L.CONCRETE]: [11, 1, [172, 170, 164]], [L.GRAVEL]: [12, 1, [140, 138, 132]] };
+/** Egy fényképes mező adott átlagszínre hozva. */
+function toned(i, mean, grey, gain = 1) {
+  const s = PHOTO[i].c, m = [0, 0, 0], out = new Uint8ClampedArray(s.length); for (let k = 0; k < s.length; k += 4) for (let q = 0; q < 3; q++) m[q] += s[k + q]; for (let q = 0; q < 3; q++) m[q] /= s.length / 4; const mg = (m[0] + m[1] + m[2]) / 3;
+  for (let k = 0; k < s.length; k += 4) { const l = (s[k] + s[k + 1] + s[k + 2]) / 3 / mg - 1; for (let q = 0; q < 3; q++) out[k + q] = mean[q] * (1 + gain * (grey ? l : s[k + q] / m[q] - 1)); out[k + 3] = 255; }
+  const [c, g] = canvas(); g.putImageData(new ImageData(out, SIZE, SIZE), 0, 0); return c;
+}
 function canvas(w = SIZE, h = SIZE) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
@@ -28,7 +46,13 @@ function speckle(g, r, n, a, lo, hi, size = 2, w = SIZE, h = SIZE) {
     g.fillRect(r() * w, r() * h, r.range(1, size), r.range(1, size));
   }
 }
-function asphalt(g, r, base = 74) {
+function asphalt(g, r, base = 74, W = 4) {
+  if (PHOTO[0]) { // a fénykép mezője 4 × 4 méter; a réteg W méter széles és 12 m hosszú
+    BASE ||= toned(0, [109, 109, 108], 0, 0.85); const w = (SIZE * 4) / W, h = SIZE / 3; for (let y = 0; y < 3; y++) for (let x = 0; x * w < SIZE; x++) g.drawImage(BASE, x * w, y * h, w, h);
+    if (base > 78) { g.fillStyle = 'rgba(150,150,150,.14)'; g.fillRect(0, 0, SIZE, SIZE); }
+    for (let i = 0; i < 14; i++) { const x = r() * SIZE, y = r.range(90, SIZE - 90), q = r.range(40, 90), k = g.createRadialGradient(x, y, 0, x, y, q), v = r.chance(0.5) ? '52,52,54' : '140,138,134'; k.addColorStop(0, `rgba(${v},.16)`); k.addColorStop(1, `rgba(${v},0)`); g.fillStyle = k; g.fillRect(0, 0, SIZE, SIZE); }
+    return;
+  }
   g.fillStyle = `rgb(${base},${base},${base + 3})`;
   g.fillRect(0, 0, SIZE, SIZE);
   speckle(g, r, 9000, 0.25, base - 35, base + 45);
@@ -51,7 +75,7 @@ function crack(g, r, n) {
 /** Útburkolat felfestéssel. A textúra szélessége = teljes útszélesség, hossza 12 m. */
 function road(g, r, cls) {
   const spec = ROAD[cls], W = spec.half * 2, px = SIZE / W, my = SIZE / 12;
-  asphalt(g, r, cls === 'highway' ? 82 : 72);
+  asphalt(g, r, cls === 'highway' ? 82 : 72, W);
   // keréknyomok
   for (const l of spec.lanes) for (const sd of [-1, 1]) for (const o of [-0.8, 0.8]) {
     const x = (spec.half + sd * l + o) * px;
@@ -67,13 +91,11 @@ function road(g, r, cls) {
     if (!dash) g.fillRect(X, 0, w * px, SIZE);
     else g.fillRect(X, 2 * my, w * px, dash * my);
   };
-  if (cls === 'street') { line(0, 0.13, 4); line(-spec.half + 0.25, 0.1); line(spec.half - 0.25, 0.1); }
-  if (cls === 'one') { line(-spec.half + 0.25, 0.1); line(spec.half - 0.25, 0.1); }
-  if (cls === 'one2') { line(0, 0.13, 4); line(-spec.half + 0.25, 0.12); line(spec.half - 0.25, 0.12); }
+  if (cls === 'street' || cls === 'one2') line(0, 0.12, 4); // a városi utcán nincs szélső vonal, a szegély jelzi az út szélét
   if (cls === 'ramp') { line(-spec.half + 0.55, 0.18); line(spec.half - 0.55, 0.18); }
   if (cls === 'half') { line(0, 0.16, 6); line(-spec.half + 0.7, 0.2); line(spec.half - 0.7, 0.2); }
   if (cls === 'country') { line(0, 0.14, 4); line(-4.15, 0.16); line(4.15, 0.16); }
-  if (cls === 'avenue') { line(-0.13, 0.12); line(0.13, 0.12); line(3.72, 0.13, 4); line(-3.72, 0.13, 4); line(-spec.half + 0.25, 0.12); line(spec.half - 0.25, 0.12); }
+  if (cls === 'avenue') { line(-0.13, 0.12); line(0.13, 0.12); line(3.72, 0.13, 4); line(-3.72, 0.13, 4); }
   if (cls === 'highway') {
     g.fillStyle = '#5d7044'; g.fillRect((spec.half - 0.75) * px, 0, 1.5 * px, SIZE);
     speckle(g, r, 0, 0, 0, 0);
@@ -81,7 +103,7 @@ function road(g, r, cls) {
   }
   if (cls === 'tram') {
     // villamospálya: bazaltbeton burkolat, négy sínszál
-    g.fillStyle = '#6f6a63'; g.fillRect((spec.half - 3.3) * px, 0, 6.6 * px, SIZE);
+    g.fillStyle = '#7d7a75'; g.fillRect((spec.half - 3.3) * px, 0, 6.6 * px, SIZE); if (PHOTO[11]) { g.globalAlpha = 0.75; const c = toned(11, [128, 125, 119]); for (let k = 0; k < 3; k++) g.drawImage(c, (spec.half - 3.3) * px, k * SIZE / 3, 6.6 * px, SIZE / 3); g.globalAlpha = 1;  }
     g.strokeStyle = 'rgba(40,38,36,.45)'; g.lineWidth = 1;
     for (let y = 0; y < SIZE; y += 1.0 * my) for (let k = 0; k < 6; k++) g.strokeRect((spec.half - 3.3 + k * 1.1) * px, y, 1.1 * px, 1.0 * my);
     for (const c of [-spec.track, spec.track]) for (const o of [-0.72, 0.72]) {
@@ -89,7 +111,7 @@ function road(g, r, cls) {
       g.fillStyle = '#2b2a2a'; g.fillRect(x - 0.11 * px, 0, 0.22 * px, SIZE);
       g.fillStyle = '#c9cbd0'; g.fillRect(x - 0.05 * px, 0, 0.1 * px, SIZE);
     }
-    for (const s of [-1, 1]) { line(s * 3.42, 0.14); line(s * 7.1, 0.13, 4); line(s * (spec.half - 0.25), 0.12); }
+    for (const s of [-1, 1]) { line(s * 3.42, 0.14); line(s * 7.1, 0.13, 4); }
   }
 }
 
@@ -99,11 +121,11 @@ function windowCell(g, m, x, y, w, h, o) {
   const gr = g.createLinearGradient(x, y, x + w * 0.4, y + h);
   gr.addColorStop(0, '#5d7285'); gr.addColorStop(0.5, '#33424f'); gr.addColorStop(1, '#222b33');
   g.fillStyle = gr; g.fillRect(x, y, w, h);
-  m.fillRect(x, y, w, h);
+  m.fillRect(x, y, w, h); g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(x, y, w, 3.5); g.fillRect(x, y, 2, h); g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x - o.fw, y - o.fw, w + o.fw * 2, 1.2); g.fillRect(x - o.fw, y + h + o.fw, w + o.fw * 2, 2.5); // a tok és a párkány árnyéka
   g.fillStyle = o.bar || '#e9e4da'; m.save(); m.fillStyle = '#fff';
   const bar = (a, b, c, d) => { g.fillRect(a, b, c, d); m.fillRect(a, b, c, d); };
   if (o.cross) bar(x, y + h * 0.3, w, 3);
-  if (o.split !== 0) bar(x + w / 2 - 1.5, y, 3, h);
+  if (o.split !== 0) { bar(x + w / 2 - 1.5, y, 3, h); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x + w / 2 - 0.3, y, 0.6, h); g.fillStyle = o.bar || '#e9e4da'; for (const a of [x, x + w - 1.6]) bar(a, y, 1.6, h); bar(x, y + h - 2, w, 2); }
   m.restore();
 }
 
@@ -112,8 +134,8 @@ function facade(g, m, r, kind) {
   const wall = { ecl_a: '#efe9df', ecl_b: '#ece7e0', brick: '#d9b9a4', modern: '#dcdcd8', panel: '#d6d6d2', glass: '#8fa3ad', house: '#f1ede4', hospital: '#efece4' }[kind];
   g.fillStyle = wall; g.fillRect(0, 0, SIZE, SIZE);
   m.fillStyle = '#fff'; m.fillRect(0, 0, SIZE, SIZE); m.fillStyle = '#000';
-  speckle(g, r, 3500, 0.07, 60, 255, 5);
-  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+  speckle(g, r, 3500, 0.07, 60, 255, 5); g.save(); m.save(); g.scale(2, 2); m.scale(2, 2); // 2 × 2 ablakmező
+  for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
     const x = i * C, y = j * C;
     if (kind === 'ecl_a') {
       g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(x, y + C - 7, C, 7);
@@ -143,7 +165,7 @@ function facade(g, m, r, kind) {
       else {
         g.fillStyle = 'rgba(40,44,50,.75)'; g.fillRect(x + 8, y + 18, 112, 98);
         windowCell(g, m, x + 40, y + 26, 60, 60, { frame: '#eee', fw: 3 });
-        g.fillStyle = ['#c98d4b', '#6f93a8', '#b7bf7a', '#c98d4b'][j]; g.fillRect(x + 8, y + 72, 112, 44);
+        g.fillStyle = ['#a9835a', '#7d929d'][j]; g.fillRect(x + 8, y + 72, 112, 44);
       }
     } else if (kind === 'glass') {
       windowCell(g, m, x + 2, y + 4, 124, 104, { frame: '#5c6a72', fw: 2, bar: '#7d8b93' });
@@ -157,38 +179,9 @@ function facade(g, m, r, kind) {
         windowCell(g, m, x + 36, y + 34, 56, 58, { frame: '#fffdf6', fw: 6 });
         g.fillStyle = '#7a4b2c'; g.fillRect(x + 12, y + 30, 18, 66); g.fillRect(x + 98, y + 30, 18, 66);
       }
-      if (j === 3) { g.fillStyle = 'rgba(110,100,90,.5)'; g.fillRect(x, y + C - 16, C, 16); }
     }
   }
-}
-
-function shop(g, m, r, b) {
-  g.fillStyle = b ? '#cfc8bb' : '#c8c2b8'; g.fillRect(0, 0, SIZE, SIZE);
-  m.fillStyle = '#fff'; m.fillRect(0, 0, SIZE, SIZE); m.fillStyle = '#000';
-  g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 0, SIZE, 14); g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(0, 14, SIZE, 8);
-  for (let k = 0; k < 9; k++) { g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(0, 40 + k * 54, SIZE, 3); }
-  const names = b ? ['KÖNYVESBOLT', '', 'VIRÁG', 'PÉKSÉG'] : ['GYÓGYSZERTÁR', 'KÁVÉZÓ', '', 'ÉTTEREM'];
-  const cols = b ? ['#24476b', '#444', '#9c3a62', '#a5601f'] : ['#1f7a48', '#5a3a28', '#444', '#8d2222'];
-  for (let i = 0; i < 4; i++) {
-    const x = i * 128;
-    if (!names[i]) { // kapu
-      g.fillStyle = '#5b4432'; g.beginPath(); g.arc(x + 64, 190, 40, Math.PI, 0); g.fill(); g.fillRect(x + 24, 190, 80, 322);
-      g.fillStyle = '#432f21'; g.fillRect(x + 62, 160, 4, 352); g.strokeStyle = '#7a6048'; g.lineWidth = 3;
-      for (const o of [32, 72]) { g.strokeRect(x + o, 220, 24, 100); g.strokeRect(x + o, 350, 24, 130); }
-      continue;
-    }
-    g.fillStyle = '#2b2d30'; g.fillRect(x + 8, 150, 112, 340);
-    const gr = g.createLinearGradient(0, 150, 0, 480); gr.addColorStop(0, '#6d7f88'); gr.addColorStop(1, '#2f3a42');
-    g.fillStyle = gr; g.fillRect(x + 14, 158, 100, 300); m.fillRect(x + 14, 158, 100, 300);
-    for (const y of [300, 372, 444]) { // polcok áruval
-      g.fillStyle = 'rgba(190,180,160,.5)'; g.fillRect(x + 16, y, 60, 3); let q = x + 17; while (q < x + 72) { const w = r.range(3, 8), h = r.range(18, 44); g.fillStyle = `hsla(${r.int(0, 360)},${r.int(18, 45)}%,${r.int(34, 62)}%,.75)`; g.fillRect(q, y - h, w, h); q += w + r.range(0.5, 3); }
-    }
-    g.fillStyle = '#23262a'; g.fillRect(x + 78, 158, 4, 300); g.fillStyle = 'rgba(20,24,28,.5)'; g.fillRect(x + 82, 158, 32, 300); g.fillStyle = '#c9ccd0'; g.fillRect(x + 85, 300, 3, 60); // ajtó
-    g.save(); g.beginPath(); g.rect(x + 14, 158, 100, 300); g.clip(); g.fillStyle = 'rgba(225,238,248,.13)'; g.beginPath(); g.moveTo(x + 10, 420); g.lineTo(x + 84, 150); g.lineTo(x + 112, 150); g.lineTo(x + 30, 470); g.fill(); g.restore();
-    g.fillStyle = '#3a3d40'; g.fillRect(x + 8, 458, 112, 32); g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(x + 8, 458, 112, 4);
-    g.fillStyle = cols[i]; g.fillRect(x + 6, 92, 116, 52);
-    g.fillStyle = '#fff'; g.font = `600 ${names[i].length > 9 ? 14 : 19}px "Barlow Semi Condensed", Arial Narrow, sans-serif`; g.textAlign = 'center'; g.fillText(names[i], x + 64, 125);
-  }
+  g.restore(); m.restore();
 }
 
 /** Nyílászárók: üveg mögött szoba és függöny, élethű keretek. m: ahol fekete, ott üveg van. */
@@ -251,8 +244,8 @@ export function buildLayers() {
   });
   put(L.COBBLE, (g, r) => { g.fillStyle = '#6b675f'; g.fillRect(0, 0, SIZE, SIZE); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const v = r.int(-14, 18); g.fillStyle = `rgb(${132 + v},${126 + v},${116 + v})`; g.fillRect(x * 32 + 2, y * 32 + 2, 28, 28); } });
   for (const [k, l] of [['ecl_a', L.ECL_A], ['ecl_b', L.ECL_B], ['brick', L.BRICK], ['modern', L.MODERN], ['panel', L.PANEL], ['glass', L.GLASS], ['house', L.HOUSE], ['hospital', L.HOSPITAL]]) put(l, (g, r) => facade(g, m, r, k), true);
-  put(L.SHOP_A, (g, r) => shop(g, m, r, false), true);
-  put(L.SHOP_B, (g, r) => shop(g, m, r, true), true);
+  for (let i = 0; i < SHOPS.length; i += 2) put(shopLayer(i), (g) => { m.fillStyle = '#fff'; m.fillRect(0, 0, SIZE, SIZE); for (const k of [0, 1]) shopCell(g, m, SHOPS[i + k], i + k, k * SIZE / 2, SIZE / 2, SIZE); }, true);
+  put(L.SIGN, (g) => signSheet(g, 0)); put(L.SIGN + 1, (g) => signSheet(g, 8)); put(L.UTCA, (g) => streetSheet(g));
   put(L.GARAGE, (g, r) => {
     m.fillStyle = '#fff'; m.fillRect(0, 0, SIZE, SIZE); m.fillStyle = '#000';
     g.fillStyle = '#e8e6df'; g.fillRect(0, 0, SIZE, SIZE);
@@ -289,12 +282,34 @@ export function buildLayers() {
   put(L.GRAVEL, (g, r) => { g.fillStyle = '#8e8c87'; g.fillRect(0, 0, SIZE, SIZE); speckle(g, r, 12000, 0.3, 60, 200, 4); });
   put(L.PLAIN, (g, r) => { g.fillStyle = '#f2f2f2'; g.fillRect(0, 0, SIZE, SIZE); speckle(g, r, 2500, 0.05, 60, 255, 4); });
 
+  if (PHOTO[0]) for (const [l, [i, rep, mean, grey]] of Object.entries(SURF)) put(+l, (g) => { const c = toned(i, mean, grey), w = SIZE / rep; for (let y = 0; y < rep; y++) for (let x = 0; x < rep; x++) g.drawImage(c, x * w, y * w, w, w); });
+  FACES.data = data;
   const t = new THREE.DataArrayTexture(data, SIZE, SIZE, COUNT);
   t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
   return t;
+}
+
+/** Domborzat minden réteghez: a fényképeshez a saját normáltérképe, a rajzoltakhoz a mintából (ablak beljebb, keret kijjebb). R,G: normál, B: érdesség. */
+export function buildRelief() {
+  const N = 256, src = FACES.data, out = new Uint8Array(N * N * 4 * COUNT), H = new Float32Array(N * N), k = SIZE / N; FACES.data = null;
+  for (let l = 0; l < COUNT; l++) {
+    const o = l * N * N * 4, S = SURF[l], P = S && PHOTO[S[0]];
+    if (P) { const rep = S[1]; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const X = (x * k * rep) % SIZE, Y = ((N - 1 - y) * k * rep) % SIZE; let a = 0, b = 0, c = 0; const n = k * rep; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = (((Y + j) % SIZE) * SIZE + ((X + i) % SIZE)) * 4; a += P.n[q]; b += P.n[q + 1]; c += P.n[q + 2]; } const d = o + (y * N + x) * 4, m = n * n; out[d] = a / m; out[d + 1] = b / m; out[d + 2] = c / m; out[d + 3] = 255; } continue; }
+    const s0 = l * SIZE * SIZE * 4, face = (l >= L.ECL_A && l <= L.GARAGE) || l === L.WIN || (l >= L.SHOP_X && l < L.SIGN), road = l <= L.STOP || (l >= L.ONE && l <= L.HALF), amp = face ? 5 : road ? 0.7 : 2.2;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const q = s0 + (y * k * SIZE + x * k) * 4; H[y * N + x] = ((src[q] + src[q + 1] + src[q + 2]) / 765) * (face ? 0.35 : 1) + (face ? src[q + 3] / 255 : 0); }
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const at = (i, j) => H[((y + j + N) % N) * N + ((x + i + N) % N)], dx = (at(-1, 0) - at(1, 0)) * amp, dy = (at(0, -1) - at(0, 1)) * amp, i = 1 / Math.hypot(dx, dy, 1), d = o + (y * N + x) * 4; out[d] = 127.5 + dx * i * 127; out[d + 1] = 127.5 + dy * i * 127; out[d + 2] = 215; out[d + 3] = 255;
+    }
+  }
+  const t = new THREE.DataArrayTexture(out, N, N, COUNT); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+}
+/** Közeli szemcse: 0. réteg aszfalt, 1. réteg vakolat. R,G: normál, B: világosság, A: érdesség. */
+export function buildGrain() {
+  const out = new Uint8Array(SIZE * SIZE * 8).fill(128); [1, 10].forEach((i, l) => { const P = PHOTO[i]; if (!P) return; let m = 0; for (let q = 0; q < P.c.length; q += 4) m += P.c[q + 1]; m /= SIZE * SIZE; for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) { const q = ((SIZE - 1 - y) * SIZE + x) * 4, d = (l * SIZE * SIZE + y * SIZE + x) * 4; out[d] = P.n[q]; out[d + 1] = P.n[q + 1]; out[d + 2] = Math.min(255, (P.c[q + 1] / m) * 128); out[d + 3] = P.n[q + 2]; } });
+  const t = new THREE.DataArrayTexture(out, SIZE, SIZE, 2); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
 
 /** Szürkeárnyalatos, csempézhető zajtextúra (talaj, víz normáltérkép). */

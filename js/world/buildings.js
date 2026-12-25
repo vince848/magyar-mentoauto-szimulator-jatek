@@ -1,5 +1,6 @@
 // Lakó- és középületek elhelyezése az utcák mentén, valamint geometriájuk.
-import { L } from './textures.js';
+import { L, shopLayer } from './textures.js';
+import { SHOPS } from './boltok.js';
 import { rgb } from './geobuilder.js';
 import { rng, noise2, makeOBB, obbOverlap, SpatialHash } from '../core/utils.js';
 import { polar } from './mapdata.js';
@@ -8,7 +9,8 @@ import { Pen, railing } from './pen.js';
 import { emitBlock } from './korhaz.js';
 import { houseKind, houseLook, emitHouse } from './houses.js';
 
-const PASTEL = [0xf3dfb2, 0xe9c88e, 0xf2e6cf, 0xe6b99b, 0xd9d3c4, 0xcfd8c2, 0xf0d2ba, 0xd8c3a5, 0xe8d9d2, 0xc9cfd6, 0xf6e3a6];
+const WHITE = [1, 1, 1];
+const PASTEL = [0xd8c596, 0xcba870, 0xd9cfba, 0xc79f82, 0xb9b2a2, 0xaeb4a2, 0xcfb297, 0xb6a386, 0xc6b8af, 0xa5a9ac, 0xd3c088, 0x9b9486, 0xe2dbcb, 0xbf9a78, 0xcdbfa4];
 const ROOFC = [0xffffff, 0xe0c8b8, 0xf4dccc, 0xc7a698];
 /** Parkok: [x, z, sugár] – ide nem kerül ház, viszont sűrűbb a növényzet. */
 export const PARKS = BP ? [] : [
@@ -84,11 +86,11 @@ export function buildingPlacer(net, geo, reserved) {
           w = R.range(15, 23); dep = R.range(12, 14.5);
           const fl = k === 'inner' ? R.int(3, 5) : k === 'mid' ? R.int(2, 4) : R.int(1, 2);
           gap = k === 'oldtown' && R.chance(0.2) ? 5 : 0;
-          make = () => ({ t: 'ecl', fl, layer: R.pick([L.ECL_A, L.ECL_A, L.ECL_B, L.ECL_B, L.BRICK]), shop: R.pick([L.SHOP_A, L.SHOP_B]), col: R.pick(PASTEL), roof: R.pick([L.TILE, L.TILE, L.SLATE]), rcol: R.pick(ROOFC), rh: R.range(3, 4.6), tower: k === 'inner' && R.chance(0.13) });
+          make = () => ({ t: 'ecl', fl, layer: R.pick([L.ECL_A, L.ECL_A, L.ECL_B, L.ECL_B, L.BRICK]), shop: 1, res: e.spec.minor && R.chance(0.68), col: R.pick(PASTEL), roof: R.pick([L.TILE, L.TILE, L.SLATE]), rcol: R.pick(ROOFC), rh: R.range(3, 4.6), tower: k === 'inner' && R.chance(0.13) });
         } else if (k === 'mid') {
           w = R.range(20, 32); dep = 15; gap = R.range(0, 5); set = R.range(0.5, 3);
           const g = R.chance(0.45);
-          make = () => ({ t: 'flat', fl: g ? R.int(6, 11) : R.int(4, 7), layer: g ? L.GLASS : R.pick([L.MODERN, L.PANEL]), shop: R.chance(0.6) ? L.SHOP_B : 0, col: g ? R.pick([0xffffff, 0xcfe2ea, 0xd8d3c6]) : R.pick([0xffffff, 0xf2e6cf, 0xe1e6e8]) });
+          make = () => ({ t: 'flat', fl: g ? R.int(6, 11) : R.int(4, 7), layer: g ? L.GLASS : R.pick([L.MODERN, L.PANEL]), shop: R.chance(0.6) ? 1 : 0, col: g ? R.pick([0xffffff, 0xcfe2ea, 0xd8d3c6]) : R.pick([0xffffff, 0xf2e6cf, 0xe1e6e8]) });
         } else if ((k === 'outer' && roll < 0.3) || (k === 'panelmix' && roll < 0.6)) {
           w = R.range(34, 50); dep = 12.5; gap = R.range(8, 18); set = R.range(6, 12);
           make = () => ({ t: 'flat', fl: k === 'outer' ? R.pick([4, 9, 10]) : R.pick([4, 5, 9]), layer: L.PANEL, shop: 0, col: R.pick([0xffffff, 0xf6ecd6, 0xe4eaee, 0xf7dcc6]) });
@@ -119,10 +121,20 @@ export function buildingPlacer(net, geo, reserved) {
 /** Városi homlokzatok domborzata: párkányok, könyöklők, erkélyek, cégérek, napellenzők (csak közelről). A rajzolt ablakokhoz igazodik. */
 function facadeRelief(fine, b) {
   const q = new Pen(fine, b.x, b.z, b.y, b.fx, b.fz, b.seed), X = b.hl, D = b.hw, col = rgb(b.col), WH = rgb(0xf4f0e6), IR = rgb(0x2c2f33), g = b.t === 'ecl' ? 4.3 : b.shop ? 4.3 : 0, fh = b.t === 'ecl' ? 3.5 : b.layer === L.PANEL ? 2.9 : 3.4, bay = b.t === 'ecl' ? 3.4 : b.layer === L.GLASS ? 3 : 3.3, n = Math.max(1, Math.round((X * 2) / bay)), cw = (X * 2) / n, top = g + b.fl * fh, sides = [[[-X, D], [X, D]], [[X, -D], [-X, -D]]], ph = Math.floor(b.seed * 7) % 5;
-  if (b.shop) { // cégérek és napellenzők
-    const m = Math.max(1, Math.round((X * 2) / (b.t === 'ecl' ? 3.6 : 3.8))), w = (X * 2) / m; q.box(-X, X, D, D + 0.16, 4.02, 4.3, L.PLASTER, WH, { bottom: true, noBack: true });
-    for (let i = 0; i < m; i++) { const u = -X + (i + 0.5) * w, k = (i + ph) % 4; if ((i % 4) === (b.shop === L.SHOP_B ? 1 : 2)) continue; if (k < 2 && fine) { const c = rgb([0xb23a35, 0x2f6b4f, 0x31557f, 0xd9a441, 0xe9e2d2][(i + ph) % 5]), y0 = 2.86, y1 = 2.35, a = u - w * 0.44, c1 = u + w * 0.44, f = D + 0.95; for (let s = 0; s < 6; s++) { const t0 = a + ((c1 - a) * s) / 6, t1 = a + ((c1 - a) * (s + 1)) / 6, cc = s % 2 ? WH : c, P = (x, z, y) => q.P(x, z, y); fine.quad(P(t0, f, y1), P(t1, f, y1), P(t1, D + 0.02, y0), P(t0, D + 0.02, y0), L.PLASTER, cc); fine.quad(P(t1, f, y1 - 0.01), P(t0, f, y1 - 0.01), P(t0, D + 0.02, y0 - 0.01), P(t1, D + 0.02, y0 - 0.01), L.PLASTER, cc); fine.quad(P(t0, f, y1 - 0.18), P(t1, f, y1 - 0.18), P(t1, f, y1), P(t0, f, y1), L.PLASTER, cc); } } else if (k === 2) { q.box(u + w * 0.4, u + w * 0.44, D, D + 0.8, 2.9, 3.5, L.PLAIN, rgb([0x2f6b4f, 0x8a2f2f, 0x2b4a78][ph % 3]), { bottom: true }); } }
+  if (b.shop) { // cégtáblák, napellenzők, kinyúló jelek, lábazat, portálkeret
+    const B = bays(b), w = (X * 2) / B.length; q.box(-X, X, D, D + 0.16, 4.02, 4.3, L.PLASTER, WH, { bottom: true, noBack: true });
+    B.forEach((k, i) => {
+      const u = -X + (i + 0.5) * w, u0 = u - w / 2, u1 = u + w / 2; q.box(u1 - 0.13, u1 + 0.13, D, D + 0.07, 0, 4.02, L.PLASTER, col, { noBack: true });
+      if (k < 0) { q.box(u0 + 0.13, u1 - 0.13, D, D + 0.05, 0, 0.72, L.STONE, rgb(0xc4bbab), { noBack: true }); return; }
+      const S = SHOPS[k]; if (S.gate) { q.box(u0 + w * 0.17, u1 - w * 0.17, D, D + 0.32, 0, 0.1, L.STONE, WH); return; }
+      const a = u0 + w * 0.039, c = u1 - w * 0.039, y0 = 3.04, y1 = 3.56, f = D + 0.13, v = 1 - ((k % 8) + 1) / 8, P = (x, z, y) => q.P(x, z, y), sg = rgb(parseInt(S.bg.slice(1), 16)), F = rgb(0x2a2c2e); q.box(a, c, D, f - 0.004, y0, y1, L.PLAIN, sg, { bottom: true, noBack: true });
+      fine.quad(P(a, f, y0), P(c, f, y0), P(c, f, y1), P(a, f, y1), L.SIGN + (k >> 3), WHITE, [0, v + 0.004, 1, v + 0.121], 100.45); q.box(a, c, D, D + 0.19, y1, y1 + 0.05, L.PLAIN, F, { bottom: true, noBack: true });
+      q.box(a, c, D, D + 0.05, 2.87, 2.97, L.PLAIN, F, { bottom: true, noBack: true }); const fl = k % 2 === 1, g0 = fl ? u1 - w * 0.64 : u0 + w * 0.05, g1 = fl ? u1 - w * 0.05 : u0 + w * 0.64; q.box(g0, g1, D, D + 0.1, 0.4, 0.47, L.CONCRETE, WH, { bottom: true, noBack: true }); for (const x of [g0, g1]) q.box(x - 0.035, x + 0.035, D, D + 0.05, 0.4, 2.9, L.PLAIN, F, { noBack: true });
+      if (S.aw !== undefined && (i + ph) % 3) { const cc0 = rgb(S.aw), A0 = u - w * 0.46, A1 = u + w * 0.46, ya = 3.0, yb = 2.42, e = D + 1.15, st = (i + ph) % 2; for (let s = 0; s < (st ? 8 : 1); s++) { const N = st ? 8 : 1, t0 = A0 + ((A1 - A0) * s) / N, t1 = A0 + ((A1 - A0) * (s + 1)) / N, cc = s % 2 ? rgb(0xd9d3c4) : cc0; fine.quad(P(t0, e, yb), P(t1, e, yb), P(t1, D + 0.02, ya), P(t0, D + 0.02, ya), L.PLASTER, cc); fine.quad(P(t1, e, yb - 0.01), P(t0, e, yb - 0.01), P(t0, D + 0.02, ya - 0.01), P(t1, D + 0.02, ya - 0.01), L.PLASTER, cc); fine.quad(P(t0, e, yb - 0.2), P(t1, e, yb - 0.2), P(t1, e, yb), P(t0, e, yb), L.PLASTER, cc); } for (const x of [A0, A1]) q.beam([x, D, 2.5], [x, e, yb], 0.015, F); }
+      if (S.sg) { const x = u1 - 0.1, h = 0.045, n = [0.25 * (S.sg % 4) + 0.004, 1 - 0.25 * (S.sg >> 2) - 0.246, 0.25 * (S.sg % 4) + 0.246, 1 - 0.25 * (S.sg >> 2) - 0.004], z0 = D + 0.2, z1 = D + 0.82, b0 = 2.92, b1 = 3.54; fine.quad(P(x + h, z1, b0), P(x + h, z0, b0), P(x + h, z0, b1), P(x + h, z1, b1), L.UTCA, WHITE, n, 100.8); fine.quad(P(x - h, z0, b0), P(x - h, z1, b0), P(x - h, z1, b1), P(x - h, z0, b1), L.UTCA, WHITE, n, 100.8); q.box(x - h + 0.002, x + h - 0.002, z0, z1, b0, b1, L.PLAIN, F, { bottom: true }); q.beam([x, D, 3.4], [x, z0, 3.4], 0.02, F); }
+    });
   }
+  if (b.t === 'flat' || b.seed % 1 < 0.4) for (let j = 1; j < b.fl; j++) for (let i = 0; i < n; i++) if ((i * 7 + j * 5 + ph * 3) % 11 === 0) { const c = (i + 0.02) * cw - X, y = g + j * fh; if (c > -X + 0.5) q.box(c - 0.4, c + 0.4, D + 0.12, D + 0.44, y + 0.5, y + 1.08, L.PLAIN, rgb(0xd8d9d6), { bottom: true, noBack: true }); } // klímák
   for (const [A, B] of sides) {
     const front = A[0] < 0, W0 = X * 2;
     if (b.t === 'ecl') {
@@ -133,11 +145,22 @@ function facadeRelief(fine, b) {
         if (b.layer !== L.ECL_B) q.trim(A, B, c - hw - 0.12, c + hw + 0.12, y1 + 0.06, y1 + 0.2, 0, 0.19, L.PLASTER, WH); if ((i * 3 + j * 2 + ph) % 5 === 0 && j > 0) { q.box(c - X - 1, c - X + 1, D, D + 0.85, y - 0.02, y + 0.12, L.CONCRETE, WH, { bottom: true }); const f = D + 0.8; railing(q, [c - X - 0.96, f, y + 0.12], [c - X + 0.96, f, y + 0.12], 0.98, IR); for (const s of [-0.96, 0.96]) railing(q, [c - X + s, D, y + 0.12], [c - X + s, f, y + 0.12], 0.98, IR); for (const s of [-0.7, 0.7]) q.box(c - X + s - 0.09, c - X + s + 0.09, D, D + 0.5, y - 0.35, y - 0.02, L.PLASTER, WH, { bottom: true }); }
       }
     } else if (b.layer === L.PANEL) {
-      const P = [0xc98d4b, 0x6f93a8, 0xb7bf7a, 0xc98d4b]; for (let j = 0; j < b.fl; j++) for (let i = 1; i < n; i += 2) { const c = (i + 0.5) * cw, y = g + j * fh, hw = cw * 0.44, k = P[3 - (j % 4)]; q.trim(A, B, c - hw, c + hw, y + fh * 0.09, y + fh * 0.44, 0, 0.42, L.PLASTER, rgb(k)); q.trim(A, B, c - hw - 0.02, c + hw + 0.02, y + fh * 0.44, y + fh * 0.46, 0, 0.46, L.PLAIN, WH); }
+      const P = [0x7d929d, 0xa9835a, 0x7d929d, 0xa9835a]; for (let j = 0; j < b.fl; j++) for (let i = 1; i < n; i += 2) { const c = (i + 0.5) * cw, y = g + j * fh, hw = cw * 0.44, k = P[3 - (j % 4)]; q.trim(A, B, c - hw, c + hw, y + fh * 0.09, y + fh * 0.44, 0, 0.42, L.PLASTER, rgb(k)); q.trim(A, B, c - hw - 0.02, c + hw + 0.02, y + fh * 0.44, y + fh * 0.46, 0, 0.46, L.PLAIN, WH); }
     } else for (let i = 0; i <= n; i++) if (b.layer === L.GLASS || i % 2 === 0) q.trim(A, B, Math.max(0, i * cw - 0.07), Math.min(W0, i * cw + 0.07), g, top, 0, 0.2, L.PLAIN, b.layer === L.GLASS ? rgb(0x7f8c94) : col);
     if (b.t === 'flat' && b.layer !== L.PANEL) for (let j = 1; j <= b.fl; j++) q.trim(A, B, 0, W0, g + j * fh - 0.13, g + j * fh, 0, 0.14, L.PLASTER, col);
   }
   if (b.t === 'ecl') q.beam([X - 0.12, D + 0.17, 0.1], [X - 0.12, D + 0.17, top], 0.045, rgb(0x8b867c));
+}
+
+/** Az utcafront földszinti mezői: üzlet sorszáma, vagy -1, ha ablakos lakás. */
+function bays(b) {
+  if (b.bay) return b.bay; const m = Math.max(1, Math.round((b.hl * 2) / 3.7)), g = Math.floor(b.seed * 3) % m, gate = [1, 7, 14][Math.floor(b.seed * 5) % 3], out = []; let last = -1;
+  for (let i = 0; i < m; i++) { if (i === g && b.t === 'ecl') { out.push(gate); continue; } if (b.res && (i * 7 + Math.floor(b.seed * 11)) % 9 > 1) { out.push(-1); continue; } let k = Math.floor(b.seed * 13 + i * 5.7 + (b.seed * 97 * (i + 1)) % 16) % 16; while (SHOPS[k].gate || k === last) k = (k + 1) % 16; out.push(k); last = k; } return (b.bay = out);
+}
+function shopFront(gb, b, base, h, col) {
+  const q = new Pen(gb, b.x, b.z, b.y, b.fx, b.fz, b.seed), B = bays(b), X = b.hl, D = b.hw, w = (X * 2) / B.length, y0 = base - b.y, fac = b.t === 'ecl' ? b.layer : L.ECL_A, P = (u, f, y) => q.P(u, f, y); if (y0 < -0.01) q.box(-X, X, -D, D, y0, 0, L.STONE, rgb(0xb5aa98), { noTop: true });
+  B.forEach((k, i) => { const u = -X + i * w, r = k < 0 ? [(i % 2) / 4, 0, (i % 2) / 4 + 0.25, 0.25] : [(k % 2) / 2, 0, (k % 2) / 2 + 0.5, 1]; gb.quad(P(u, D, 0), P(u + w, D, 0), P(u + w, D, h), P(u, D, h), k < 0 ? fac : shopLayer(k), col, r, b.seed + i * 1.7); });
+  for (const [a, c, n] of [[[X, D], [X, -D], Math.round(D / 1.7)], [[X, -D], [-X, -D], Math.round(X / 1.7)], [[-X, -D], [-X, D], Math.round(D / 1.7)]]) gb.quad(P(a[0], a[1], 0), P(c[0], c[1], 0), P(c[0], c[1], h), P(a[0], a[1], h), fac, col, [0, 0, n / 4, 0.25], b.seed + n);
 }
 
 const facUV = (bay, fh) => (w, h) => [0, 0, Math.max(1, Math.round(w / bay)) / 4, Math.max(1, Math.round(h / fh)) / 4];
@@ -152,7 +175,7 @@ export function emitBuilding(gb, b, fine = null) {
   const base = y - b.y0 > 1.2 ? y : b.y0 + 1 - 0.4;
   if (b.t === 'ecl') {
     const g = 4.3, top = y + g + b.fl * 3.5;
-    gb.box(x, base, z, hl, hw, y + g, ux, uz, b.shop, col, { noTop: true, seed: b.seed, uv: (w) => [0, 0, Math.max(1, Math.round(w / 3.6)) / 4, 1] });
+    shopFront(gb, b, base, g, col);
     gb.box(x, y + g, z, hl, hw, top, ux, uz, b.layer, col, { noTop: true, seed: b.seed, uv: facUV(3.4, 3.5) });
     gb.box(x, top - 0.25, z, hl + 0.02, hw + 0.45, top + 0.35, ux, uz, L.PLAIN, col, { topCol: rgb(0x9a938a) });
     gb.roof(x, top + 0.35, z, hl, hw, b.rh, ux, uz, 0.05, b.roof, rgb(b.rcol), 0.02, col);
@@ -165,7 +188,7 @@ export function emitBuilding(gb, b, fine = null) {
     }
   } else if (b.t === 'flat') {
     const g = b.shop ? 4.3 : 0, fh = b.layer === L.PANEL ? 2.9 : 3.4, top = y + g + b.fl * fh;
-    if (g) gb.box(x, base, z, hl, hw, y + g, ux, uz, b.shop, col, { noTop: true, seed: b.seed, uv: (w) => [0, 0, Math.max(1, Math.round(w / 3.8)) / 4, 1] });
+    if (g) shopFront(gb, b, base, g, col);
     gb.box(x, g ? y + g : base, z, hl, hw, top, ux, uz, b.layer, col, { top: L.GRAVEL, topCol: rgb(0xdddddd), seed: b.seed, uv: facUV(b.layer === L.GLASS ? 3 : 3.3, fh) });
     gb.box(x, top - 0.1, z, hl + 0.12, hw + 0.12, top + 0.75, ux, uz, L.CONCRETE, col, { noTop: true });
     gb.box(x + ux * hl * 0.3, top, z + uz * hl * 0.3, 2.6, 2, top + 2.6, ux, uz, L.CONCRETE, rgb(0xc9c9c9));
