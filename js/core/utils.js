@@ -134,3 +134,12 @@ export function circleOBB(cx, cz, r, o) {
   }
   return { depth, nx: du * o.ux - dv * o.uz, nz: du * o.uz + dv * o.ux };
 }
+
+/** A kipörgésgátló visszajelzője: autó hátulról, alatta két csúszásnyom. */
+export function tcsIcon(g, x, y, s, color) {
+  g.save(); g.translate(x, y); g.scale(s / 40, s / 40); g.fillStyle = g.strokeStyle = color; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.beginPath(); g.moveTo(-10, -18); g.lineTo(10, -18); g.lineTo(15, -7); g.lineTo(15, 3); g.lineTo(-15, 3); g.lineTo(-15, -7); g.closePath(); g.moveTo(-8, -14.5); g.lineTo(-11, -7.5); g.lineTo(11, -7.5); g.lineTo(8, -14.5); g.closePath(); g.fill();
+  g.fillRect(-14, 2, 6, 5); g.fillRect(8, 2, 6, 5);
+  g.lineWidth = 3; for (const q of [-9, 9]) { g.beginPath(); g.moveTo(q + 1, 10); g.bezierCurveTo(q - 6, 13, q + 6, 16, q - 1, 20); g.stroke(); }
+  g.restore();
+}

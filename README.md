@@ -52,6 +52,7 @@ Minden kapcsoló egérrel is kattintható, érintőképernyőn külön pedálok 
 - **Baleseti helyszínek:** az esethez illő jelenet: összetört autók, felborult kocsi, bicikli, motor, roller, létra, sérült, segítők, rendőrség.
 - **Valódi kórházak:** a budapesti mentőállomás és 17 kórház a valódi alaprajzával, behajtóval és sürgősségi bejárattal.
 - **Vezetőfülke:** a középső kijelző a navigáció, a kormány mögött a sebesség látszik, ezért nagy képernyőn ilyenkor eltűnik a kistérkép és a sebességmérő.
+- **Hóban:** a kocsi lassabban indul el, a kipörgésgátló visszaveszi a gázt, és villog a lámpája a sebességmérőn meg a műszerfalon.
 - **Óvatosan:** sok ütközés, túl gyors kanyar vagy megcsúszás után a játék figyelmeztet. A szalagkorlát, a táblák és a kerítések szilárdak.
 - **Tükrök:** a fülkében a két külső és a belső tükör a valódi hátsó képet mutatja.
 - **Szembejövők:** amíg a mentő a saját sávjában megy, zavartalanul haladnak tovább. Ha átlóg az ő sávjukba, előbb fékeznek, pár másodperc múlva lehúzódnak, és elengedik.

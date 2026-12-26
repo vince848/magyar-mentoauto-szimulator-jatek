@@ -321,7 +321,7 @@ class Game {
     if (amb.wiper && Math.sign(amb.wipeAng - w0) !== this.wd) { this.wd = Math.sign(amb.wipeAng - w0); this.audio.wiper(); }
     if (this.cockpit && this.frame % 3 === 0) {
       const kmh = Math.abs(d.v) * 3.6, i = this.nav.info, tg = this.nav.target;
-      amb.inside.drawDash({ kmh, rpm: d.rpm, gear: d.v < -0.3 ? 'R' : kmh < 0.6 ? 'N' : 'D' + d.gear, beacons: amb.beacons, siren: amb.siren, head: amb.head, wiper: amb.wiper, clock: this.clock, temp: this.temp, limit: this.limit, fuel: this.eco.fuel, ind: amb.ind, blink: amb.blink, nav: i && tg ? { dist: distText(i.dist), color: '#' + NAV_COLORS[tg.kind].toString(16).padStart(6, '0') } : null });
+      amb.inside.drawDash({ kmh, rpm: d.rpm, gear: d.v < -0.3 ? 'R' : kmh < 0.6 ? 'N' : 'D' + d.gear, beacons: amb.beacons, siren: amb.siren, head: amb.head, wiper: amb.wiper, clock: this.clock, temp: this.temp, limit: this.limit, fuel: this.eco.fuel, ind: amb.ind, blink: amb.blink, tcs: d.tcsLamp > 1, nav: i && tg ? { dist: distText(i.dist), color: '#' + NAV_COLORS[tg.kind].toString(16).padStart(6, '0') } : null });
       amb.inside.buttons({ beacons: amb.beacons, siren: amb.siren, head: amb.head, wiper: amb.wiper, horn: this.horn, tone: this.toneLabel });
     }
     if (Math.abs(w.night - this.nightSet) > 0.004) { this.nightSet = w.night; this.world.setNight(w.night); }

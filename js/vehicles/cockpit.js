@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U } from '../world/materials.js';
-import { clamp, damp, lerp, smoothstep } from '../core/utils.js';
+import { tcsIcon, clamp, damp, lerp, smoothstep } from '../core/utils.js';
 
 const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z);
 const font = (px, w = 700) => `${w} ${px}px "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif`;
@@ -397,6 +397,7 @@ export class Cockpit {
     for (const [cx, v] of [[180, 0.5], [844, clamp(s.fuel ?? 1, 0, 1)]]) { const a = PI * (1 + v), c = Math.cos(a), q = Math.sin(a); g.strokeStyle = '#ff4a30'; g.lineWidth = 4; g.beginPath(); g.moveTo(cx, 292); g.lineTo(cx + c * 32, 292 + q * 32); g.stroke(); g.fillStyle = '#20262b'; g.beginPath(); g.arc(cx, 292, 7, 0, 7); g.fill(); }
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.font = font(112, 700); g.fillText(Math.round(s.kmh), 512, 128); g.font = font(26, 500); g.fillStyle = '#93a0a8'; g.fillText('km/h', 512, 192);
     for (const d of [-1, 1]) { const on = s.ind === d && s.blink, X = (q) => 512 + d * q; g.fillStyle = on ? '#35e07a' : '#1c2227'; g.beginPath(); g.moveTo(X(142), 84); g.lineTo(X(118), 62); g.lineTo(X(118), 75); g.lineTo(X(98), 75); g.lineTo(X(98), 93); g.lineTo(X(118), 93); g.lineTo(X(118), 106); g.closePath(); g.fill(); } // irányjelző
+    tcsIcon(g, 392, 160, 52, s.tcs ? '#ffb01f' : '#1c2227'); // kipörgésgátló
     g.fillStyle = '#93a0a8'; g.font = font(24, 600); g.textAlign = 'left'; g.fillText(s.clock, 372, 32); g.textAlign = 'right'; g.fillText(s.temp + ' °C', 652, 32);
     g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 2; g.beginPath(); g.moveTo(372, 216); g.lineTo(652, 216); g.stroke();
     // fokozat, megengedett sebesség, útvonal

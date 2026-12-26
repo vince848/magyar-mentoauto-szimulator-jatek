@@ -9,7 +9,7 @@ const CR = 1.08;
 export class Drive {
   constructor(world) {
     this.world = world;
-    Object.assign(this, { x: 0, y: 0, z: 0, h: 0, v: 0, u: 0, yaw: 0, vy: 0, steer: 0, rpm: 0.8, gear: 1, slip: 0, throttle: 0, braking: false });
+    Object.assign(this, { x: 0, y: 0, z: 0, h: 0, v: 0, u: 0, yaw: 0, vy: 0, steer: 0, rpm: 0.8, gear: 1, slip: 0, throttle: 0, braking: false, tcs: false, tcsT: 0, time: 0 });
     Object.assign(this, { roll: 0, pitch: 0, heave: 0, rollV: 0, pitchV: 0, heaveV: 0, gPitch: 0, gRoll: 0, ax: 0 });
     this.surface = 'road'; this.near = null; this.inTunnel = false; this.empty = false; this.mods = { brake: 1, grip: 1, power: 1 }; // fejlesztések (palya.js)
     this.obb = makeOBB(0, 0, PLAYER.halfL, PLAYER.halfW, 0, 1);
@@ -48,20 +48,21 @@ export class Drive {
     // ── hosszirányú erők ──
     let a = 0;
     const T = inp.throttle, B = inp.brake;
-    this.braking = false; this.throttle = 0;
+    this.braking = false; this.throttle = 0; this.time += dt; this.tcsT = Math.max(0, this.tcsT - dt);
     if (T > 0) {
       if (this.v < -0.6) { a = 12 * M.brake * Math.pow(mu, 0.8) * T; this.braking = true; }
-      else { a = this.empty ? 0 : T * Math.min(2.25, 22 / Math.max(av, 1)) * (off ? 1 : lerp(0.66, 1, smoothstep(17, 29, av))) * M.power * Math.min(1, 0.4 + mu); this.throttle = this.empty ? 0 : T; } // 3,5 tonnás kisteher: 0–50 km/h kb. 11 mp; a végsebesség nem csökken, fűről havon is ki tud jönni
+      else { a = this.empty ? 0 : this._traction(T * Math.min(2.25, 22 / Math.max(av, 1)) * (off ? 1 : lerp(0.66, 1, smoothstep(17, 29, av))) * M.power * Math.min(1, 0.4 + mu), grip * M.grip, off, 1, dt); this.throttle = this.empty ? 0 : T; } // 3,5 tonnás kisteher: 0–50 km/h kb. 11 mp; a végsebesség nem csökken, fűről havon is ki tud jönni
     }
     if (B > 0) {
       if (this.v > 0.6) { a -= 9.6 * M.brake * Math.pow(Math.min(1, mu), 0.8) * B; // tárcsafék + ABS: fékezés közben is kormányozható
         this.braking = true; }
-      else if (this.v > -PLAYER.reverse) if (!this.empty) { a -= 1.9 * B; this.throttle = B * 0.6; }
+      else if (this.v > -PLAYER.reverse) if (!this.empty) { a -= this._traction(1.9 * B, grip * M.grip, off, -1, dt); this.throttle = B * 0.6; }
     }
     if (inp.hand) { a -= Math.sign(this.v) * Math.min(5.4 * mu, av / dt); this.braking = true; }
     const roll = (T || B ? 0.12 : 0.55) + (off ? 1.0 + av * 0.06 : 0);
     a -= Math.sign(this.v) * Math.min(roll + 0.00061 * av * av, av / dt);
     a -= G * Math.sin(this.gPitch) * (av < 0.25 && !T && !B ? 0 : off ? 0.6 : 0.3);
+    this.tcs = this.tcsT > 0;
     const v0 = this.v;
     this.v += a * dt;
     // országhatár előtt a kocsi magától lassít, így nem csapódik a határnak
@@ -95,6 +96,18 @@ export class Drive {
     this._springs(dt);
     this._engine(dt);
   }
+
+  /** Kipörgésgátló: havon a kerekek tapadása szab határt a húzásnak. f: a motor kért gyorsítása, dir: 1 előre, -1 hátra. */
+  _traction(f, grip, off, dir, dt) {
+    const k = 1 - smoothstep(0.5, 0.62, grip); if (k <= 0) return f;
+    const av = Math.abs(this.v), need = 0.34 + (off ? 1 + av * 0.06 : 0) + dir * G * Math.sin(this.gPitch) * (off ? 0.6 : 0.3); // ennyi kell, hogy emelkedőn és fűvön se ragadjon be
+    const lim = lerp(3, Math.max((0.8 + av * 0.015) * (grip / 0.42), need), k);
+    if (f <= lim) return f;
+    if (dir > 0 || av < PLAYER.reverse - 0.4) this.tcsT = 0.4; return lim * (1 + 0.1 * Math.sin(this.time * 26)); // a rendszer szaggatva veszi vissza a nyomatékot
+  }
+
+  /** 0: nem avatkozik be, 1–2: villog (2 = éppen világít) */
+  get tcsLamp() { return !this.tcs ? 0 : this.time * 4 % 1 < 0.55 ? 2 : 1; }
 
   _sync() {
     const o = this.obb;
@@ -226,6 +239,6 @@ export class Drive {
     const av = Math.abs(this.v), up = [0, 5, 10, 16, 23, 99], g = this.gear;
     if (av > up[g] && g < 5) this.gear++; else if (g > 1 && av < up[g - 1] - 1.8) this.gear--;
     const top = [0, 6.4, 12.2, 18.6, 25.5, 33][this.gear], t = 0.8 + (av / top) * 3.3 * (this.throttle ? 1 : 0.94) + (this.throttle && av < 2 ? 0.7 : 0);
-    this.rpm = damp(this.rpm, clamp(t, 0.8, 4.4), 7, dt);
+    this.rpm = damp(this.rpm, clamp(t + (this.tcs ? 0.35 + 0.3 * Math.sin(this.time * 26) : 0), 0.8, 4.4), this.tcs ? 14 : 7, dt);
   }
 }

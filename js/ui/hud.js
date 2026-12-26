@@ -5,7 +5,7 @@ import { ft } from '../game/economy.js';
 import { NEED_RANK, RANKS, RANK_PAY, UPGRADES } from '../game/palya.js';
 import { MapView } from './map.js';
 import { NavScreen } from './navscreen.js';
-import { clamp, lerp } from '../core/utils.js';
+import { tcsIcon, clamp, lerp } from '../core/utils.js';
 import { BP } from '../terkep.js';
 
 const $ = (id) => document.getElementById(id);
@@ -120,7 +120,7 @@ export class Hud {
     this.text('moneyText', ft(e.money)); this.set('money', e.money < 0, (q, v) => q.classList.toggle('neg', v));
   }
 
-  drawGauge(kmh, rpm, gear, limit, ind, blink) {
+  drawGauge(kmh, rpm, gear, limit, ind, blink, tcs) {
     const g = this.gauge, C = 180, a0 = Math.PI * 0.76, a1 = Math.PI * 2.24, max = 140, F = '"Barlow Semi Condensed","Arial Narrow",Arial,sans-serif'; g.clearRect(0, 0, 360, 360);
     g.fillStyle = 'rgba(11,18,19,.66)'; g.beginPath(); g.arc(C, C, 176, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 2; g.stroke();
     const A = (v) => lerp(a0, a1, clamp(v / max, 0, 1)); g.lineCap = 'butt'; g.lineWidth = 13;
@@ -129,6 +129,7 @@ export class Hud {
     g.fillStyle = '#dbe4e3'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `600 22px ${F}`; g.strokeStyle = '#dbe4e3'; g.lineWidth = 3;
     for (let v = 0; v <= max; v += 10) { const a = A(v), c = Math.cos(a), s = Math.sin(a), big = v % 20 === 0; g.beginPath(); g.moveTo(C + c * 142, C + s * 142); g.lineTo(C + c * (big ? 126 : 134), C + s * (big ? 126 : 134)); g.stroke(); if (big) g.fillText(v, C + c * 106, C + s * 106); }
     for (const d of [-1, 1]) if (ind === d) { const X = (q) => C + d * q; g.fillStyle = blink ? '#35e07a' : 'rgba(53,224,122,.18)'; g.beginPath(); [[74, -70], [48, -92], [48, -79], [22, -79], [22, -61], [48, -61], [48, -48]].forEach(([x, y], k) => (k ? g.lineTo(X(x), C + y) : g.moveTo(X(x), C + y))); g.fill(); }
+    if (tcs) tcsIcon(g, C, C - 72, 36, tcs > 1 ? '#ffb01f' : 'rgba(255,176,31,.22)');
     g.fillStyle = '#fff'; g.font = `700 104px ${F}`; g.fillText(Math.round(kmh), C, C - 2); g.font = `600 26px ${F}`; g.fillStyle = '#a9b6b5'; g.fillText('km/h', C, C + 62);
     g.font = `700 26px ${F}`; g.fillStyle = '#fff'; g.fillText(gear, C, C + 104);
     g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 6; g.beginPath(); g.moveTo(C - 60, C + 134); g.lineTo(C + 60, C + 134); g.stroke(); g.strokeStyle = rpm > 3.6 ? '#ee3b38' : '#4d8bff'; g.beginPath(); g.moveTo(C - 60, C + 134); g.lineTo(C - 60 + 120 * clamp(rpm / 4.4, 0, 1), C + 134); g.stroke();
@@ -146,7 +147,7 @@ export class Hud {
     const busy = m.state === 'loading' || m.state === 'unloading', sj = sv.job; this.show('progress', busy || !!sj);
     if (sj) { const e = $('progress'); e.firstElementChild.textContent = sj.kind === 'wash' ? 'Mosás…' : `Tankolás… ${Math.round(G.eco.fuel * 100)}%`; e.lastElementChild.firstElementChild.style.width = Math.round((sv.progress || 0) * 100) + '%'; }
     if (busy) { const e = $('progress'); e.firstElementChild.textContent = m.state === 'loading' ? 'A sérült beemelése…' : 'Betegátadás a sürgősségin…'; e.lastElementChild.firstElementChild.style.width = Math.round((m.progress || 0) * 100) + '%'; }
-    this.drawGauge(kmh, d.rpm, d.v < -0.3 ? 'R' : kmh < 0.6 ? 'N' : d.gear, (d.near ? d.near.e.spec.speed : 14) * 3.6, amb.ind, amb.blink); this.press('indL', amb.ind < 0 && amb.blink); this.press('indR', amb.ind > 0 && amb.blink);
+    this.drawGauge(kmh, d.rpm, d.v < -0.3 ? 'R' : kmh < 0.6 ? 'N' : d.gear, (d.near ? d.near.e.spec.speed : 14) * 3.6, amb.ind, amb.blink, d.tcsLamp); this.press('indL', amb.ind < 0 && amb.blink); this.press('indR', amb.ind > 0 && amb.blink);
     if ((this.mt -= dt) <= 0) {
       this.mt = 0.066; const c = this.mini, k = Math.min(2, window.devicePixelRatio || 1), w = Math.round(c.clientWidth * k), h = Math.round(c.clientHeight * k);
       if (w && h) { if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } this.map.draw(this.mctx, w, h, this._navOpt(G, h / lerp(250, 520, clamp(kmh / 100, 0, 1)), k * 0.95, 0.68)); }
