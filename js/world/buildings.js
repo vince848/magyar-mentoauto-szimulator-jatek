@@ -1,4 +1,5 @@
 // Lakó- és középületek elhelyezése az utcák mentén, valamint geometriájuk.
+import { walkOn } from '../config.js';
 import { L, shopLayer } from './textures.js';
 import { SHOPS } from './boltok.js';
 import { rgb } from './geobuilder.js';
@@ -47,7 +48,7 @@ export function buildingPlacer(net, geo, reserved) {
   const pts = []; for (const a of [-1, -0.5, 0, 0.5, 1]) for (const b of [-1, 0, 1]) pts.push([a, b]);
 
   const tryPlace = (e, s, side, w, dep, setback, make, house = false) => {
-    const p = net.pose(e, 1, s, 0), vx = -p.tz * side, vz = p.tx * side, off = e.spec.half + e.spec.walk + setback + dep / 2;
+    const p = net.pose(e, 1, s, 0), vx = -p.tz * side, vz = p.tx * side, off = e.spec.half + walkOn(e.spec, side) + setback + dep / 2;
     const x = p.x + vx * off, z = p.z + vz * off;
     for (const [px, pz, r] of PARKS) if ((x - px) ** 2 + (z - pz) ** 2 < (r + 6) ** 2) return false;
     let lo = Infinity, hi = -Infinity;
@@ -75,6 +76,7 @@ export function buildingPlacer(net, geo, reserved) {
     const n0 = out.length; if (real) R = rng(e.id * 7919 + 11);
     if (e.bridge || e.tunnel || e.spec.fast || e.cls === 'ramp' || e.cls === 'drive') return [];
     for (const side of [1, -1]) {
+      if (real && walkOn(e.spec, side) < 1) continue; // elválasztó sáv, belső pályadarab: ott nincs ház
       let s = e.ta + 3;
       const end = e.len - e.tb - 3;
       while (s < end) {

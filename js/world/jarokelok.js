@@ -1,4 +1,5 @@
 // Járókelők a járdákon: néhány alap testalkat, egyedi ruhaszínek, az árnyalóban mozgatott végtagok.
+import { walkOn } from '../config.js';
 import * as THREE from 'three';
 import { Body, human } from '../game/people.js';
 import { localInstances, toOrigin } from './origin.js';
@@ -44,14 +45,14 @@ export class Walkers {
   }
   /** Hányan legyenek kint; k: 0..1 napszak és időjárás szerint. */
   set(max) { this.max = max; }
-  _lat(w) { const W = w.e.spec.walk; return w.e.spec.half + (W > 3.8 ? 2.45 : W > 3 ? 2.62 : 2.42) + (w.dir > 0 ? 0.32 : 0) * (W > 3 ? 1 : 0.2) + w.dl; }
+  _lat(w) { const W = walkOn(w.e.spec, w.side); return w.e.spec.half + (W > 3.8 ? 2.45 : W > 3 ? 2.62 : 2.42) + (w.dir > 0 ? 0.32 : 0) * (W > 3 ? 1 : 0.2) + w.dl; }
   _spawn(px, pz, near) {
     const { net } = this.world;
     for (let k = 0; k < 6; k++) {
       const a = Math.random() * 6.283, d = near ? 8 + Math.random() * 110 : 92 + Math.random() * 34, x = px + Math.cos(a) * d, z = pz + Math.sin(a) * d, t = this.world.tileAt(x, z); if (!t || t.state !== 2 || !this.world.isCity(x, z)) continue;
-      const q = net.nearest(x, z, 26, null, (e) => e.spec.walk > 0 && !e.tunnel); if (!q || q.flag || q.s < q.e.ta + 4 || q.s > q.e.len - q.e.tb - 4) continue;
+      const q = net.nearest(x, z, 26, null, (e) => e.spec.walk > 2 && !e.tunnel); if (!q || q.flag || q.s < q.e.ta + 4 || q.s > q.e.len - q.e.tb - 4) continue;
       const out = this.world.geo.kindAt ? this.world.geo.kindAt(q.x ?? x, q.z ?? z) : 2; if (out > 2 && Math.random() < 0.6) continue; // kertvárosban kevesebben járnak
-      const v = Math.floor(Math.random() * WHO.length), W = WHO[v], w = { v, e: q.e, s: q.s, side: Math.random() < 0.5 ? 1 : -1, dir: Math.random() < 0.5 ? 1 : -1, dl: (Math.random() - 0.5) * 0.12, sp: W.old ? 0.8 + Math.random() * 0.2 : 1.1 + Math.random() * 0.45, stand: Math.random() < (W.pose ? 0.45 : 0.1) ? 4 + Math.random() * 14 : 0, ph: Math.random() * 6.28, am: 0, top: TC[Math.floor(Math.random() * TC.length)], pant: PC[Math.floor(Math.random() * PC.length)], k: (W.female ? 0.94 : 1) * (0.95 + Math.random() * 0.09), hd: 0, off: 0, x: 0, y: 0, z: 0 };
+      const v = Math.floor(Math.random() * WHO.length), W = WHO[v], w = { v, e: q.e, s: q.s, side: q.e.spec.wl > 2 && Math.random() < 0.5 ? -1 : 1, dir: Math.random() < 0.5 ? 1 : -1, dl: (Math.random() - 0.5) * 0.12, sp: W.old ? 0.8 + Math.random() * 0.2 : 1.1 + Math.random() * 0.45, stand: Math.random() < (W.pose ? 0.45 : 0.1) ? 4 + Math.random() * 14 : 0, ph: Math.random() * 6.28, am: 0, top: TC[Math.floor(Math.random() * TC.length)], pant: PC[Math.floor(Math.random() * PC.length)], k: (W.female ? 0.94 : 1) * (0.95 + Math.random() * 0.09), hd: 0, off: 0, x: 0, y: 0, z: 0 };
       this._at(w); if (near ? false : Math.hypot(w.x - px, w.z - pz) < 85) continue; if (this._hit(w) || net.onRoad(w.x, w.z, w.y, 0.25)) continue; w.hd = this._head(w); this.list.push(w); return true;
     }
     return false;

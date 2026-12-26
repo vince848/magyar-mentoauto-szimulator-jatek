@@ -47,7 +47,7 @@ Minden kapcsoló egérrel is kattintható, érintőképernyőn külön pedálok 
 - **Rangok:** a pontok gyűlnek, hét rang van a próbaidőstől a 104 legendájáig. Minden rang 500 Ft-tal emeli a fuvardíjat, a felsőbb fejlesztésekhez pedig rang kell.
 - **Tank és kosz:** jobb felül látszik. Üres tankkal az autó megáll, ilyenkor kanna gázolaj kérhető. A TANK 24 kutaknál tankolni és mosatni lehet; a jobb felső mérőkre kattintva a navigáció odavezet.
 - **Navigáció:** útra festett nyilak nincsenek, a felső kártya, a kistérkép és a beszélt hang vezet. Szól a dugóról, a lezárásról és a vasúti átjáróról is.
-- **Lezárt szakaszok:** néhány villamosos úton bója zárja el a síneket, a jobb oldali kocsisor pedig csak lassan húzódik le.
+- **Lezárt szakaszok:** az országtérképen néhány villamosos úton bója zárja el a síneket, a jobb oldali kocsisor pedig csak lassan húzódik le.
 - **Véletlen események:** útépítés sávlezárással, karambol rendőrautóval, teljes útlezárás (a navigáció kerülőutat tervez) és lerobbant járművek. Mindig máshol vannak.
 - **Baleseti helyszínek:** az esethez illő jelenet: összetört autók, felborult kocsi, bicikli, motor, roller, létra, sérült, segítők, rendőrség.
 - **Valódi kórházak:** a budapesti mentőállomás és 17 kórház a valódi alaprajzával, behajtóval és sürgősségi bejárattal.

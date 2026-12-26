@@ -56,7 +56,7 @@ export class LaneGraph {
     if (!s) {
       const t0 = dir === 1 ? e.ta : e.tb, t1 = dir === 1 ? e.tb : e.ta, node = dir === 1 ? e.b : e.a, from = dir === 1 ? e.a : e.b;
       const vl = this._limits(e, dir);
-      s = { id: k, k: 0, vl, e, dir, lane: i, off: e.spec.lanes[i], t0, len: Math.max(1, e.len - t0 - t1), node, from, arm: node.arms.find((a) => a.e === e && a.dir === -dir), speed: e.spec.speed, rank: e.rank ?? RANK[e.cls], exits: null, cars: [] };
+      s = { id: k, k: 0, vl, e, dir, lane: i, off: e.spec.lanes[i], t0, len: Math.max(1, e.len - t0 - t1), node, from, arm: node.arms.find((a) => a.e === e && a.dir === -dir), speed: e.spec.speed, rank: (e.rank ?? RANK[e.cls]) + (e.ring ? 9 : 0), exits: null, cars: [] };
       this.edges.set(k, s);
     }
     return s;
@@ -93,8 +93,23 @@ export class LaneGraph {
   limitAt(seg, s, hurry = 1) { if (seg.k) return seg.speed; const e = seg.e, f = clamp((seg.dir === 1 ? seg.t0 + s : e.len - seg.t0 - s) / e.ds, 0, e.n); return Math.min(seg.e.spec.speed * hurry, seg.vl[Math.round(f)] * Math.min(hurry, 1.05)); }
 
   /** Lehetséges továbbhaladások a sávból: [{conn, w}] */
-  exits(a) {
-    if (a.exits) return a.exits;
+  exits(a) { return a.exits || (a.exits = this.net.spans ? this._realExits(a) : this._exits(a)); }
+  /** Valódi csomópont: minden ágra a hozzá legközelebbi sávból lehet kihajtani; a főirányba minden sávból. */
+  _realExits(a) {
+    const net = this.net, all = [], na = a.e.spec.lanes, pa = net.pose(a.e, a.dir, a.t0 + a.len, 0), pick = (L, v) => L.reduce((m, o, i) => (Math.abs(o - v) < Math.abs(L[m] - v) ? i : m), 0);
+    for (const arm of a.node.arms) {
+      if (arm.e === a.e || arm.e.cls === 'drive' || net.banned(a.e, a.dir, arm.e, arm.dir)) continue; const nb = arm.e.spec.lanes, pb = net.pose(arm.e, arm.dir, arm.trim, 0), ang = wrapAngle(Math.atan2(pb.tz, pb.tx) - Math.atan2(pa.tz, pa.tx)), t = ang > 0.6 ? 1 : ang < -0.6 ? -1 : 0;
+      const side = (p, q, o) => (q.x - p.x) * -p.tz + (q.z - p.z) * p.tx + o; // oldaltávolság p irányához képest
+      const from = t === 1 ? na.length - 1 : t === -1 ? 0 : pick(na, side(pa, pb, nb[nb.length >> 1])), me = net.pose(a.e, a.dir, a.t0 + a.len, a.off), to = t === 1 ? nb.length - 1 : t === -1 ? 0 : nb.length >= na.length && nb.length > 1 && Math.abs(side(pa, pb, 0)) < 1.2 ? Math.min(a.lane, nb.length - 1) : pick(nb, (me.x - pb.x) * -pb.tz + (me.z - pb.z) * pb.tx);
+      all.push({ arm, ang, t, from, to, nb: nb.length, rank: arm.e.rank ?? 0 });
+    }
+    const S = all.filter((x) => x.t === 0), main = S.reduce((m, x) => (!m || x.rank + x.nb * 0.3 - Math.abs(x.ang) > m.rank + m.nb * 0.3 - Math.abs(m.ang) ? x : m), null), two = (x) => x.t && x.nb > 1 && na.length > 2; // széles útról két sávból is lehet kanyarodni
+    let l = all.filter((x) => x === main || a.lane === x.from || (two(x) && Math.abs(a.lane - x.from) === 1)); if (!l.length) l = all;
+    if (!l.length && a.e.ow) for (const arm of a.node.arms) if (arm.e !== a.e && net.canGo(arm.e, arm.dir)) l.push({ arm, to: 0, t: 0, ang: 0, rank: 0 });
+    if (!l.length) return [{ conn: this.conn(a, this.lane(a.e, -a.dir, 0)), w: 1 }]; // zsákutca: megfordul
+    return l.map((x) => ({ conn: this.conn(a, this.lane(x.arm.e, x.arm.dir, x.t && two(x) && a.lane !== x.from ? clamp(x.to - x.t, 0, x.nb - 1) : x.to)), w: (x.t === 0 ? 3 : 1) * (1 + x.rank * 0.8) * (Math.abs(x.ang) > 2.3 ? 0.08 : 1) }));
+  }
+  _exits(a) {
     const all = [], net = this.net;
     for (const arm of a.node.arms) {
       if (arm.e === a.e || arm.e.cls === 'drive' || (net.banned && net.banned(a.e, a.dir, arm.e, arm.dir))) continue;
@@ -110,7 +125,7 @@ export class LaneGraph {
     if (!l.length) l = all;
     if (!l.length && a.e.ow) for (const arm of a.node.arms) if (arm.e !== a.e && net.canGo(arm.e, arm.dir)) l.push({ conn: this.conn(a, this.lane(arm.e, arm.dir, 0)), w: 1 });
     if (!l.length) l = [{ conn: this.conn(a, this.lane(a.e, -a.dir, 0)), w: 1 }]; // zsákutca: megfordul
-    return (a.exits = l);
+    return l;
   }
 
   at(seg, s, dev, o) {

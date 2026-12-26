@@ -8,9 +8,8 @@ from shapely.geometry import LineString
 from kozos import *
 from halozat import log, cumlen
 STEP = 8.0
-SPEC = dict(street=(4.6, 3.2), avenue=(7.6, 4), tram=(11, 4), highway=(10.4, 0), one=(3.7, 2.8), one2=(4.6, 3.2), ramp=(3.4, 0), half=(5.6, 0))  # fél szélesség, járda
-SLOPE = dict(street=.15, avenue=.07, tram=.06, highway=.05, one=.15, one2=.085, ramp=.1, half=.055)
-CLEAR = 6.5
+SLOPE = dict(street=.15, avenue=.075, highway=.05, one=.15, one2=.08, ramp=.1, half=.055)
+CLEAR = 5.9
 
 def dem():
     X, Y = zip(*dem_tiles()); x0, y0 = min(X), min(Y); A = np.zeros(((max(Y) - y0 + 1) * 256, (max(X) - x0 + 1) * 256), np.float32)
@@ -46,34 +45,24 @@ def water():
 def bil(A, cell):
     return lambda x, z: nd.map_coordinates(A, [(np.asarray(z) - W['minZ']) / cell, (np.asarray(x) - W['minX']) / cell], order=1, mode='nearest')
 
-INNER = lambda p: math.hypot(p[0] - 900, p[1] - 100) < 4200
-def classes(E):
-    """Játékbeli útosztály; villamos: ahol a valódi sín az út közepén fut."""
-    T, G = geo('seg', ['subtype', 'class', 'level_rules']); tr = [g for r, g in zip(T, G) if r['subtype'] == 'rail' and r['class'] == 'tram']; K = STRtree(tr); n = C.Counter()
+def classes(E, hal):
+    """Játékbeli útosztály; a sávszám és a szélesség már a hálózatból jön. walk: járda jobbra, wl: balra (osztott pályán csak szegély)."""
+    n = C.Counter()
     for e in E:
-        c, m = e['cls'], e['p'][len(e['p']) // 2]
-        if e['link']: k = 'ramp' if c >= 4 else 'one' if e['ow'] else 'street'
+        c = e['cls']; big = c >= 6 or (c >= 4 and (e['lvl'] or e['len'] > 230))
+        if e['link']: k = 'ramp' if big else 'one' if e['ow'] else 'street'
         elif c >= 6: k = 'half' if e['ow'] else 'highway'
-        elif c >= 4:
-            low = bool(re.search('rakpart|Árpád fejedelem', e['name']))
-            if e['ow']: k = 'one2'
-            elif e['dual'] or c == 5 or (INNER(m) and not low) or 'híd' in e['name']: k = 'avenue'
-            else: k = 'street'
-        else: k = 'one' if e['ow'] else 'street'
-        e['tr'] = 0.
-        if k in ('avenue', 'street') and c >= 3 and e['len'] > 12:
-            pt = shapely.line_interpolate_point(LineString(e['p']), np.linspace(.08, .92, max(4, int(e['len'] / 12))), normalized=True); i, d = K.query_nearest(pt, max_distance=9, all_matches=False, return_distance=True); e['tr'] = len(np.unique(i[0])) / len(pt)
-        e['k'] = k
-    # hézagok kitöltése az azonos nevű út mentén
-    I = C.defaultdict(list)
-    for e in E: I[e['u']].append(e); I[e['v']].append(e)
-    for e in E:
-        if e['k'] in ('avenue', 'street') and (e['tr'] > .6 and (e['k'] == 'avenue' or e['cls'] >= 4)): e['k'] = 'tram'
-    for _ in range(3):
-        for e in E:
-            if e['k'] == 'avenue' and e['len'] < 260 and all(any(f is not e and f['k'] == 'tram' and f['name'] == e['name'] for f in I[n]) for n in (e['u'], e['v'])): e['k'] = 'tram'
-    for e in E: n[e['k']] += 1; e['half'], e['walk'] = SPEC[e['k']]
-    log('osztályok', dict(n), 'villamospálya km', round(sum(e['len'] for e in E if e['k'] == 'tram') / 1000, 1))
+        elif e['ow']: k = 'one2' if c >= 4 or e['sav'] > 1 else 'one'
+        else: k = 'avenue' if e['sav'] > 2 else 'street'
+        w = 0 if k in ('ramp', 'half', 'highway') else 4 if k == 'avenue' else 3.2 if k != 'one' else 2.8
+        duna = 'híd' in e['name'] and e['len'] > 150
+        if e['lvl'] > 0 and w and not duna: w = .5
+        if e['tun'] and w: w = .9
+        e['k'], e['walk'] = k, w; e['wl'] = w
+        if e['dual']: g = e['gap'] or 9; e['wl'] = max(.25, g / 2 + .03) if g < 3.4 else 0 if not w else .5  # keskeny elválasztó sáv: szegélyek közt kitöltve
+        if w and hal.get(e['u']) == hal.get(e['v']) and e['len'] < 47 and not e['link']: e['walk'] = e['wl'] = .5  # kereszteződésen belüli darab
+        n[k] += 1
+    log('osztályok', dict(n))
 
 def curves(E, pos):
     """Kanyarok lekerekítése (legalább kb. 12 m sugár), majd egyenletes, kb. 8 m-es pontsor."""
@@ -194,7 +183,7 @@ def heights(E, pos, over, H, sh):
 
 if __name__ == '__main__':
     d = sys.argv[1]; D = pickle.load(open(d + '/halo.pkl', 'rb')); E = D['E']; pos = {n: np.round(D['pos'][n], 1) for n in {n for e in E for n in (e['u'], e['v'])}}
-    H = dem(); S, WG = water(); sh = bil(S, 10); log('domborzat, víz'); classes(E); curves(E, pos)
+    H = dem(); S, WG = water(); sh = bil(S, 10); log('domborzat, víz'); classes(E, D['hal']); curves(E, pos)
     for e in E: e['P'][0] = pos[e['u']]; e['P'][-1] = pos[e['v']]
     A = trims(E, pos, D['rnd'])
     G = np.array([LineString(e['P']) for e in E], dtype=object); T = STRtree(G); a, b = T.query(G, predicate='intersects'); over = []; same = 0
@@ -208,4 +197,4 @@ if __name__ == '__main__':
     log('különszintű keresztezés', len(over), 'azonos szintű (hiba)', same); y, X = heights(E, pos, over, H, sh)
     # terep: 40 m-es rács; part: 20 m-es rács
     gx, gz = np.meshgrid(np.arange(W['minX'], W['maxX'] + 1, 40), np.arange(W['minZ'], W['maxZ'] + 1, 40)); T40 = np.maximum(H(gx.ravel(), gz.ravel()), 1.5).reshape(gx.shape)
-    pickle.dump(dict(E=E, pos=pos, y=y, rnd=D['rnd'], over=[(E.index(q[0]) if 0 else id(q[0]), id(q[1]), q[2], q[3]) for q in X], ids={id(e): i for i, e in enumerate(E)}, T=T40, S=S[::2, ::2], raw=D['raw'], rawpos=D['rawpos']), open(d + '/szint.pkl', 'wb')); log('mentve', T40.shape, S[::2, ::2].shape, 'max', T40.max())
+    pickle.dump(dict(E=E, pos=pos, y=y, rnd=D['rnd'], over=[(E.index(q[0]) if 0 else id(q[0]), id(q[1]), q[2], q[3]) for q in X], ids={id(e): i for i, e in enumerate(E)}, T=T40, S=S[::2, ::2], raw=D['raw'], rawpos=D['rawpos'], hal=D['hal'], lit=D['lit'], fill=D['fill']), open(d + '/szint.pkl', 'wb')); log('mentve', T40.shape, S[::2, ::2].shape, 'max', T40.max())

@@ -2,7 +2,7 @@
 // így egy csempe teljes statikus geometriája egyetlen rajzolási hívás.
 import * as THREE from 'three';
 import { rng } from '../core/utils.js';
-import { ROAD } from '../config.js';
+import { ROAD, laneOffsets } from '../config.js';
 import { shopCell, signSheet, streetSheet, SHOPS } from './boltok.js';
 import { BP } from '../terkep.js';
 
@@ -12,11 +12,11 @@ export const L = {
   ECL_A: 12, ECL_B: 13, BRICK: 14, MODERN: 15, PANEL: 16, GLASS: 17, HOUSE: 18, SHOP_A: 19, SHOP_B: 20, HOSPITAL: 21, GARAGE: 22,
   TILE: 23, SLATE: 24, GRAVEL: 25, PLAIN: 26,
   WIN: 27, PLASTER: 28, ROCK: 29, WOOD: 30, BRICKS: 31, PAVER: 32, TILEG: 33, SOLAR: 34, HEDGE: 35, POOL: 36, LOUVER: 37, ONE: 38, ONE2: 39, RAMP: 40, HALF: 41,
-  SHOP_X: 42, SIGN: 48, UTCA: 50, // SHOP_X: hat további üzletréteg, SIGN: két cégtáblaréteg
+  SHOP_X: 42, SIGN: 48, UTCA: 50, ONE3: 51, HALF3: 52, RAMP2: 53, AVENUE6: 54, // SHOP_X: hat további üzletréteg, SIGN: két cégtáblaréteg
 };
 /** Az i. üzletmező rétege; rétegenként kettő van egymás mellett. */
 export const shopLayer = (i) => (i < 4 ? L.SHOP_A + (i >> 1) : L.SHOP_X + (i >> 1) - 2);
-const SIZE = 512, COUNT = 51;
+const SIZE = 512, COUNT = 55;
 /** A WIN réteg 4×4 mezője: nyílászárók. */
 export const W = { DOUBLE: 0, SINGLE: 1, FRENCH: 2, PANO: 3, DARK: 4, DOOR: 5, DOORM: 6, GARAGE: 7, GARAGED: 8, CHURCH: 9, ROSE: 10, BROWN: 11, TALL: 12, CLOCK: 13, SLIDE: 14, GATE: 15 };
 
@@ -73,11 +73,11 @@ function crack(g, r, n) {
 }
 
 /** Útburkolat felfestéssel. A textúra szélessége = teljes útszélesség, hossza 12 m. */
-function road(g, r, cls) {
-  const spec = ROAD[cls], W = spec.half * 2, px = SIZE / W, my = SIZE / 12;
+function road(g, r, cls, sav = 0) {
+  const spec = sav ? { ...ROAD[cls], half: { one3: 5.7, half3: 6.1, ramp2: 4, avenue6: 10.4 }[cls + sav], lanes: laneOffsets(cls, sav, { one3: 5.7, half3: 6.1, ramp2: 4, avenue6: 10.4 }[cls + sav]) } : ROAD[cls], W = spec.half * 2, px = SIZE / W, my = SIZE / 12;
   asphalt(g, r, cls === 'highway' ? 82 : 72, W);
   // keréknyomok
-  for (const l of spec.lanes) for (const sd of [-1, 1]) for (const o of [-0.8, 0.8]) {
+  for (const l of spec.lanes) for (const sd of sav && spec.ow ? [1] : [-1, 1]) for (const o of [-0.8, 0.8]) {
     const x = (spec.half + sd * l + o) * px;
     const gr = g.createLinearGradient(x - 0.4 * px, 0, x + 0.4 * px, 0);
     gr.addColorStop(0, 'rgba(40,40,44,0)'); gr.addColorStop(0.5, 'rgba(40,40,44,.3)'); gr.addColorStop(1, 'rgba(40,40,44,0)');
@@ -91,6 +91,7 @@ function road(g, r, cls) {
     if (!dash) g.fillRect(X, 0, w * px, SIZE);
     else g.fillRect(X, 2 * my, w * px, dash * my);
   };
+  if (sav) { const L = spec.lanes, w = L[1] - L[0]; for (const sd of spec.ow ? [1] : [-1, 1]) for (let i = 1; i < L.length; i++) line(sd * (L[i] - w / 2), cls === 'half' ? 0.16 : 0.13, cls === 'half' ? 6 : 4); if (!spec.ow) { line(-0.13, 0.12); line(0.13, 0.12); } if (cls === 'half' || cls === 'ramp') for (const sd of [-1, 1]) line(sd * (spec.half - (cls === 'half' ? 0.45 : 0.35)), 0.18); return; }
   if (cls === 'street' || cls === 'one2') line(0, 0.12, 4); // a városi utcán nincs szélső vonal, a szegély jelzi az út szélét
   if (cls === 'ramp') { line(-spec.half + 0.55, 0.18); line(spec.half - 0.55, 0.18); }
   if (cls === 'half') { line(0, 0.16, 6); line(-spec.half + 0.7, 0.2); line(spec.half - 0.7, 0.2); }
@@ -226,7 +227,7 @@ export function buildLayers() {
       }
     }
   };
-  for (const [cls, l] of [['street', L.STREET], ['avenue', L.AVENUE], ['tram', L.TRAM], ['highway', L.HIGHWAY], ['country', L.COUNTRY], ...(BP ? [['one', L.ONE], ['one2', L.ONE2], ['ramp', L.RAMP], ['half', L.HALF]] : [])]) put(l, (g, r) => road(g, r, cls));
+  for (const [cls, l, sav] of [['street', L.STREET], ['avenue', L.AVENUE], ['tram', L.TRAM], ['highway', L.HIGHWAY], ['country', L.COUNTRY], ...(BP ? [['one', L.ONE], ['one2', L.ONE2], ['ramp', L.RAMP], ['half', L.HALF], ['one', L.ONE3, 3], ['half', L.HALF3, 3], ['ramp', L.RAMP2, 2], ['avenue', L.AVENUE6, 6]] : [])]) put(l, (g, r) => road(g, r, cls, sav));
   put(L.ASPHALT, (g, r) => { asphalt(g, r, 72); crack(g, r, 6); });
   put(L.ZEBRA, (g, r) => { asphalt(g, r, 72); g.fillStyle = 'rgba(236,236,230,.94)'; for (let i = 0; i < 8; i++) g.fillRect(i * 64 + 16, 0, 32, SIZE); speckle(g, r, 3000, 0.3, 40, 90, 3); });
   put(L.STOP, (g, r) => { asphalt(g, r, 72); g.fillStyle = 'rgba(236,236,230,.95)'; g.fillRect(264, 0, 236, SIZE); });
@@ -297,7 +298,7 @@ export function buildRelief() {
   for (let l = 0; l < COUNT; l++) {
     const o = l * N * N * 4, S = SURF[l], P = S && PHOTO[S[0]];
     if (P) { const rep = S[1]; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const X = (x * k * rep) % SIZE, Y = ((N - 1 - y) * k * rep) % SIZE; let a = 0, b = 0, c = 0; const n = k * rep; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = (((Y + j) % SIZE) * SIZE + ((X + i) % SIZE)) * 4; a += P.n[q]; b += P.n[q + 1]; c += P.n[q + 2]; } const d = o + (y * N + x) * 4, m = n * n; out[d] = a / m; out[d + 1] = b / m; out[d + 2] = c / m; out[d + 3] = 255; } continue; }
-    const s0 = l * SIZE * SIZE * 4, face = (l >= L.ECL_A && l <= L.GARAGE) || l === L.WIN || (l >= L.SHOP_X && l < L.SIGN), road = l <= L.STOP || (l >= L.ONE && l <= L.HALF), amp = face ? 5 : road ? 0.7 : 2.2;
+    const s0 = l * SIZE * SIZE * 4, face = (l >= L.ECL_A && l <= L.GARAGE) || l === L.WIN || (l >= L.SHOP_X && l < L.SIGN), road = l <= L.STOP || (l >= L.ONE && l <= L.HALF) || l >= L.ONE3, amp = face ? 5 : road ? 0.7 : 2.2;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const q = s0 + (y * k * SIZE + x * k) * 4; H[y * N + x] = ((src[q] + src[q + 1] + src[q + 2]) / 765) * (face ? 0.35 : 1) + (face ? src[q + 3] / 255 : 0); }
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const at = (i, j) => H[((y + j + N) % N) * N + ((x + i + N) % N)], dx = (at(-1, 0) - at(1, 0)) * amp, dy = (at(0, -1) - at(0, 1)) * amp, i = 1 / Math.hypot(dx, dy, 1), d = o + (y * N + x) * 4; out[d] = 127.5 + dx * i * 127; out[d + 1] = 127.5 + dy * i * 127; out[d + 2] = 215; out[d + 3] = 255;

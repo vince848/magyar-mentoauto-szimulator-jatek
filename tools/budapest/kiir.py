@@ -39,10 +39,15 @@ def roads(D):
     for e in E:
         q = np.round(e['P'] * 10).astype(int); a = np.diff(q, axis=0); a[1:] = a[1:] - a[:-1]; d = a[:-1]  # az utolsó pont a b csomópont
         X.append(d[:, 0]); Z.append(d[:, 1]); h = np.round(e['Y'] * 100).astype(int); Y.append(np.diff(h)); F.append(e['fl'])
-    write('bp-utak', dict(nodes=len(ids), edges=len(E), samples=int(sum(e['n'] for e in E)), names=None, cls=CLS) | dict(names=[names.setdefault(e['name'], len(names)) for e in E] and list(names)), {
+    hal, lit = D['hal'], D['lit']; csop = C.defaultdict(list); [csop[hal.get(n, n)].append(n) for n in ids]; hid = {h: i + 1 for i, h in enumerate(h for h, l in csop.items() if len(l) > 1)}
+    Z_ = [(i, min(65535, round(z * e['len'] * 10)), l) for i, e in enumerate(E) for z, l in sorted(e.get('zeb') or [])]; fill = [[ids[csop[h][0]], [[round(float(v), 1) for v in p] for p in q]] for h, q in D['fill'] if h in csop]
+    b8 = lambda k, m=20: np.array([min(255, round(e[k] * m)) for e in E]).astype(np.uint8).tobytes()
+    write('bp-utak', dict(fill=fill, nodes=len(ids), edges=len(E), samples=int(sum(e['n'] for e in E)), names=None, cls=CLS) | dict(names=[names.setdefault(e['name'], len(names)) for e in E] and list(names)), {
         'nx': np.round(P[:, 0] * 10).astype('<i4').tobytes(), 'nz': np.round(P[:, 1] * 10).astype('<i4').tobytes(), 'ny': np.array([round(y[n] * 100) for n in ids]).astype('<i4').tobytes(), 'nr': np.array([round(D['rnd'].get(n, 0) * 5) for n in ids]).astype(np.uint8).tobytes(),
+        'h': b8('half'), 'w': b8('walk'), 'wl': b8('wl'), 'sv': b8('sav', 1), 'nh': np.array([hid.get(hal.get(n, n), 0) for n in ids]).astype('<u2').tobytes(), 'nl': np.array([hal.get(n, n) in lit for n in ids]).astype(np.uint8).tobytes(),
+        'ze': np.array([z[0] for z in Z_]).astype('<u2').tobytes(), 'zs': np.array([z[1] for z in Z_]).astype('<u2').tobytes(), 'zl': np.array([z[2] for z in Z_]).astype(np.uint8).tobytes(),
         'u': np.array([ids[e['u']] for e in E]).astype('<u2').tobytes(), 'v': np.array([ids[e['v']] for e in E]).astype('<u2').tobytes(), 'nm': np.array([names[e['name']] for e in E]).astype('<u2').tobytes(), 'n': np.array([e['n'] for e in E]).astype('<u2').tobytes(),
-        'k': np.array([CLS.index(e['k']) for e in E]).astype(np.uint8).tobytes(), 'c': np.array([e['cls'] for e in E]).astype(np.uint8).tobytes(), 'f': np.array([e['ow'] * 1 + bool(e.get('alagut')) * 2 + ('híd' in e['name'] and 1 in e['fl']) * 4 + (e['fl'] == 1).any() * 8 for e in E]).astype(np.uint8).tobytes(), 'sp': np.array([min(e['spd'] or 0, 130) for e in E]).astype(np.uint8).tobytes(),
+        'k': np.array([CLS.index(e['k']) for e in E]).astype(np.uint8).tobytes(), 'c': np.array([e['cls'] for e in E]).astype(np.uint8).tobytes(), 'f': np.array([e['ow'] * 1 + bool(e.get('alagut')) * 2 + ('híd' in e['name'] and 1 in e['fl']) * 4 + (e['fl'] == 1).any() * 8 + bool(e.get('ring')) * 16 for e in E]).astype(np.uint8).tobytes(), 'sp': np.array([min(e['spd'] or 0, 130) for e in E]).astype(np.uint8).tobytes(),
         'x': split(np.concatenate(X)), 'z': split(np.concatenate(Z)), 'y': split(np.concatenate(Y)), 'fl': np.concatenate(F).astype(np.uint8).tobytes()})
 
 def land(D):

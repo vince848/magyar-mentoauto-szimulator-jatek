@@ -1,0 +1,26 @@
+// 6. lépés: a villamosvágányok magassága a kész úthálózathoz igazítva → data/bp-villamos.js.  node villamos.mjs ADATMAPPA
+import fs from 'node:fs'; import zlib from 'node:zlib'; import { fileURLToPath } from 'node:url';
+globalThis.location = { search: '?terkep=budapest' }; globalThis.window = globalThis; globalThis.self = globalThis;
+const J = (f) => import(new URL('../../js/' + f, import.meta.url)), OUT = fileURLToPath(new URL('../../data/bp-villamos.js', import.meta.url)), { BpGeo } = await J('world/bpfold.js'), { BpNet } = await J('world/bpnet.js'), { loadBp } = await J('world/bpadat.js');
+await loadBp(); const geo = new BpGeo(), net = new BpNet(geo), S = JSON.parse(fs.readFileSync(process.argv[2] + '/vagany.json', 'utf8')), clamp = (v, a, b) => Math.min(b, Math.max(a, v)); let kint = 0, all = 0, mg = 0, alag = 0;
+/** A környező utak a pont körül: [távolság a tengelytől, magasság, él, hídon van-e]. */
+function roads(x, z, r) { const M = new Map(); net.hash.query(x - r, z - r, x + r, z + r, ({ e, i }) => { if (e.flag[i] === 2) return; const ax = e.X[i], az = e.Z[i], dx = e.X[i + 1] - ax, dz = e.Z[i + 1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), d = Math.hypot(x - ax - dx * t, z - az - dz * t); if (d > r) return; const o = M.get(e); if (!o || d < o[0]) M.set(e, [d, e.Y[i] + (e.Y[i + 1] - e.Y[i]) * t, e, e.flag[i] === 1]); }); return [...M.values()]; }
+for (const e of S.vagany) {
+  const n = e.p.length, Y = new Float64Array(n), F = new Uint8Array(n), W = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const [x, z] = e.p[i], R = roads(x, z, 26), wet = geo.shoreAt(x, z) < 4, up = wet || e.l > 0, g = geo.naturalAt(x, z), L = up ? R.filter((q) => q[3]) : R.filter((q) => !q[3]); all++;
+    const on = L.filter((q) => q[0] < q[2].spec.half - 0.1).sort((a, b) => b[2].rank - a[2].rank)[0];
+    if (on) { Y[i] = on[1]; F[i] = up ? 3 : 1; W[i] = 30; } else if (L.length) { let w = 0, s = 0; for (const [d, y, o] of L) { const k = 1 / (Math.max(0.3, d - o.spec.half) ** 2); w += k; s += k * y; } const near = Math.min(...L.map((q) => q[0] - q[2].spec.half)), t = up ? 1 : clamp((22 - near) / 16, 0, 1); Y[i] = (s / w) * t + g * (1 - t); W[i] = up ? 6 : near < 5 ? 8 : 1.5; F[i] = up ? 4 : 0; } else { Y[i] = up ? NaN : g; W[i] = up ? 0 : 1; F[i] = up ? 4 : 0; }
+    if (!on) kint++;
+  }
+  for (let i = 0; i < n; i++) if (Number.isNaN(Y[i])) { let a = i - 1, b = i; while (b < n && Number.isNaN(Y[b])) b++; Y[i] = a >= 0 ? (b < n ? Y[a] + (Y[b] - Y[a]) / (b - a) : Y[a]) : b < n ? Y[b] : geo.naturalAt(...e.p[i]) + 6; }
+  const Y0 = Y.slice();
+  { const g = 0.36, hi = e.l > 0 || F.some((q) => q & 4), m = hi ? Math.max : Math.min, k = hi ? -g : g; for (let i = 1; i < n; i++) Y[i] = m(Y[i], Y[i - 1] + k); for (let i = n - 2; i >= 0; i--) Y[i] = m(Y[i], Y[i + 1] + k); } // legfeljebb 7% lejtő: a hidak alatt lent, a hídon fent marad
+  const T0 = Y0.slice(); const T = Y.slice(); for (let k = 0; k < 60; k++) { let p = Y[0]; for (let i = 1; i < n - 1; i++) { const y = Y[i]; Y[i] = (W[i] * T[i] + 6 * (p + Y[i + 1])) / (W[i] + 12); p = y; } } // sima hossz-szelvény; az úttesten az út magassága a mérvadó
+  for (let i = 0; i < n; i++) if (F[i] & 1) { if (Math.abs(Y[i] - T0[i]) < 0.25) Y[i] = T0[i]; else F[i] &= ~1; } for (let i = 1; i < n; i++) mg = Math.max(mg, Math.abs(Y[i] - Y[i - 1]) / 5); for (let i = 0; i < n; i++) if (e.l < 0 && !(F[i] & 1) && geo.naturalAt(...e.p[i]) - Y[i] > 3.4) { F[i] |= 8; alag++; } // felszín alatt: zárt alagút, nem nyílt árok
+  e.y = Y; e.f = F; if (process.argv[3]) for (let i = 1; i < n; i++) { const k = Math.abs(Y[i] - Y[i - 1]) / 5; if (k > 0.1) console.log(k.toFixed(2), e.p[i].map(Math.round).join(','), 'szint', e.l, F[i - 1], F[i], T[i - 1].toFixed(1), T[i].toFixed(1)); }
+}
+const w16 = (a) => { const y = new Uint8Array(a.length * 2); a.forEach((v, i) => { y[i] = v & 255; y[a.length + i] = (v >> 8) & 255; }); return y; }, X = [], Z = [], Yd = [], N = [], x0 = [], z0 = [], y0 = [], F = [];
+for (const e of S.vagany) { let a = 0, b = 0, c = 0, da = 0, db = 0; N.push(e.p.length); e.p.forEach(([x, z], i) => { const q = [Math.round(x * 20), Math.round(z * 20), Math.round(e.y[i] * 100)]; F.push(e.f[i]); if (!i) { x0.push(q[0]); z0.push(q[1]); y0.push(q[2]); } else { X.push(q[0] - a - da); Z.push(q[1] - b - db); Yd.push(q[2] - c); da = q[0] - a; db = q[1] - b; } [a, b, c] = q; }); }
+const parts = { n: w16(N), x0: new Uint8Array(Int32Array.from(x0).buffer), z0: new Uint8Array(Int32Array.from(z0).buffer), y0: new Uint8Array(Int32Array.from(y0).buffer), x: w16(X), z: w16(Z), y: w16(Yd), f: Uint8Array.from(F) }, meta = { db: S.vagany.length, jarat: S.jarat, megallo: S.megallo, parts: {} }, L = []; let o = 0; for (const k in parts) { meta.parts[k] = [o, parts[k].length]; o += parts[k].length; L.push(Buffer.from(parts[k])); }
+const head = fs.readFileSync(fileURLToPath(new URL('../../data/bp-utak.js', import.meta.url)), 'utf8').split('\n')[0]; fs.writeFileSync(OUT, `${head}\nexport const meta = ${JSON.stringify(meta)};\nexport const data = '${zlib.deflateSync(Buffer.concat(L), { level: 9 }).toString('base64')}';\n`); console.log('vágánypont', all, 'saját pályán', kint, 'alagútban', alag, 'legnagyobb lejtő', (mg * 100).toFixed(1) + '%', 'fájl', (fs.statSync(OUT).size / 1024) | 0, 'kB');

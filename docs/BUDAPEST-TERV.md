@@ -29,16 +29,17 @@ Kötelező felirat a játékban: „© OpenStreetMap közreműködők, Overture 
 | Valódi | A játékban |
 |---|---|
 | autópálya, gyorsforgalmi bevezető | osztott pálya, gyalogos nélkül |
-| főút, körút, sugárút | 2×2 sáv; ahol villamos jár, középen sínnel |
+| főút, körút, sugárút | irányonként külön pályatest, a valódi sávszámmal; ahol villamos jár, a valódi vágányával |
 | gyűjtőút, lakóutca | 1+1 sáv |
 | egyirányú utca, felhajtó | egy irány, a forgalom és a navigáció is betartja |
 
-A térképadatban a körutak két külön vonalként szerepelnek; ezeket **egy tengellyé** vonjuk össze, így egy kereszteződés egy csomópont lesz, nem négy.
+**Semmit nem vonunk össze:** minden pályatest, fel- és lehajtó, kanyarodó ág, felüljáró és körforgalom a saját, valódi vonalán fut, a valódi sávszámmal; a két irány között ott az elválasztó sáv vagy a villamospálya. Az összetartozó csomópontok közös lámpaprogramot kapnak, a navigáció pedig egy utasításba fogja össze őket.
 
 ## 6. Különleges csomópontok
 - **Felüljáró, aluljáró:** az adat szintjeiből; ahol két út csomópont nélkül keresztezi egymást, ott a felsőnek legalább 6 m-rel magasabban kell mennie.
 - **Alagút:** Budavári alagút a Várhegy alatt.
-- **Körforgalom:** kis körforgalom egy csomópont, a nagy valódi körpálya.
+- **Körforgalom:** 14 m sugárig egy csomópont, fölötte valódi körpálya; csak az számít annak, ami tényleg kör alakú.
+- **Villamos:** a vágányok a valódi helyükön (`villamos.py`, `villamos.mjs` → `data/bp-villamos.js`); 11 járat a saját útvonalán, megállókkal, lámpákkal, a felszín alatt alagútban.
 - **Fel- és lehajtók:** egyirányú ágak; autópályáról nem lehet balra, a szembejövő sávon át kanyarodni.
 
 ## 7. Építés rétegenként
@@ -51,12 +52,11 @@ A térképadatban a körutak két külön vonalként szerepelnek; ezeket **egy t
 Minden kör után lefut: szakadt vagy zsákba futó úthálózat · minden pont elérhető-e a forgalmi irányok szerint · valódi és játékbeli útvonalak hosszának eltérése · hiányzó főút-szakaszok · csomópont nélküli azonos szintű kereszteződés · felüljáró magassága · túl meredek út · hidak bekötése · egymásra csúszó utak.
 
 ## 9. Állapot
-**Kész:** 32 900 útszakasz, 22 400 csomópont, 4 870 km út; minden hely elérhető a forgalmi irányok betartásával; 9 Duna-híd, Budavári alagút, 29 körforgalom, 616 lámpás csomópont, egyirányú utcák, 17 kórház és 42 benzinkút a valódi helyén. A környék menet közben, 320 m-es mezőnként töltődik be.
+**Kész:** 39 200 útszakasz, 26 200 csomópont, 5 270 km úttest; a nagy csomópontok valódi szerkezettel (Árpád híd, Göncz Árpád városközpont, Flórián tér, Margit híd, Nyugati tér, BAH, Boráros tér, Kacsóh Pongrác út, Széll Kálmán tér); 9 Duna-híd, Budavári alagút, 163 körforgalom, 337 km villamosvágány, egyirányú utcák, 17 kórház és a benzinkutak a valódi helyükön.
 
 **Még pontatlan:**
-- 11 rövid felüljáró földszinten halad (pl. Nyugati téri, Baross téri, Flórián téri, Kacsóh Pongrác úti).
-- Néhány párhuzamos szervizút rácsúszik a főútra (pl. Ferihegyi repülőtérre vezető út mellett).
+- Ahol a térképadat nem ismeri a sávszámot, ott az út rangja szerinti szokásos szélesség látszik.
 - A házak a valódi beépítés sűrűségét és jellegét követik, de nem egyenként a valódi épületek.
 - MÁV- és HÉV-vonalak még nincsenek a budapesti térképen.
 
-**Következő kör:** a hiányzó felüljárók, vasútvonalak, pontosabb sávok a nagy csomópontokban.
+**Következő kör:** vasútvonalak, valódi épületalaprajzok.

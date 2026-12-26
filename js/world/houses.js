@@ -1,5 +1,6 @@
 // Családi házak: tízféle, részletesen felépített háztípus udvarral, kocsibeállóval, kerítéssel, növényekkel.
 // A ház helyi tengelyei: u az utcáról nézve jobbra, f az utca felé, y a padlószinttől felfelé (lásd pen.js).
+import { walkOn } from '../config.js';
 import { L, W } from './textures.js';
 import { rgb } from './geobuilder.js';
 import { rng, clamp, lerp, circleOBB } from '../core/utils.js';
@@ -43,7 +44,7 @@ function layout(b) {
 export function planYard(world, b) {
   const { net, geo } = world, { e, s, side } = b, p = new Pen(null, b.x, b.z, b.y, b.fx, b.fz), R = rng(Math.floor(b.seed * 1e4) + 3), lay = layout(b), su = Math.sign(p.ux * b.ux + p.uz * b.uz) || 1; b.lay = lay; b.plants = []; b.fences = []; b.paths = [];
   const loc = (x, z) => { const dx = x - b.x, dz = z - b.z; return [dx * p.ux + dz * p.uz, dx * b.fx + dz * b.fz]; }, wide = b.hl + Math.max(0.6, Math.min(b.gap / 2 - 0.3, 4.5)), cx = lay.gar ? lay.gar[0] : lay.park ?? null, cw = lay.gar ? Math.min(3.6, lay.gar[2] + 0.2) : 3;
-  const road = (u) => net.pose(e, 1, clamp(s + su * u, 0, e.len), side * (e.spec.half + e.spec.walk + 0.42)), cuts = new Set([-wide, wide]), gate = b.set > 2.6 && cx !== null ? [cx - cw / 2, cx + cw / 2] : null, dw = [lay.door[0] - 0.6, lay.door[0] + 0.6]; if (gate && dw[1] > gate[0] - 0.4 && dw[0] < gate[1] + 0.4) { const d = lay.door[0] < cx ? gate[0] - 1.7 : gate[1] + 0.5; dw[0] = d; dw[1] = d + 1.2; } b.dw = dw;
+  const road = (u) => net.pose(e, 1, clamp(s + su * u, 0, e.len), side * (e.spec.half + walkOn(e.spec, side) + 0.42)), cuts = new Set([-wide, wide]), gate = b.set > 2.6 && cx !== null ? [cx - cw / 2, cx + cw / 2] : null, dw = [lay.door[0] - 0.6, lay.door[0] + 0.6]; if (gate && dw[1] > gate[0] - 0.4 && dw[0] < gate[1] + 0.4) { const d = lay.door[0] < cx ? gate[0] - 1.7 : gate[1] + 0.5; dw[0] = d; dw[1] = d + 1.2; } b.dw = dw;
   for (const q of [...(gate || []), ...dw]) cuts.add(q); const list = [...cuts].sort((x, y) => x - y), pts = [list[0]]; for (let i = 1; i < list.length; i++) { const n = Math.max(1, Math.round((list[i] - list[i - 1]) / 2.5)); for (let k = 1; k <= n; k++) pts.push(lerp(list[i - 1], list[i], k / n)); }
   const free = (x, z) => net.isClear(x, z, 0.3) && !world.solids.query(x - 0.3, z - 0.3, x + 0.3, z + 0.3, (o) => (circleOBB(x, z, 0.3, o) ? true : undefined)), at = pts.map((u) => { const q = road(u), ss = s + su * u; return { u, x: q.x, z: q.z, y: geo.groundAt(q.x, q.z), ok: ss > e.ta + 2 && ss < e.len - e.tb - 2 && !world.inGap(e, ss, side, 1) && free(q.x, q.z) }; });
   if (b.set > 2.6) for (let i = 0; i < at.length - 1; i++) {

@@ -2,10 +2,13 @@
 import { L } from './textures.js';
 import { rgb } from './geobuilder.js';
 import { path, disc, union, minus, common, grow, fillet, clean, areaOf, inside, shapes, emitTop, rim, wallQuad } from './terulet.js';
+import { walkOn } from '../config.js';
 import { clamp } from '../core/utils.js';
 import { stations } from './roadmesh.js';
 
 const WHITE = [1, 1, 1], CURB = rgb(0xc9c6bf), SKIRT = rgb(0x8d8268), DECK = rgb(0xaeb0ae), BAND = 0.22, LEVEL = 1.3, CLEAR = 3.4; // LEVEL: egy szintben futó utak; CLEAR: ennél kisebb szintkülönbségnél a járda nem lóghat a másik út fölé
+/** Az él teljes félszélessége balra és jobbra a (dir) menetirány szerint, járdával. */
+const wideL = (e, dir = 1) => e.spec.half + walkOn(e.spec, -dir), wideR = (e, dir = 1) => e.spec.half + walkOn(e.spec, dir), wideM = (e) => Math.max(wideL(e), wideR(e));
 const TUCK = 0.05, SINK = 0.022, SINK2 = 0.01; // az alárendelt felület széle ennyivel a másik alá nyúlik, és ennyivel mélyebb: se rés, se villódzás
 export const WALK_H = 0.16;
 const asphaltUv = (x, z) => [x / 12, z / 12], walkUv = (x, z) => [x / 4, z / 4];
@@ -33,7 +36,7 @@ function strip(net, e, dir, S, a, b, ox, oz) {
 /** A környék más útszakaszai a megadott dobozban, azonos szinten: skip(e) kizárja az élt; f(e, i, s0, s1). */
 function around(net, x0, z0, x1, z1, y, skip, f, lev = LEVEL) {
   net.hash.query(x0, z0, x1, z1, ({ e, i }) => {
-    if (skip(e) || e.tunnel && (e.flag[i] === 2 || e.flag[i + 1] === 2)) return; const m = e.spec.half + e.spec.walk; if (Math.min(e.X[i], e.X[i + 1]) - m > x1 || Math.max(e.X[i], e.X[i + 1]) + m < x0 || Math.min(e.Z[i], e.Z[i + 1]) - m > z1 || Math.max(e.Z[i], e.Z[i + 1]) + m < z0) return;
+    if (skip(e) || e.tunnel && (e.flag[i] === 2 || e.flag[i + 1] === 2)) return; const m = wideM(e); if (Math.min(e.X[i], e.X[i + 1]) - m > x1 || Math.max(e.X[i], e.X[i + 1]) + m < x0 || Math.min(e.Z[i], e.Z[i + 1]) - m > z1 || Math.max(e.Z[i], e.Z[i + 1]) + m < z0) return;
     if (Math.abs((e.Y[i] + e.Y[i + 1]) / 2 - y((e.X[i] + e.X[i + 1]) / 2, (e.Z[i] + e.Z[i + 1]) / 2)) < lev) f(e, i, i * e.ds, (i + 1) * e.ds);
   });
 }
@@ -41,7 +44,7 @@ function around(net, x0, z0, x1, z1, y, skip, f, lev = LEVEL) {
 function split(e, s0, s1, f) { const a = e.ta, b = e.len - e.tb; if (s0 < a) f(s0, Math.min(s1, a), e.a); if (s1 > a && s0 < b) f(Math.max(s0, a), Math.min(s1, b), null); if (s1 > b) f(Math.max(s0, b), s1, e.b); }
 
 /** Egyenesen továbbmenő út két karja közt: az úttest a két torkolatot köti össze (a két szélesség közt egyenletes átmenet). Más csomópontnál null. */
-const mouthOf = (net, a, w) => { const p = net.pose(a.e, a.dir, a.trim, 0); return [[p.x + p.tz * w, p.z - p.tx * w], [p.x - p.tz * w, p.z + p.tx * w]]; }; // a kar torkolatának bal és jobb széle
+const mouthOf = (net, a, w, v = w) => { const p = net.pose(a.e, a.dir, a.trim, 0); return [[p.x + p.tz * w, p.z - p.tx * w], [p.x - p.tz * v, p.z + p.tx * v]]; }; // a kar torkolatának bal és jobb széle
 function through(net, n) {
   if (n._egy !== undefined) return n._egy; n._egy = null; if (n.arms.length !== 2 || n.rnd) return null; const [a, b] = n.arms, p = net.pose(a.e, a.dir, a.trim, 0), q = net.pose(b.e, b.dir, b.trim, 0), px = p.tx, pz = p.tz;
   if (Math.acos(clamp(px * q.tx + pz * q.tz, -1, 1)) > 2.75) n._egy = [...mouthOf(net, a, a.e.spec.half), ...mouthOf(net, b, b.e.spec.half)]; return n._egy;
@@ -58,15 +61,15 @@ const passes = (dy, deck, otherDeck, dot) => Math.abs(dy) > CLEAR && (dy > 0 ? d
  * hi: az elsőbbséget élvező úttestek, car: minden más úttest, full: az elsőbbséget élvező utcák teljes szélessége
  */
 export function conflicts(net, e, sa, sb, p, q) {
-  const h = e.spec.half, w = h + e.spec.walk, P = [], y0 = (p.y + q.y) / 2; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
-  for (const t of [0, 0.25, 0.5, 0.75, 1]) for (const l of w > h ? [-w, -(h + w) / 2, -h, 0, h, (h + w) / 2, w] : [-h - 5.5, -h - 3.4, -h - 1.9, -h - 0.8, -h, 0, h, h + 0.8, h + 1.9, h + 3.4, h + 5.5]) { const o = 1 - t, x = o * (p.x - p.tz * l) + t * (q.x - q.tz * l), z = o * (p.z + p.tx * l) + t * (q.z + q.tx * l); P.push([x, z, l]); if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  const h = e.spec.half, wl = wideL(e), wr = wideR(e), w = Math.max(wl, wr), P = [], y0 = (p.y + q.y) / 2; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+  for (const t of [0, 0.25, 0.5, 0.75, 1]) for (const l of w > h ? [-wl, -(h + wl) / 2, -h, 0, h, (h + wr) / 2, wr] : [-h - 5.5, -h - 3.4, -h - 1.9, -h - 0.8, -h, 0, h, h + 0.8, h + 1.9, h + 3.4, h + 5.5]) { const o = 1 - t, x = o * (p.x - p.tz * l) + t * (q.x - q.tz * l), z = o * (p.z + p.tx * l) + t * (q.z + q.tx * l); P.push([x, z, l]); if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
   const hit = [], bridge = e.flag[clamp(Math.round((sa + sb) / 2 / e.ds), 0, e.n)] === 1; let L = 0, R = 0, deep = 0;
   around(net, x0, z0, x1, z1, () => y0, () => false, (o, i, s0, s1) => {
     if (o === e && s1 > sa - 14 && s0 < sb + 14 && ((s1 > sa - 0.05 && s0 < sb + 0.05) || o.TX[i] * p.tx + o.TZ[i] * p.tz > 0.3)) return; /* hajtűkanyarban a saját másik ága is számít */ const dy = y0 - (o.Y[i] + o.Y[i + 1]) / 2; if (e.spec.walk && passes(dy, bridge, o.flag[i] === 1, o.TX[i] * p.tx + o.TZ[i] * p.tz)) return;
-    const X = o.X, Z = o.Z, oh = o.spec.half, ow = oh + o.spec.walk; const low = !e.spec.walk && dy > 0.35; let near = false; for (const [x, z, l] of P) { const d = segDist(x, z, X[i], Z[i], X[i + 1], Z[i + 1]); if (d < ow + 0.05) { near = true; if (d < oh + 0.3 && Math.abs(l) >= h && (Math.abs(l) < h + 1 || low)) { if (l > 0) R = 1; else L = 1; if (dy > deep) deep = dy; } } } if (near) hit.push([o, s0, s1, Math.abs(dy)]);
+    const X = o.X, Z = o.Z, oh = o.spec.half, ow = wideM(o); const low = !e.spec.walk && dy > 0.35; let near = false; for (const [x, z, l] of P) { const d = segDist(x, z, X[i], Z[i], X[i + 1], Z[i + 1]); if (d < ow + 0.05) { near = true; if (d < oh + 0.3 && Math.abs(l) >= h && (Math.abs(l) < h + 1 || low)) { if (l > 0) R = 1; else L = 1; if (dy > deep) deep = dy; } } } if (near) hit.push([o, s0, s1, Math.abs(dy)]);
   }, 8);
   if (!hit.length) return null; const ox = p.x, oz = p.z, r = { ox, oz, hi: [], car: [], full: [], L, R, deep, step: hit.some((q) => q[3] > 0.35) };
-  for (const [o, s0, s1, dy] of hit) { const flat = dy < LEVEL, up = dy < CLEAR && (o === e ? s1 <= sa + 0.05 : o.rank > e.rank || (o.rank === e.rank && o.id > e.id)), oh = o.spec.half, ow = oh + o.spec.walk; split(o, Math.max(0, s0 - 0.02), Math.min(o.len, s1 + 0.02), (a, b, n) => { if (b - a < 0.02) return; const g = n ? nodeCar(net, o, n, a, b, oh, ox, oz) : ribbon(net, o, 1, a, b, -oh, oh, ox, oz, false); r.car.push(...g); if (n) return; if (up) { if (flat) r.hi.push(...ribbon(net, o, 1, a, b, TUCK - oh, oh - TUCK, ox, oz, false)); if (ow > oh) /* a járdának magasságkülönbségnél is csak egy gazdája van */ r.full.push(...ribbon(net, o, 1, a, b, TUCK - ow, ow - TUCK, ox, oz, false)); } }); }
+  for (const [o, s0, s1, dy] of hit) { const flat = dy < LEVEL, up = dy < CLEAR && (o === e ? s1 <= sa + 0.05 : o.rank > e.rank || (o.rank === e.rank && o.id > e.id)), oh = o.spec.half, ol = wideL(o), ow = wideR(o); split(o, Math.max(0, s0 - 0.02), Math.min(o.len, s1 + 0.02), (a, b, n) => { if (b - a < 0.02) return; const g = n ? nodeCar(net, o, n, a, b, oh, ox, oz) : ribbon(net, o, 1, a, b, -oh, oh, ox, oz, false); r.car.push(...g); if (n) return; if (up) { if (flat) r.hi.push(...ribbon(net, o, 1, a, b, TUCK - oh, oh - TUCK, ox, oz, false)); if (ow > oh || ol > oh) /* a járdának magasságkülönbségnél is csak egy gazdája van */ r.full.push(...ribbon(net, o, 1, a, b, TUCK - ol, ow - TUCK, ox, oz, false)); } }); }
   return r;
 }
 /** Az úttest egy darabja a magasabb rendű utak nélkül. Igaz, ha megrajzolta (vagy nem maradt belőle semmi). */
@@ -111,27 +114,33 @@ function corner(net, a, b) {
   for (let i = 0; i < A.length - 1; i++) for (let j = 0; j < B.length - 1; j++) { const [x1, z1] = A[i], [x2, z2] = A[i + 1], [x3, z3] = B[j], [x4, z4] = B[j + 1], d = (x2 - x1) * (z4 - z3) - (z2 - z1) * (x4 - x3); if (Math.abs(d) < 1e-6) continue; const t = ((x3 - x1) * (z4 - z3) - (z3 - z1) * (x4 - x3)) / d, u = ((x3 - x1) * (z2 - z1) - (z3 - z1) * (x2 - x1)) / d; if (t < 0 || t > 1 || u < 0 || u > 1) continue; const sa = A[i][2] + (A[i + 1][2] - A[i][2]) * t, sb = B[j][2] + (B[j + 1][2] - B[j][2]) * u; if (!best || sa + sb > best.sa + best.sb) best = { sa, sb, cos: A[i][3] * B[j][3] + A[i][4] * B[j][4] }; }
   return best;
 }
+/** Az egymásba érő szomszédos csomópontok pár milliméterrel eltérő magasságban vannak, így az átfedésük nem villódzik. */
+function liftOf(n) {
+  if (n.lift !== undefined) return n.lift; const L = [], S = [n]; n.lift = -1; while (S.length) { const c = S.pop(); L.push(c); for (const { e } of c.arms) if (e.len < 45) for (const o of [e.a, e.b]) if (o.lift === undefined) { o.lift = -1; S.push(o); } }
+  L.sort((a, b) => a.id - b.id); for (const c of L) { const U = new Set(); for (const { e } of c.arms) if (e.len < 45) { const o = e.a === c ? e.b : e.a; if (o !== c && o.lift >= 0) U.add(o.lift); } let k = 0; while (U.has(k) && k < 2) k++; c.lift = k; } return n.lift;
+}
 /** Lépésenként dolgozik, hogy a betöltés közben ne akadjon meg a kép. */
 export function* emitJunction(gb, net, n) {
-  const arms = n.arms, m = arms.length, ox = n.x, oz = n.z, car = [], wide = [], real = arms.map((a) => ({ a, h: a.e.spec.half, w: a.e.spec.half + a.e.spec.walk })), sorted = [...real].sort((p, q) => q.h - p.h), core = sorted[m > 1 ? 1 : 0].h, foot = arms.some((a) => a.e.spec.walk > 0), all = arms.every((a) => a.e.spec.walk > 0), y = (x, z) => net.nodeHeight(n, x, z) - SINK;
+  const arms = n.arms, m = arms.length, ox = n.x, oz = n.z, car = [], wide = [], real = arms.map((a) => ({ a, h: a.e.spec.half, l: wideL(a.e, a.dir), r: wideR(a.e, a.dir), w: Math.min(wideL(a.e), wideR(a.e)) })), sorted = [...real].sort((p, q) => q.h - p.h), core = sorted[m > 1 ? 1 : 0].h, foot = arms.some((a) => wideM(a.e) > a.e.spec.half), all = real.every((r) => r.w > r.h), lift = liftOf(n) * 0.008 - SINK, y = (x, z) => net.nodeHeight(n, x, z) + lift;
   const R = n.rnd ? n.rnd + 4 : core; let A, W;
   if (through(net, n)) {
-    A = [path(through(net, n), ox, oz)]; W = foot ? [path([...mouthOf(net, arms[0], real[0].w), ...mouthOf(net, arms[1], real[1].w)], ox, oz)] : [];
+    A = [path(through(net, n), ox, oz)]; W = foot ? [path([...mouthOf(net, arms[0], real[0].l, real[0].r), ...mouthOf(net, arms[1], real[1].l, real[1].r)], ox, oz)] : [];
   } else {
-    const c1 = [], w1 = []; for (const r of real) { const a = r.a.trim > 0.05 ? ribbon(net, r.a.e, r.a.dir, 0, r.a.trim, -r.h, r.h, ox, oz) : []; c1.push(a); w1.push(r.w > r.h && a.length ? ribbon(net, r.a.e, r.a.dir, 0, r.a.trim, -r.w, r.w, ox, oz) : a); }
+    const c1 = [], w1 = []; for (const r of real) { const a = r.a.trim > 0.05 ? ribbon(net, r.a.e, r.a.dir, 0, r.a.trim, -r.h, r.h, ox, oz) : []; c1.push(a); w1.push(Math.max(r.l, r.r) > r.h && a.length ? ribbon(net, r.a.e, r.a.dir, 0, r.a.trim, -r.l, r.r, ox, oz) : a); }
     const side = Math.max(...real.map((r) => (r.h >= core - 0.01 ? r.w - r.h : 0))), dA = disc(n.x, n.z, R, ox, oz), dW = disc(n.x, n.z, R + (n.rnd ? 2.8 : side), ox, oz); car.push(dA, ...c1.flat()); wide.push(dW, ...w1.flat());
     if (n.rnd) { car.push(...fillet([dA, ...c1.flat()], 1.4)); } else if (m > 1) for (let i = 0; i < m; i++) { // sarkok íve: akkora sugár, amennyi a torkolatig elfér
       const j = (i + 1) % m; if (i === j) continue; const k = corner(net, arms[i], arms[j]); let r = 0.4, t = 0; if (k) { const ang = Math.acos(clamp(k.cos, -1, 1)); if (ang > 3) continue; t = Math.min(arms[i].trim - k.sa, arms[j].trim - k.sb) - 0.05; r = clamp(t * Math.tan(ang / 2), 0.3, 9); }
-      car.push(...fillet([...c1[i], ...c1[j]], r)); const q = r - Math.max(real[i].w - real[i].h, real[j].w - real[j].h); if (foot && !all && q > 0.4) wide.push(...fillet([...w1[i], ...w1[j]], q));
+      car.push(...fillet([...c1[i], ...c1[j]], r)); const q = r - Math.max(real[i].r - real[i].h, real[j].l - real[j].h); if (foot && q > 0.4) wide.push(...fillet([...w1[i], ...w1[j]], q));
     }
+    for (const q of n.fill || []) { const p = path(q, ox, oz); car.push(p); wide.push(p); }
     A = union(car); if (all && !n.rnd) wide.push(...grow(A, Math.min(...real.map((r) => r.w - r.h)))); W = foot || n.rnd ? union(wide) : []; // a járda körben kíséri az aszfaltot
   }
   yield; // más utak a környéken
-  const flagAt = (e, d) => e.flag[clamp(Math.round(d / e.ds), 0, e.n)], deck = arms.every((a) => { const { e, dir, trim } = a, q = trim + 0.8; return e.flag[dir === 1 ? 0 : e.n] === 1 && flagAt(e, dir === 1 ? trim : e.len - trim) === 1 && flagAt(e, dir === 1 ? q : e.len - q) === 1; }), /* híd csak akkor, ha a karok is hídként folytatódnak: különben magányos mellvéd állna a sarkon */ axis = arms.map((a) => { const p = net.pose(a.e, a.dir, a.trim, 0); return [p.tx, p.tz]; }), own = new Map(); for (const a of arms) own.set(a.e, (own.get(a.e) || 0) | (a.dir === 1 ? 1 : 2)); let ext = R + 4; for (const r of real) ext = Math.max(ext, r.a.trim + r.w); const strip = [], roads = [], full = [], other = []; let uneven = false;
+  const flagAt = (e, d) => e.flag[clamp(Math.round(d / e.ds), 0, e.n)], deck = arms.every((a) => { const { e, dir, trim } = a, q = trim + 0.8; return e.flag[dir === 1 ? 0 : e.n] === 1 && flagAt(e, dir === 1 ? trim : e.len - trim) === 1 && flagAt(e, dir === 1 ? q : e.len - q) === 1; }), /* híd csak akkor, ha a karok is hídként folytatódnak: különben magányos mellvéd állna a sarkon */ axis = arms.map((a) => { const p = net.pose(a.e, a.dir, a.trim, 0); return [p.tx, p.tz]; }), own = new Map(); for (const a of arms) own.set(a.e, (own.get(a.e) || 0) | (a.dir === 1 ? 1 : 2)); let ext = R + 4; for (const r of real) ext = Math.max(ext, r.a.trim + Math.max(r.l, r.r)); for (const q of n.fill || []) for (const p of q) ext = Math.max(ext, Math.hypot(p[0] - ox, p[1] - oz) + 2); const strip = [], roads = [], full = [], other = []; let uneven = false;
   around(net, n.x - ext, n.z - ext, n.x + ext, n.z + ext, y, () => false, (e, i, s0, s1) => {
-    const h = e.spec.half, w = h + e.spec.walk, o = own.get(e) || 0, mx = (e.X[i] + e.X[i + 1]) / 2, mz = (e.Z[i] + e.Z[i + 1]) / 2; if (!o && passes(y(mx, mz) - (e.Y[i] + e.Y[i + 1]) / 2, deck, e.flag[i] === 1, Math.max(...axis.map((q) => Math.abs(q[0] * e.TX[i] + q[1] * e.TZ[i]))))) return; const dy = Math.abs((e.Y[i] + e.Y[i + 1]) / 2 - y(mx, mz)), level = o > 0 || dy < LEVEL; if (dy > 0.35) uneven = true; split(e, s0, s1, (a, b, q) => {
+    const h = e.spec.half, wl = wideL(e), w = wideR(e), o = own.get(e) || 0, mx = (e.X[i] + e.X[i + 1]) / 2, mz = (e.Z[i] + e.Z[i + 1]) / 2; if (!o && passes(y(mx, mz) - (e.Y[i] + e.Y[i + 1]) / 2, deck, e.flag[i] === 1, Math.max(...axis.map((q) => Math.abs(q[0] * e.TX[i] + q[1] * e.TZ[i]))))) return; const dy = Math.abs((e.Y[i] + e.Y[i + 1]) / 2 - y(mx, mz)), level = o > 0 || dy < LEVEL; if (dy > 0.35) uneven = true; split(e, s0, s1, (a, b, q) => {
       if (q && ((a < e.ta && o & 1 && q === e.a) || (b > e.len - e.tb && o & 2 && q === e.b))) return; if (!q) { roads.push(...ribbon(net, e, 1, Math.max(0, a - 0.02), Math.min(e.len, b + 0.02), -h, h, ox, oz, false)); if (a <= e.ta + 1e-6) a += TUCK; if (b >= e.len - e.tb - 1e-6) b -= TUCK; } else roads.push(...nodeCar(net, e, q, a, b, h, ox, oz)); if (b - a < 0.02) return;
-      if ((!o && dy > CLEAR) || (q && q.id < n.id)) return; const t = q ? 0 : TUCK, g = ribbon(net, e, 1, a, b, t - h, h - t, ox, oz, !!q); if (level) other.push(...g); if (level && !q) strip.push(...g); if (w > h) full.push(...ribbon(net, e, 1, a, b, t - w, w - t, ox, oz, !!q));
+      if ((!o && dy > CLEAR) || (q && q.id < n.id)) return; const t = q ? 0 : TUCK, g = ribbon(net, e, 1, a, b, t - h, h - t, ox, oz, !!q); if (level) other.push(...g); if (level && !q) strip.push(...g); if (w > h || wl > h) full.push(...ribbon(net, e, 1, a, b, t - wl, w - t, ox, oz, !!q));
     });
   }, 8);
   const A1 = minus(A, union(other)), W1 = W.length ? (uneven ? clean : (q) => q)(minus(W, union(A.concat(roads, full)))) : [], flat = n.flat, step = flat ? 0 : 4.5, geo = net.geo, ground = deck ? () => 1e9 : (x, z) => geo.groundAt(x, z), list = shapes(A1, ox, oz);

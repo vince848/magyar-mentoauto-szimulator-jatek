@@ -5,15 +5,15 @@ import { clamp } from '../core/utils.js';
 import { BP_PLACES, at } from '../world/bpadat.js';
 
 /** Nappali (világos) és éjszakai színek; utak: [szín, szélesség m]. */
-const W = { street: 10, country: 12, main: 13, ramp: 9, avenue: 16, tram: 21, half: 13, highway: 23 };
+const W = { street: 10, country: 12, main: 13, ramp: 9, avenue: 16, one2: 10, tram: 21, half: 13, highway: 23 };
 const THEME = {
-  day: { land: [235, 232, 224], wood: [201, 224, 187], water: [160, 207, 238], out: 0.86, base: '#d9d6cd', casing: '#c3beb2', road: { street: '#ffffff', country: '#ffffff', main: '#fff9e4', ramp: '#f9cf94', half: '#f7b35a', avenue: '#fdf3cf', tram: '#fbe08f', highway: '#f7b35a' }, ink: '#2a3338', halo: 'rgba(255,255,255,.92)', rail: ['#8b9196', '#f7f7f5'], edge: 'rgba(120,100,140,.7)' },
-  night: { land: [40, 46, 58], wood: [36, 54, 50], water: [30, 62, 98], out: 0.55, base: '#1a1f29', casing: '#1a1f29', road: { street: '#5b6577', country: '#6a7488', main: '#788196', ramp: '#a5783f', half: '#c58a3e', avenue: '#8b93a5', tram: '#b09a5e', highway: '#c58a3e' }, ink: '#eef2f7', halo: 'rgba(16,20,28,.9)', rail: ['#12161d', '#aab2be'], edge: 'rgba(200,190,220,.5)' },
+  day: { land: [235, 232, 224], wood: [201, 224, 187], water: [160, 207, 238], out: 0.86, base: '#d9d6cd', casing: '#c3beb2', road: { street: '#ffffff', country: '#ffffff', main: '#fff9e4', ramp: '#f9cf94', half: '#f7b35a', avenue: '#fdf3cf', one2: '#fdf3cf', tram: '#fbe08f', highway: '#f7b35a' }, ink: '#2a3338', halo: 'rgba(255,255,255,.92)', rail: ['#8b9196', '#f7f7f5'], edge: 'rgba(120,100,140,.7)' },
+  night: { land: [40, 46, 58], wood: [36, 54, 50], water: [30, 62, 98], out: 0.55, base: '#1a1f29', casing: '#1a1f29', road: { street: '#5b6577', country: '#6a7488', main: '#788196', ramp: '#a5783f', half: '#c58a3e', avenue: '#8b93a5', one2: '#8b93a5', tram: '#b09a5e', highway: '#c58a3e' }, ink: '#eef2f7', halo: 'rgba(16,20,28,.9)', rail: ['#12161d', '#aab2be'], edge: 'rgba(200,190,220,.5)' },
 };
 const ROUTE = '#6a4df5';
-const ORDER = ['street', 'country', 'main', 'ramp', 'avenue', 'tram', 'half', 'highway'], CELL = 640;
+const ORDER = ['street', 'country', 'main', 'ramp', 'avenue', 'one2', 'tram', 'half', 'highway'], CELL = 640;
 /** A valódi budapesti útosztály megjelenítése a térképen. */
-const look = (e) => (e.spec.minor ? (e.c >= 3 ? 'main' : 'street') : e.cls === 'one2' ? 'avenue' : e.cls);
+const look = (e) => (e.spec.minor ? (e.c >= 3 ? 'main' : 'street') : e.cls);
 const FONT = '"Barlow Semi Condensed","Arial Narrow",Arial,sans-serif';
 
 export class MapView {
@@ -117,7 +117,7 @@ export class MapView {
   }
   /** Utak rajza mezőnként; kis nagyításnál a mellékutcák elmaradnak. */
   _roads(g, T, vis, width, wide, minor, main, s) {
-    const far = !wide && T === THEME.day ? { avenue: '#efc65c', tram: '#efb03a', half: '#ea8f2a', highway: '#ea8f2a', main: '#e9dfc0' } : {};
+    const far = !wide && T === THEME.day ? { avenue: '#efc65c', one2: '#efc65c', tram: '#efb03a', half: '#ea8f2a', highway: '#ea8f2a', main: '#e9dfc0' } : {};
     const K = ORDER.filter((k) => (k !== 'street' || minor) && ((k !== 'main' && k !== 'ramp') || main));
     if (wide) { g.strokeStyle = T.casing; for (const k of K) { g.lineWidth = width(k) + 2.6 / s; for (const c of vis) { const p = this._path(c, k); if (p) g.stroke(p); } } }
     for (const k of K) { g.strokeStyle = far[k] || T.road[k]; g.lineWidth = width(k) * (far[k] && k !== 'main' ? 1.7 : 1); for (const c of vis) { const p = this._path(c, k); if (p) g.stroke(p); } g.setLineDash([12, 12]); for (const c of vis) { const p = this._path(c, k + ':t'); if (p) g.stroke(p); } g.setLineDash([]); }

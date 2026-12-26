@@ -107,12 +107,12 @@ def utak(D, d):
             for q in (i - 1, i + 1): Y[q] = Y[i]
             for a, b in ((i - 2, i - 3), (i + 2, i + 3)):
                 if 0 < a < n and 0 <= b <= n: Y[a] = (Y[i] + Y[b]) / 2
-            ds = e['len'] / n; f.update(u=node, P=e['P'][i:], Y=Y[i:], fl=e['fl'][i:], n=n - i, len=ds * (n - i)); e.update(v=node, P=e['P'][:i + 1], Y=Y[:i + 1], fl=e['fl'][:i + 1], n=i, len=ds * i); E.append(f)
+            ds = e['len'] / n; Zb = [(z * e['len'], l) for z, l in e['zeb'] or []]; q0 = ds * i; f['zeb'] = [((z - q0) / (e['len'] - q0), l) for z, l in Zb if z > q0]; e['zeb'] = [(z / q0, l) for z, l in Zb if z < q0]; f.update(u=node, P=e['P'][i:], Y=Y[i:], fl=e['fl'][i:], n=n - i, len=ds * (n - i)); e.update(v=node, P=e['P'][:i + 1], Y=Y[:i + 1], fl=e['fl'][:i + 1], n=i, len=ds * i); E.append(f)
         k = next(k for k in K if k['id'] == id_); p[0] = pos[node]; P, L, n = resample(egyenget(p), 5); ds = L / n; Y = np.array([ground(*q) for q in P]); Y[0] = y[node]; tail = max(2, math.ceil(14 / ds)); Y[-tail:] = Y[-1]
         lim = np.array([.004 if q < 10 / ds or q >= n - tail else .085 for q in range(n)]) * ds
         for q in range(1, n + 1): Y[q] = min(max(Y[q], Y[q - 1] - lim[q - 1]), Y[q - 1] + lim[q - 1])
         for _ in range(4): Y[2:n - tail] = Y[2:n - tail] * .5 + (Y[1:n - tail - 1] + Y[3:n - tail + 1]) * .25
-        end = top; top += 1; pos[end] = np.round(P[-1], 1); y[end] = float(Y[-1]); E.append(dict(e, u=node, v=end, P=P, Y=Y, fl=np.zeros(n + 1, np.uint8), n=n, len=L, k='drive', cls=0, ow=False, name=k['nev'].split(' – ')[0] + ', behajtó', spd=20, tun=False, br=False, alagut=False, lvl=0)); log(' ', id_, 'bekötve:', e['name'], round(r, 1), 'm;', round(L), 'm, szintkülönbség', round(float(Y[-1] - Y[0]), 1))
+        end = top; top += 1; pos[end] = np.round(P[-1], 1); y[end] = float(Y[-1]); E.append(dict(e, u=node, v=end, P=P, Y=Y, fl=np.zeros(n + 1, np.uint8), n=n, len=L, k='drive', cls=0, ow=False, name=k['nev'].split(' – ')[0] + ', behajtó', spd=20, tun=False, br=False, alagut=False, lvl=0, zeb=None, dual=False, ring=None, half=3.1, sav=2, walk=0, wl=0)); log(' ', id_, 'bekötve:', e['name'], round(r, 1), 'm;', round(L), 'm, szintkülönbség', round(float(Y[-1] - Y[0]), 1))
 
 def roof(p):
     """A kontytetők téglalapjai: [közép x, z, fél hossz, fél szélesség, irány]; együtt lefedik az alaprajzot."""

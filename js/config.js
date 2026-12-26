@@ -17,6 +17,13 @@ export const ROAD = {
   drive:   { half: 3.1,  lanes: [1.5],       walk: 0,   speed: 5.5,  layer: 5, carve: 5, rank: -1, minor: true }, // kórházi behajtó
   half:    { half: 5.6,  lanes: [-1.9, 1.9], walk: 0,   speed: 33.0, layer: 41, carve: 12, rank: 3, fast: true, ow: true },
 };
+/** Sávközepek az út tengelyétől (menetirányban jobbra); egyirányú úton balról jobbra, kétirányún csak a saját oldal. */
+export function laneOffsets(cls, sav, half) {
+  if (ROAD[cls].ow) { const w = Math.min(3.65, (2 * half - (cls === 'half' ? 0.9 : 0.5)) / sav); return Array.from({ length: sav }, (_, i) => (i - (sav - 1) / 2) * w); }
+  const n = Math.max(1, sav >> 1), w = (half - 0.35) / n; return n === 1 ? [Math.min(half - 1.6, half * 0.46)] : Array.from({ length: n }, (_, i) => 0.15 + (i + 0.5) * w);
+}
+/** Járda szélessége az él jobb (sd > 0) vagy bal oldalán; osztott pálya bal oldalán csak az elválasztó sáv szegélye van. */
+export const walkOn = (sp, sd) => (sd < 0 ? sp.wl ?? sp.walk : sp.walk);
 
 export const QUALITY = {
   low:    { label: 'Alacsony', view: 620,  pixel: 0.8, maxPx: 1.3e6, shadow: 0,    trees: 0.75, leaf: 30, fine: 45,  grass: 0, bloom: false, mirror: 112, cars: 58, parked: 75, people: 12 },

@@ -1,4 +1,5 @@
 // Utcakép: a járdára felállva parkoló autók, csatornafedelek, víznyelők, padok, kukák, hirdetőoszlopok, pollerek, növényládák.
+import { walkOn } from '../config.js';
 import { L } from './textures.js';
 import { UT } from './boltok.js';
 import { rgb } from './geobuilder.js';
@@ -27,12 +28,13 @@ export function planStreet(world, t, types) {
   for (const { e, i } of t.samples) {
     const sp = e.spec, s0 = i * e.ds; if (e.flag[i] || e.tunnel || e.bridge) continue; const c0 = { ...net.pose(e, 1, s0, 0) }, kd = geo.kindAt ? geo.kindAt(c0.x, c0.z) : world.isCity(c0.x, c0.z) ? KIND.CITY : 0, W = LOAD[kd] || [0.12, 0.05];
     // fedlapok és víznyelők az úttesten
-    if (sp.walk && s0 > e.ta + 3 && s0 < e.len - e.tb - 3) {
-      if (i % 3 === 1) for (const sd of [-1, 1]) { const s = s0, h = sp.half - 0.24; if (over(c0.x - c0.tz * h * sd, c0.z + c0.tx * h * sd, c0.y, e, 0.3, s0)) continue; put(c0.x, c0.z, (gb) => { const a = net.pose(e, 1, s - 0.3, 0), b = net.pose(e, 1, s + 0.3, 0), P = (o, l) => [o.x - o.tz * l * sd, o.y + 0.025, o.z + o.tx * l * sd]; const q = [P(a, h - 0.2), P(a, h + 0.2), P(b, h + 0.2), P(b, h - 0.2)]; if (sd < 0) q.reverse(); gb.quad(...q, L.UTCA, WHITE, cell(UT.DRAIN), 0, [0, 1, 0]); }); }
+    if (sp.walk > 1 && s0 > e.ta + 3 && s0 < e.len - e.tb - 3) {
+      if (i % 3 === 1) for (const sd of e.dual ? [1] : [-1, 1]) { const s = s0, h = sp.half - 0.24; if (over(c0.x - c0.tz * h * sd, c0.z + c0.tx * h * sd, c0.y, e, 0.3, s0)) continue; put(c0.x, c0.z, (gb) => { const a = net.pose(e, 1, s - 0.3, 0), b = net.pose(e, 1, s + 0.3, 0), P = (o, l) => [o.x - o.tz * l * sd, o.y + 0.025, o.z + o.tx * l * sd]; const q = [P(a, h - 0.2), P(a, h + 0.2), P(b, h + 0.2), P(b, h - 0.2)]; if (sd < 0) q.reverse(); gb.quad(...q, L.UTCA, WHITE, cell(UT.DRAIN), 0, [0, 1, 0]); }); }
       if (hash2(e.id * 5 + i, 3) < 0.24) { const l = (hash2(e.id, i) - 0.5) * sp.half * 1.2, s = s0 + (hash2(i, e.id) - 0.5) * 4; if ((e.cls !== 'tram' || Math.abs(l) > 4.2) && !over(c0.x, c0.z, c0.y, e, 1, s0)) put(c0.x, c0.z, (gb) => { const p = net.pose(e, 1, s, l), C = cell(UT.MANHOLE), pts = [], uv = [], N = 14; for (let k = 0; k < N; k++) { const a = (-k / N) * 6.2832, x = Math.cos(a), z = Math.sin(a), d = 0.34 * (x * p.tx + z * p.tz), y = net.pose(e, 1, clamp(s + d, 0, e.len), 0).y; pts.push([p.x + x * 0.34, y + 0.025, p.z + z * 0.34]); uv.push([(C[0] + C[2]) / 2 + x * 0.115, (C[1] + C[3]) / 2 + z * 0.115]); } gb.poly(pts, uv, L.UTCA, WHITE); }); }
     }
     if (!sp.walk || sp.walk < 2.5) continue;
     for (const sd of [-1, 1]) {
+      const foot = walkOn(sp, sd); if (foot < 2.5) continue;
       // parkolóhelyek: a mintapontok közé eső rácson, hogy két csempe határán se kerüljön kettő egymásra
       const key = e.id * 2 + (sd > 0 ? 1 : 0), n0 = Math.ceil((s0 - e.ds / 2) / 5.7), n1 = Math.floor((s0 + e.ds / 2 - 0.001) / 5.7);
       if (!(sp.ow && sp.half < 4 && sd === (e.id % 2 ? 1 : -1))) for (let n = n0; n <= n1; n++) {
@@ -45,7 +47,7 @@ export function planStreet(world, t, types) {
       }
       // utcabútor a szegély melletti sávban
       if (s0 < e.ta + 5 || s0 > e.len - e.tb - 5 || world.inGap(e, s0, sd, 3)) continue; const h = hash2(e.id * 17 + i, sd * 7 + 9); if (h > W[1] * 0.42) continue; if (i - (last.get(key) ?? -9) < 2) continue;
-      const wide = sp.walk > 3.8, s = s0 + 1.1, l = sp.half + (wide ? 0.85 : 0.6), p = { ...net.pose(e, 1, s, sd * l) }, k = hash2(i * 3 + 1, e.id * 7 + sd), y = p.y + WALK_H, ax = p.tx, az = p.tz, ix = p.tz * sd, iz = -p.tx * sd; // (ix, iz): az úttest felé
+      const wide = foot > 3.8, s = s0 + 1.1, l = sp.half + (wide ? 0.85 : 0.6), p = { ...net.pose(e, 1, s, sd * l) }, k = hash2(i * 3 + 1, e.id * 7 + sd), y = p.y + WALK_H, ax = p.tx, az = p.tz, ix = p.tz * sd, iz = -p.tx * sd; // (ix, iz): az úttest felé
       const kind = k < 0.2 ? 'kuka' : k < 0.36 && wide ? 'oszlop' : k < 0.52 && wide ? 'pad' : k < 0.66 ? 'lada' : k < 0.78 ? 'ora' : k < 0.9 ? 'bringa' : 'szekreny', R = { kuka: 0.3, oszlop: 0.75, pad: 0.95, lada: 0.85, ora: 0.25, bringa: 1.0, szekreny: 0.6 }[kind]; if (over(p.x, p.z, p.y, e, R + 0.2, s0) || hit(p.x, p.z, R) || pad(p.x, p.z, R) || lot(p.x, p.z)) continue; last.set(key, i);
       if (kind !== 'bringa') { const o = makeOBB(p.x, p.z, kind === 'pad' || kind === 'lada' ? 0.8 : kind === 'oszlop' ? 0.62 : kind === 'szekreny' ? 0.5 : 0.12, kind === 'oszlop' ? 0.62 : 0.25, ax, az); o.y = p.y; o.kind = 'pole'; world.barriers.insert(o, o.x - o.r, o.z - o.r, o.x + o.r, o.z + o.r); }
       put(p.x, p.z, (gb) => FURN[kind](gb, p.x, y, p.z, ax, az, ix, iz, Math.floor(h * 1e4)));

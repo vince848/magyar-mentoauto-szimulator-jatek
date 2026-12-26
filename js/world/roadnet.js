@@ -426,12 +426,12 @@ export class RoadNet {
 
   /** Igaz, ha a pont egyetlen út burkolatára/járdájára sem esik rá. */
   isClear(x, z, margin = 0) {
-    return !(this.rail && !this.rail.isClear(x, z, margin)) && this.roadClear(x, z, margin);
+    return !(this.rail && !this.rail.isClear(x, z, margin)) && !(this.tram && !this.tram.isClear(x, z, margin)) && this.roadClear(x, z, margin);
   }
   roadClear(x, z, margin = 0) {
     return !this.hash.query(x - 1, z - 1, x + 1, z + 1, ({ e, i }) => {
       const [d] = segDist(x, z, e.X[i], e.Z[i], e.X[i + 1], e.Z[i + 1]);
-      return d < e.spec.half + e.spec.walk + margin ? true : undefined;
+      return d < e.spec.half + Math.max(e.spec.walk, e.spec.wl || 0) + margin ? true : undefined;
     });
   }
 

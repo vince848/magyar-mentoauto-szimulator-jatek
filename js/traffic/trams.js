@@ -13,8 +13,8 @@ export class Trams {
   constructor(world, scene) {
     this.world = world; this.net = world.net; this.list = []; this.paths = [];
     this.onBell = null;
-    for (const l of world.tramLines) {
-      const there = this._path(l.edges), back = this._path(l.edges.slice().reverse().map(({ e, dir }) => ({ e, dir: -dir })));
+    for (const l of world.tram ? world.tram.lines(world.signals) : world.tramLines) {
+      const there = l.there || this._path(l.edges), back = l.back || this._path(l.edges.slice().reverse().map(({ e, dir }) => ({ e, dir: -dir })));
       there.other = back; back.other = there; there.no = back.no = l.no; this.paths.push(there);
       for (let i = 0; i < l.count; i++) {
         const p = i % 2 ? back : there;

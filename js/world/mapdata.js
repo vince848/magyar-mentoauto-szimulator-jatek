@@ -1,7 +1,7 @@
 // A kicsinyített Magyarország adatai: vetítés, országhatár, folyók, hegyek, városok, utak, vasutak.
 // Koordináták: x = kelet, z = dél, y = magasság; Budapest (Lánchíd, pesti hídfő) van a középpontban.
 import { BP } from '../terkep.js';
-import { BP_WORLD, BP_HOSPITALS, BP_STATION, BP_TRAMS } from './bpadat.js';
+import { BP_WORLD, BP_HOSPITALS, BP_STATION } from './bpadat.js';
 
 const K = 3200, S0 = 150;
 /** Földrajzi koordináta → játékvilág. "Halszem" vetítés: Budapest környéke fel van nagyítva. */
@@ -444,4 +444,4 @@ const W = (p) => { [p[0], p[1]] = widen(p[0], p[1]); return p; };
 
 // a választott térkép adatai: a valódi Budapestnél az úthálózat külön adatfájlból jön
 const { minX, maxX, minZ, maxZ } = WORLD;
-export const BORDER = BP ? [[minX + 90, minZ + 90], [maxX - 90, minZ + 90], [maxX - 90, maxZ - 90], [minX + 90, maxZ - 90]] : BORDER_, TOWNS = BP ? [] : TOWNS_, NODES = BP ? [] : NODES_, ROADS = BP ? [] : ROADS_, RAILS = BP ? [] : RAILS_, HOSPITALS = BP ? BP_HOSPITALS : HOSPITALS_, STATION_AT = BP ? BP_STATION : STATION_AT_, TRAM_LINES = BP ? BP_TRAMS : TRAM_LINES_;
+export const BORDER = BP ? [[minX + 90, minZ + 90], [maxX - 90, minZ + 90], [maxX - 90, maxZ - 90], [minX + 90, maxZ - 90]] : BORDER_, TOWNS = BP ? [] : TOWNS_, NODES = BP ? [] : NODES_, ROADS = BP ? [] : ROADS_, RAILS = BP ? [] : RAILS_, HOSPITALS = BP ? BP_HOSPITALS : HOSPITALS_, STATION_AT = BP ? BP_STATION : STATION_AT_, TRAM_LINES = BP ? [] : TRAM_LINES_;

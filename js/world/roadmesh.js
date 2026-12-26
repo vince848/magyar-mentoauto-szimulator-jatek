@@ -3,14 +3,28 @@ import { L } from './textures.js';
 import { rgb } from './geobuilder.js';
 import { TRAM_LINES } from './mapdata.js';
 import { clamp } from '../core/utils.js';
+import { walkOn } from '../config.js';
 import { WALK_H, conflicts, clipRoad, clipWalk, emitJunction } from './csomopont.js';
 
 const WHITE = [1, 1, 1], CURB = rgb(0xc9c6bf), RAIL = rgb(0xb9bec4), SKIRT = rgb(0x8d8268);
 export { WALK_H };
 
+/** A valódi városban a zebra ott van, ahol a valóságban; megállóvonal csak a lámpa és a stoptábla előtt. */
+function realStations(e, s0, s1) {
+  const M = [], ow = e.ow, long = s1 - s0, free = (a, b) => M.every((q) => q[1] < a - 0.6 || q[0] > b + 0.6), add = (a, b, lay, r) => { if (a < s0 + 0.05 || b > s1 - 0.05 || !free(a, b)) return false; M.push([a, b, lay, r]); return true; };
+  for (const z of e.zeb || []) { if (long < 9) break; let a = clamp(z.s - 1.7, s0 + 0.5, s1 - 3.9); if (a > s1 - 14 && a < s1 - 3.9) a = Math.min(a, s1 - 3.9); if (add(a, a + 3.4, L.ZEBRA)) z.at = a + 1.7; }
+  const Z = M.slice(); for (const [n, end] of [[e.a, 0], [e.b, 1]]) { // megállóvonal a lámpás karokon, a zebra előtt
+    if (long < 12 || (ow && !end) || !n.stopLine || !n.stopLine(e, end ? 1 : -1)) continue; let d = 0.7; for (const [a, b] of Z) { const q = end ? s1 - b : a - s0; if (q < 9) d = Math.max(d, q + 3.4 + 0.9); } if (end) add(s1 - d - 0.5, s1 - d, L.STOP, 1); else add(s0 + d, s0 + d + 0.5, L.STOP, -1);
+  }
+  M.sort((p, q) => p[0] - q[0]); const list = [[s0, -1]], base = (lo, hi) => { for (let i = Math.max(0, Math.floor(lo / e.ds)); i <= e.n && i * e.ds < hi; i++) { const s = i * e.ds; if (s > lo && s < hi) list.push([s, -1]); if (i < e.n && e.TX[i] * e.TX[i + 1] + e.TZ[i] * e.TZ[i + 1] < 0.985 && s + e.ds / 2 > lo && s + e.ds / 2 < hi) list.push([s + e.ds / 2, -1]); } };
+  let at = s0; for (const [a, b, lay, r] of M) { base(at + 0.7, a - 0.7); list.push([a, lay, r], [b, -1]); at = b; } base(at + 0.7, s1 - 0.7); list.push([s1, -1]);
+  for (const c of e.cuts || []) { const i = list.findIndex((q) => q[0] > c + 0.02); if (i > 0 && c - list[i - 1][0] > 0.02) list.splice(i, 0, [c, list[i - 1][1], list[i - 1][2]]); }
+  return list;
+}
+
 /** Állomáspontok az él mentén: minden szakaszhoz megadja a burkolat rétegét is. */
 export function stations(e) {
-  const s0 = e.ta, s1 = e.len - e.tb, list = [];
+  const s0 = e.ta, s1 = e.len - e.tb, list = []; if (e.sv !== undefined) return realStations(e, s0, s1);
   const marked = (n) => (n.mark ?? n.arms.length > 2);
   const zebra = e.spec.walk > 0, ow = e.ow;
   const a = [], b = [];
@@ -48,7 +62,7 @@ export function railPieces(net, e, gaps) {
 }
 
 export function emitStrip(gb, net, e, A, B, gaps) {
-  const [sa, layA] = A, [sb] = B, half = e.spec.half, walk = e.spec.walk;
+  const [sa, layA] = A, [sb] = B, half = e.spec.half;
   if (sb - sa < 0.02) return;
   const p = net.pose(e, 1, sa, 0), q = net.pose(e, 1, sb, 0);
   const at = (o, lat, h) => [o.x - o.tz * lat, o.y + h, o.z + o.tx * lat];
@@ -57,13 +71,13 @@ export function emitStrip(gb, net, e, A, B, gaps) {
   let layer = layA < 0 ? e.spec.layer : layA, u0 = 0, u1 = 1;
   if (layer === L.ZEBRA) u1 = (half * 2) / 8;
   if (e.rails && layA < 0) { layer = L.TRAM; u0 = 0.5 - half / 22; u1 = 0.5 + half / 22; } // villamossín a keskenyebb úton
-  if (layer === L.STOP) { if (e.ow) { u0 = 0.55; u1 = 0.95; } else if (mid < e.len / 2) { u0 = 1; u1 = 0; } }
+  if (layer === L.STOP) { if (e.ow) { u0 = 0.55; u1 = 0.95; } else if (A[2] ? A[2] < 0 : mid < e.len / 2) { u0 = 1; u1 = 0; } }
   const hit = fl === 2 ? null : conflicts(net, e, sa, sb, p, q), ground = fl === 1 ? () => 1e9 : (x, z) => net.geo.groundAt(x, z); // egymásba érő utak: minden pont csak egy burkolaté
   if (!hit || !clipRoad(gb, hit, p, q, half, layer, 0, u0, v0, u1, v1)) gb.quad(at(p, -half, 0), at(p, half, 0), at(q, half, 0), at(q, -half, 0), layer, WHITE, [u0, v0, u1, v1], fl === 2 ? 90.2 : 0, [0, 1, 0]);
 
   const bridge = fl === 1, tunnel = fl === 2;
   for (const sd of [1, -1]) {
-    const F = (o, lat, h) => at(o, lat * sd, h);
+    const walk = walkOn(e.spec, sd), F = (o, lat, h) => at(o, lat * sd, h);
     const Q = (a, b, c, d, ...r) => (sd === 1 ? gb.quad(a, b, c, d, ...r) : gb.quad(b, a, d, c, ...r));
     const open = !!(gaps && gaps.some((g) => g.side === sd && mid > g.s0 && mid < g.s1)), cut = walk && !open && !!hit && clipWalk(gb, hit, p, q, sd, half, walk, ground), gap = open || cut || (!!hit && !!(sd > 0 ? hit.R : hit.L));
     let edge = half, top = 0;
@@ -159,13 +173,8 @@ export function* nodeSteps(gb, net, n) {
 
 /** A villamosvonalak élsorozatai, és a csomóponti sínpárok. */
 export function resolveTrams(net) {
-  const real = (l) => { // valódi hálózat: a megállókhoz legközelebbi villamospályás csomópontok közti legrövidebb út
-    const T = (net.tramNodes ||= [...new Set(net.edges.filter((e) => e.cls === 'tram').flatMap((e) => [e.a, e.b]))]), near = ([x, z]) => T.reduce((b, n) => (Math.hypot(n.x - x, n.z - z) < Math.hypot(b.x - x, b.z - z) ? n : b)), N = l.p.map(near), edges = [];
-    for (let i = 0; i < N.length - 1; i++) { const q = net.path(N[i], N[i + 1], (e) => (e.cls === 'tram' ? 1 : e.cls === 'avenue' ? 2.5 : e.cls === 'street' && e.c >= 3 ? 5 : 0)); if (!q) { net.tramGaps = (net.tramGaps || 0) + 1; if (edges.length) break; continue; } for (const s of q) { const k = edges[edges.length - 1]; if (k && k.e === s.e) edges.pop(); else edges.push(s); } }
-    for (const { e } of edges) if (e.cls !== 'tram') e.rails = true; // a pálya ezeken a rövid összekötő szakaszokon is látszik
-    return { ...l, edges };
-  };
-  const lines = net.spans ? TRAM_LINES.map(real).filter((l) => l.edges.length > 2) : TRAM_LINES.map((l) => {
+  if (net.spans) return []; // Budapesten a villamos a saját, valódi vágányán jár (villamos.js)
+  const lines = TRAM_LINES.map((l) => {
     const nodes = l.p.map((k) => net.byKey[k]), edges = [];
     for (let i = 0; i < nodes.length - 1; i++) {
       // a két névleges csomópont közé automatikus csomópontok is eshetnek

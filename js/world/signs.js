@@ -86,18 +86,19 @@ export class RoadSigns {
     {
       if (n.arms.length < 3) return; const top = Math.max(...n.arms.map((a) => R(a.e))), low = Math.min(...n.arms.map((a) => R(a.e)));
       n.arms.forEach((a, i) => {
-        const e = a.e, dir = -a.dir, end = e.len - (dir === 1 ? e.tb : e.ta), sig = !!n.signal; if (e.ow && a.dir === 1 && e.spec.minor && e.len > 60) this._put('oneway', e, 1, e.ta + 6);
+        const e = a.e, dir = -a.dir, end = e.len - (dir === 1 ? e.tb : e.ta), sig = n.signal ? a.group !== -1 : false, real = e.sv !== undefined; if (real && n.signal && a.group === -1 && e.a.hal && e.a.hal === e.b.hal) return; if (e.ow && a.dir === 1 && e.spec.minor && e.len > 60) this._put('oneway', e, 1, e.ta + 6);
         if (e.ow && a.dir === -1 && !n.fast && e.cls !== 'ramp') this._put('noentry', e, -1, e.tb + 3.4); // egyirányú utca vége: szemből tilos behajtani
         if (end < 40 || (e.ow && dir === -1)) return; if (n.rnd) { this._put('yield', e, dir, end - 5.2); this._put('ring', e, dir, end - 5.2, { h: 1.5, size: 0.8 }); return; }
         if (!n.junction) { // elsőbbség: a jelzőlámpás csomópontban is kint van a tábla
           if (R(e) < top) this._put(!sig && e.spec.minor && hash2(n.id, i) < 0.4 ? 'stop' : 'yield', e, dir, end - (sig ? 8.5 : 5.2)); else if (low < top && !e.spec.fast) this._put('main', e, dir, end - 21);
         }
-        if (e.spec.walk && (n.mark ?? true) && (!e.spec.minor || hash2(n.id * 3, i) < 0.4)) { this._put('zebra', e, dir, end - 11.5); if (e.spec.half > 6) this._put('zebra', e, -dir, e.len - end + 1.5); }
+        if (!real && e.spec.walk && (n.mark ?? true) && (!e.spec.minor || hash2(n.id * 3, i) < 0.4)) { this._put('zebra', e, dir, end - 11.5); if (e.spec.half > 6) this._put('zebra', e, -dir, e.len - end + 1.5); }
       });
     }
   }
   /** Útszakasz táblái: sebesség, megállás, ívek, vasúti átjáró. */
   edge(e) {
+    for (const z of e.sv !== undefined && e.zeb || []) { const s = clamp(z.s, e.ta + 2, e.len - e.tb - 2); if (e.len - e.ta - e.tb < 12) break; this._put('zebra', e, 1, s - 2.6); if (!e.ow) this._put('zebra', e, -1, e.len - s - 2.6); }
     for (const dir of e.ow ? [1] : [1, -1]) {
       const t0 = dir === 1 ? e.ta : e.tb, L = e.len, v = Math.round((e.spec.speed * 3.6) / 10) * 10;
       if (e.spec.fast) { if (L < 200) continue; if (e.ow || this.lazy) { this._put(v >= 125 ? 'v130' : v >= 100 ? 'v110' : v >= 75 ? 'v80' : 'v60', e, dir, t0 + 40); continue; } this._put('v' + (v >= 120 ? 130 : 110), e, dir, t0 + 60); if (L > 900) this._put('v' + (v >= 120 ? 130 : 110), e, dir, L * 0.55); }

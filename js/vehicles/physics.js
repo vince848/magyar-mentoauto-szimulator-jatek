@@ -1,5 +1,5 @@
 // A mentőautó mozgása: egyszerűsített kerékpármodell csúszással, rugózással és ütközésekkel.
-import { PLAYER } from '../config.js';
+import { PLAYER, walkOn } from '../config.js';
 import { clamp, damp, lerp, smoothstep, wrapAngle, circleOBB, makeOBB, obbOverlap } from '../core/utils.js';
 
 const G = 9.81;
@@ -191,7 +191,7 @@ export class Drive {
     for (const c of [2.7, -2.7]) {
       const x = this.x + sh * c, z = this.z + ch * c, nr = w.net.nearest(x, z, 24, this.y);
       if (!nr || !nr.flag) continue;
-      const lim = nr.e.spec.half + nr.e.spec.walk - 1.15, over = Math.abs(nr.lat) - lim;
+      const lim = nr.e.spec.half + walkOn(nr.e.spec, nr.lat) - 1.15, over = Math.abs(nr.lat) - lim;
       if (over <= 0 || over > 3.5) continue;
       w.net.pose(nr.e, 1, nr.s, 0, p);
       const sg = -Math.sign(nr.lat), nx = -p.tz * sg, nz = p.tx * sg;

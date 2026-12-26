@@ -1,4 +1,5 @@
 // Fák és közvilágítás: alapgeometriák és csempénkénti elhelyezés.
+import { walkOn } from '../config.js';
 import * as THREE from 'three';
 import { rng, clamp, noise2, hash2, circleOBB } from '../core/utils.js';
 import { PARKS } from './buildings.js';
@@ -63,7 +64,7 @@ export function scatterTrees(world, tile, density) {
     const s = i * e.ds;
     if (s < e.ta + 16 || s > e.len - e.tb - 16) continue;
     for (const sd of [-1, 1]) {
-      if (hash2(e.id * 31 + i, sd) < 0.25 || world.inGap(e, s, sd, 5)) continue;
+      if (walkOn(e.spec, sd) < 2 || hash2(e.id * 31 + i, sd) < 0.25 || world.inGap(e, s, sd, 5)) continue;
       const p = net.pose(e, 1, s, sd * (e.spec.half + 0.95));
       trees.push({ k: hash2(e.id, 9) < 0.55 ? 3 : 0, x: p.x, y: p.y + 0.1, z: p.z, s: r.range(0.72, 0.92) * (hash2(e.id, 9) < 0.55 ? 1 : 0.86), r: r() * 6.28, hk: r.range(1.04, 1.2), street: true });
     }
@@ -79,10 +80,10 @@ export function scatterLamps(world, tile) {
     if (i % 4 !== 1) continue;
     const s = i * e.ds, wide = e.spec.half > 6;
     if (s < e.ta + 8 || s > e.len - e.tb - 8) continue;
-    const sides = wide ? [-1, 1] : [((i - 1) / 4) % 2 ? 1 : -1];
+    const sides = e.dual ? [1] : wide ? [-1, 1] : [((i - 1) / 4) % 2 ? 1 : -1];
     for (const sd of sides) {
       if (world.inGap(e, s, sd, 1)) continue;
-      const lat = e.spec.walk ? e.spec.half + 0.6 : e.spec.half + 1, p = net.pose(e, 1, s, sd * lat);
+      const lat = walkOn(e.spec, sd) > 1 ? e.spec.half + 0.6 : e.spec.half + (e.spec.fast ? 1 : 0.35), p = net.pose(e, 1, s, sd * lat);
       // a fényfolt az út lejtésére fekszik, különben belevágna az aszfaltba, és a vágás menet közben ugrálna
       if (world.barriers.query(p.x - 0.3, p.z - 0.3, p.x + 0.3, p.z + 0.3, (o) => (circleOBB(p.x, p.z, 0.2, o) ? true : undefined))) continue;
       const y = (d) => net.pose(e, 1, clamp(s + d, 0, e.len), 0, tmp).y, sl = (y(8) - y(-8)) / 16; let top = -1e9; for (const d of [-8, -4, 0, 4, 8]) top = Math.max(top, y(d) - sl * d);

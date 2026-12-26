@@ -1,5 +1,5 @@
 """1. lépés: nyers útszakaszokból tiszta, játékhoz való gráf.  python halozat.py ADATMAPPA
-osztott pályák összevonása → kereszteződések egy csomópontba → egymásra csúszó utak kezelése → irányok ellenőrzése"""
+Minden pálya, ág, kanyarodósáv és körforgalom a valódi vonalán marad; csak a kis körforgalom lesz egy csomópont (a valódi sugarával)."""
 import sys, math, pickle, time, collections as C
 import numpy as np, pyarrow.parquet as pq, shapely
 from shapely import wkb, STRtree
@@ -16,7 +16,7 @@ def cut(p, s0, s1):
     c = cumlen(p); m = (c > s0 + .05) & (c < s1 - .05); return np.vstack([at(p, c, s0), p[m], at(p, c, s1)])
 
 class E:
-    __slots__ = 'u v p cls link name ow lvl tun br spd dual ref dead len'.split()
+    __slots__ = 'u v p cls link name ow lvl tun br spd dual ref dead len sav half zeb gap ring'.split()
     def __init__(s, **k):
         s.dual = False; s.dead = False
         for a, b in k.items(): setattr(s, a, b)
@@ -130,91 +130,6 @@ def sample(e, step=10):
     t = ((S - c[i]) / np.where(c[i + 1] - c[i] > 0, c[i + 1] - c[i], 1))[:, None]; q = e.p[i] + (e.p[i + 1] - e.p[i]) * t; a = np.gradient(q, axis=0); a /= np.maximum(np.hypot(a[:, 0], a[:, 1]), 1e-9)[:, None]; return S, q, a
 
 def key(e): return e.name or e.ref or f'#{e.cls}'
-def dual(g, wide=46):
-    """Osztott pályák: az egymással szemben futó egyirányú vonalakat a közös középvonalra húzza."""
-    X = [e for e in g.alive() if e.ow and not e.link and e.len > 3 and e.cls >= 1]
-    P, H, W = [], [], []
-    for i, e in enumerate(X):
-        S, q, a = sample(e); P.append(q); H.append(a); W.append(np.full(len(q), i))
-    P, H, W = np.vstack(P), np.vstack(H), np.concatenate(W); seg = [LineString(e.p) for e in X]; T = STRtree(seg)
-    a, b = T.query(shapely.points(P), predicate='dwithin', distance=wide); keep = W[a] != b; a, b = a[keep], b[keep]
-    ok = np.array([key(X[W[i]]) == key(X[j]) or (X[W[i]].cls == X[j].cls and X[j].cls >= 3 and (not X[W[i]].name or not X[j].name)) for i, j in zip(a, b)]); a, b = a[ok], b[ok]
-    sg = np.array(seg, dtype=object); d = shapely.line_locate_point(sg[b], shapely.points(P[a])); q0 = shapely.get_coordinates(shapely.line_interpolate_point(sg[b], np.maximum(0, d - 2))); q1 = shapely.get_coordinates(shapely.line_interpolate_point(sg[b], d + 2)); q = shapely.get_coordinates(shapely.line_interpolate_point(sg[b], d))
-    t = q1 - q0; t /= np.maximum(np.hypot(t[:, 0], t[:, 1]), 1e-9)[:, None]; r = q - P[a]; h = H[a]; left = r[:, 0] * h[:, 1] - r[:, 1] * h[:, 0]; fwd = (r * h).sum(1)  # z délre nő: bal = (tz, -tx)
-    dist = np.hypot(r[:, 0], r[:, 1]); lim = np.array([wide if X[j].cls >= 4 else 30 for j in b]); good = ((t * h).sum(1) < -.8) & (left > 2.5) & (np.abs(fwd) < np.maximum(4, dist * .45)) & (dist < lim)
-    a, q, dist = a[good], q[good], dist[good]; o = np.lexsort((dist, a)); a, q = a[o], q[o]; f = np.unique(a, return_index=True)[1]; M = np.full((len(P), 2), np.nan); M[a[f]] = (P[a[f]] + q[f]) / 2 - P[a[f]]
-    # ha a két pálya között egy másik út fut (pl. a főút két oldalán a szervizutak), nem szabad középre húzni: ráesne arra
-    O = [e for e in g.alive() if not e.link and e.cls >= 3 and not e.tun and e.len > 60]; so = np.array([LineString(e.p) for e in O], dtype=object); mid = P[a[f]] + M[a[f]]; i, j = STRtree(so).query(shapely.points(mid), predicate='dwithin', distance=5.5); own = [X[W[k]] for k in a[f]]; pair = [X[k] for k in b[good][o][f]]
-    d2 = shapely.line_locate_point(so[j], shapely.points(mid[i])); w0 = shapely.get_coordinates(shapely.line_interpolate_point(so[j], np.maximum(0, d2 - 2))); w1 = shapely.get_coordinates(shapely.line_interpolate_point(so[j], d2 + 2)); w1 -= w0; w1 /= np.maximum(np.hypot(w1[:, 0], w1[:, 1]), 1e-9)[:, None]; al = np.abs((w1 * H[a[f]][i]).sum(1)) > .9
-    third = {k for k, l, v in zip(i, j, al) if v and O[l] is not own[k] and O[l] is not pair[k] and key(O[l]) != key(own[k]) or v and O[l] is not own[k] and O[l] is not pair[k] and not O[l].ow}; block = np.zeros(len(P), bool); block[a[f][sorted(third)]] = True
-    share = np.bincount(W, block, len(X)) / np.bincount(W, minlength=len(X)); M[share[W] > .25] = np.nan; log('középen másik út fut:', int((share > .25).sum()), 'él')
-    n = 0; k0 = 0
-    for i, e in enumerate(X):
-        m = int((W == i).sum()) if False else None
-    cnt = np.bincount(W, minlength=len(X)); st = np.concatenate([[0], np.cumsum(cnt)])
-    for i, e in enumerate(X):
-        off = M[st[i]:st[i + 1]]; ok = ~np.isnan(off[:, 0])
-        if ok.mean() < (.5 if e.len > 40 else .34): continue
-        S = np.linspace(0, e.len, len(off)); z = np.column_stack([np.interp(S, S[ok], off[ok, k]) for k in (0, 1)])
-        if len(z) > 4: z = np.column_stack([np.convolve(np.pad(z[:, k], 2, 'edge'), np.ones(5) / 5, 'valid') for k in (0, 1)])
-        e.p = P[st[i]:st[i + 1]] + z; e.dual = True; e.len = float(cumlen(e.p)[-1]); n += 1
-    log('osztott pálya élei', n, '/', len(X)); return n
-
-def fuse(g, r=15):
-    """Az egymásra húzott pályák csomópontjait összevonja, a két irányt egy éllé fűzi."""
-    D = [e for e in g.alive() if e.dual]; Q = C.defaultdict(list)
-    for e in D: Q[e.u].append(e.p[0]); Q[e.v].append(e.p[-1])
-    for n, l in Q.items(): g.pos[n] = np.mean(l, axis=0)
-    g.snap()
-    for it in range(4):
-        D = [e for e in g.alive() if e.dual]; nodes = sorted({n for e in D for n in (e.u, e.v)}); pt = shapely.points([g.pos[n] for n in nodes])
-        # csomópontok a másik pálya közepén: ott is elvágjuk
-        T = STRtree([LineString(e.p) for e in D]); a, b = T.query(pt, predicate='dwithin', distance=r * .7); S = C.defaultdict(list)
-        for i, j in zip(a, b):
-            n, e = nodes[i], D[j]
-            if n in (e.u, e.v) or e.len < 2 * r: continue
-            s = shapely.line_locate_point(LineString(e.p), pt[i])
-            if r < s < e.len - r: S[j].append((s, n))
-        lv = C.defaultdict(set); nm = C.defaultdict(set); I = g.inc(); cu = {}
-        def along(e, s, n):
-            c = cumlen(e.p); h = at(e.p, c, s + 3) - at(e.p, c, s - 3); h /= np.hypot(*h) or 1
-            for f in I[n]:
-                if not f.dual or f.cls != e.cls: continue
-                q = f.p[min(2, len(f.p) - 1)] - f.p[0] if f.u == n else f.p[-1] - f.p[max(-3, -len(f.p))]; q = q / (np.hypot(*q) or 1)
-                if h @ q < -.93: return True   # szembejövő pálya ugyanazon a tengelyen
-            return False
-        for e in D:
-            for n in (e.u, e.v): lv[n].add(e.lvl); nm[n].add(key(e))
-        for j, l in S.items():
-            e = D[j]; l.sort(); cuts = []
-            for s, n in l:
-                if (e.lvl in lv[n] and key(e) in nm[n] or along(e, s, n)) and (not cuts or s - cuts[-1][0] > 6): cuts.append((s, n))
-            if not cuts: continue
-            e.dead = True; pts = [(0, e.u)] + [(s, None) for s, n in cuts] + [(e.len, e.v)]; prev = e.u
-            for (s0, _), (s1, w) in zip(pts, pts[1:]):
-                q = cut(e.p, s0, s1)
-                if w is None: w = g.next; g.next += 1; g.pos[w] = q[-1]
-                g.E.append(e.copy(u=prev, v=w, p=q)); prev = w
-        D = [e for e in g.alive() if e.dual]; nodes = sorted({n for e in D for n in (e.u, e.v)}); pt = shapely.points([g.pos[n] for n in nodes]); lv = C.defaultdict(set); nm = C.defaultdict(set)
-        for e in D:
-            for n in (e.u, e.v): lv[n].add(e.lvl); nm[n].add(key(e))
-        cl = cluster(g, nodes, pt, r, lambda a, b: bool(lv[a] & lv[b] or nm[a] & nm[b]))
-        g.merge_nodes(cl); g.snap(); k = dedupe(g); log('  összefűzés', it, 'csomópontcsoport', len(cl), 'él össze', k)
-        if not cl and not S: break
-
-def cluster(g, nodes, pt, r, ok):
-    T = STRtree(pt); a, b = T.query(pt, predicate='dwithin', distance=r); d = shapely.distance(pt[a], pt[b]); o = np.argsort(d, kind='stable'); G = {n: [n] for n in nodes}; R = {n: n for n in nodes}
-    for i in o:
-        if a[i] >= b[i]: continue
-        x, y = R[nodes[a[i]]], R[nodes[b[i]]]
-        if x == y or not ok(nodes[a[i]], nodes[b[i]]): continue
-        q = np.array([g.pos[n] for n in G[x] + G[y]])
-        if np.hypot(*(q.max(0) - q.min(0))) > r * 2.1: continue
-        G[x] += G[y]
-        for n in G[y]: R[n] = x
-        del G[y]
-    return [(l, np.mean([g.pos[n] for n in l], axis=0)) for l in G.values() if len(l) > 1]
-
 def dedupe(g, tol=13):
     """Azonos végpontú, egymáson futó élek egyesítése; hurkok törlése."""
     B = C.defaultdict(list); k = 0
@@ -254,14 +169,6 @@ def reach(I, a, b, lim, skip=None, directed=True):
             if q < D.get(m, 1e18) and q <= lim: D[m] = q; heapq.heappush(H, (q, m))
     return 1e18
 
-def slips(g):
-    """Szintbeni kanyarodósávok törlése, ha a csomóponton át is el lehet menni."""
-    I = g.inc(); k = 0
-    for e in sorted((e for e in g.E if (e.link or (e.ow and e.cls >= 2 and e.len < 70)) and not e.dual and not e.lvl and e.cls <= 5 and e.len < 170), key=lambda e: e.len):
-        if e.dead or not e.link: continue
-        if reach(I, e.u, e.v, e.len * 2.2 + 45, e) < 1e17: e.dead = True; k += 1
-    g.alive(); return k
-
 def levels(g):
     """Különszintű keresztezések pontjai: körülöttük óvatosabb az összevonás."""
     L = g.alive(); G = np.array([LineString(e.p) for e in L], dtype=object); a, b = STRtree(G).query(G, predicate='intersects'); P = []
@@ -285,6 +192,23 @@ def squeeze(g, r, X=None):
     wt = lambda n: sum(1 + 3 * e.cls for e in I[n]); L = [(l, np.average([g.pos[n] for n in l], axis=0, weights=[wt(n) for n in l])) for l in G.values() if len(l) > 1]
     g.merge_nodes(L); g.snap(); return len(L) + dedupe(g)
 
+def korok(g):
+    """Szabályos kör alakú hurkok, amelyeknél az adatból hiányzik az egyirányúság: körforgalom, az óramutatóval ellentétes járással."""
+    from shapely.ops import polygonize
+    L = [e for e in g.alive() if e.len < 130 and e.cls < 6]; G = [LineString(e.p) for e in L]; T = STRtree(G); I = g.inc(); n = m = 0
+    for F in polygonize(G):
+        if not 40 < F.area < 4200 or F.interiors or 4 * math.pi * F.area / F.length ** 2 < .93: continue
+        z = shapely.get_coordinates(shapely.line_interpolate_point(F.exterior, np.arange(0, F.length, 1.0))); c = z.mean(0); d = np.hypot(*(z - c).T)
+        if np.percentile(np.abs(d / d.mean() - 1), 90) > .07: continue
+        R = [L[i] for i in T.query(F.exterior, predicate='intersects') if F.exterior.buffer(.05).contains(G[i])]; ns = {k for e in R for k in (e.u, e.v)}
+        if len({id(f) for k in ns for f in I[k]} - {id(e) for e in R}) < 2: continue
+        for e in R:
+            a, b = e.p[0] - c, e.p[min(1, len(e.p) - 1)] - c
+            if a[0] * b[1] - a[1] * b[0] > 0 and not e.ow: e.p = e.p[::-1]; e.u, e.v = e.v, e.u
+            m += not e.ow; e.ow = e.ring = True; e.link = False
+        n += 1
+    log('kör alakú körforgalom', n, 'pótolt egyirányúság', m)
+
 def rounds(g):
     """Kis körforgalmak: zárt egyirányú hurok → egy csomópont (round = sugár)."""
     out = {}; I = g.inc(); nxt = lambda e: [f for f in I[e.v] if f.u == e.v and f.ow and not f.link]
@@ -303,34 +227,19 @@ def rounds(g):
         if path[-1].v != e.u or L > 260 or L < 18: continue
         q = np.vstack([f.p for f in path]); c = (q.max(0) + q.min(0)) / 2; d = np.hypot(*(q - c).T); R = d.mean()
         if d.std() > R * .24 or abs(L - 2 * math.pi * R) > L * .25: continue
+        z = shapely.get_coordinates(shapely.line_interpolate_point(LineString(q), np.arange(0, L, 1.0))); c = z.mean(0); d = np.hypot(*(z - c).T); R = d.mean(); t = np.diff(np.vstack([z, z[:4]])[::3], axis=0); a = np.arctan2(t[:, 1], t[:, 0]); turn = np.abs((np.diff(a) + np.pi) % (2 * np.pi) - np.pi).max()
+        ring = np.percentile(np.abs(d / R - 1), 90); thru = 0  # két osztott út metszéspontja is zárt négyszög: ott a kívülről jövő forgalom egyenesen halad tovább a belső darabon
+        for f in path:
+            k = f.p[1] - f.p[0]; k = k / np.hypot(*k); thru += any(g_ not in path and g_.v == f.u and (lambda h: h @ k / np.hypot(*h))(g_.p[-1] - g_.p[-2]) > .95 and g_.cls >= 2 for g_ in I[f.u])
+        if ring > .13 or thru > 1: continue
         for f in path: seen.add(id(f))
         out[frozenset(f.u for f in path)] = (path, c, R)
     U = []; big = 0; rnd = {}
     for ns, (path, c, R) in out.items():
-        if R > 21: big += 1; continue
+        if R > 14: big += 1; continue
         ns = sorted(ns); U.append((ns, c)); rnd[ns[0]] = float(R)
         for f in path: f.dead = True
     g.alive(); g.merge_nodes(U); g.snap(); log('körforgalom: kicsi', len(U), 'nagy', big); return rnd
-
-FLAT = []  # ahol a két szint nem fér el egymás fölött: szintbeni kereszteződés (szintek.py írja)
-HALF = lambda e: 11 if e.cls >= 6 and not e.ow else 9.5 if e.cls >= 4 and not e.ow else 4.6 if not e.ow else 4
-def overlap(g):
-    """Egymás mellett, átfedve futó utak (szervizút, párhuzamos ág): a kisebb rangú kimarad, ha van más út."""
-    k = 0
-    for it in range(2):
-        L = g.alive(); G = np.array([LineString(e.p) for e in L], dtype=object); T = STRtree(G); I = g.inc(); idx = sorted(range(len(L)), key=lambda i: (L[i].dual, L[i].cls, L[i].len))
-        for i in idx:
-            e = L[i]
-            if e.dead or e.lvl or e.tun or e.dual and not (e.ow and FLAT and shapely.distance(G[i], shapely.points(FLAT)).min() < 150): continue
-            n = max(3, int(e.len / 6)); pt = shapely.line_interpolate_point(G[i], np.linspace(.1, .9, n), normalized=True); cov = 0
-            c = [j for j in T.query(G[i], predicate='dwithin', distance=17) if j != i and not L[j].dead and L[j].lvl == 0 and (L[j].cls, L[j].len) > (e.cls, e.len) or (j != i and L[j].dual and not L[j].dead and not L[j].lvl)]
-            if not c: continue
-            D = np.min([shapely.distance(G[j], pt) / (HALF(L[j]) + HALF(e) + 1.5) for j in c], axis=0); cov = (D < 1).mean()
-            if cov < .55: continue
-            end = len([f for f in I[e.u] if not f.dead]) == 1 or len([f for f in I[e.v] if not f.dead]) == 1
-            if end or reach(I, e.u, e.v, e.len * 3 + 160, e) < 1e17 and (e.ow or reach(I, e.v, e.u, e.len * 3 + 160, e) < 1e17): e.dead = True; k += 1
-        g.alive(); g.chain()
-    return k
 
 def cross(g):
     """Azonos szintű metszések: csomópont. Eltérő szintűek listája (alsó, felső)."""
@@ -342,7 +251,7 @@ def cross(g):
             for p in shapely.get_coordinates(X)[:6]:
                 if any(np.hypot(*(p - q)) < 7 for q in sh): continue
                 se, sf = G[i].project(shapely.Point(p)), G[j].project(shapely.Point(p))
-                if e.lvl != f.lvl and not any(np.hypot(*(p - q)) < 40 for q in FLAT): over.append((e, f, p, se, sf)); continue
+                if e.lvl != f.lvl: over.append((e, f, p, se, sf)); continue
                 k = g.next; g.next += 1; g.pos[k] = p; n += 1; S[i].append((se, k)); S[j].append((sf, k))
         for i, l in S.items():
             e = L[i]; l.sort(); e.dead = True; pts = [(0, e.u)] + l + [(e.len, e.v)]
@@ -351,7 +260,7 @@ def cross(g):
                 else: g.merge_nodes([([u, v], g.pos[u])])
         log('  azonos szintű metszés', n, 'szintbeli keresztezés', len(over))
         if not n: break
-        g.snap(); squeeze(g, 13, FLAT and levels(g))
+        g.snap(); squeeze(g, 5, levels(g))
     return over
 
 def connect(g, dirs=True):
@@ -382,16 +291,116 @@ def smooth(g):
     for e in g.alive():
         q = shapely.get_coordinates(shapely.simplify(LineString(e.p), .35)); e.p = q; e.len = float(cumlen(q)[-1])
 
-if __name__ == '__main__':
-    import json, os; d = sys.argv[1]; FLAT += json.load(open(d + '/lapos.json')) if os.path.exists(d + '/lapos.json') else []; E0, pos, city, world = load(d); raw = [(e.p.copy(), e.cls, e.link, e.ow, e.u, e.v, e.name, e.lvl) for e in E0]; rawpos = dict(pos)
-    g = Graph(E0, pos); log('lánc', g.chain()); connect(g, False); rnd = rounds(g)
-    dual(g); fuse(g); g.chain()
-    k = 0
+# ───────── valódi szerkezet: semmit nem von össze ─────────
+def savszam(d):
+    """Sávok száma név szerint, a hidak és felüljárók OSM-címkéiből (pályánként)."""
+    N = C.defaultdict(C.Counter)
+    for r in pq.read_table(d + '/koz/infrastructure.parquet', columns=['subtype', 'source_tags', 'names']).to_pylist():
+        t = dict(r['source_tags'] or []) if r['subtype'] == 'bridge' else {}
+        if not str(t.get('lanes', '')).isdigit() or t.get('highway') not in ('motorway', 'trunk', 'primary', 'secondary', 'tertiary'): continue
+        for k in {(r['names'] or {}).get('primary'), t.get('ref')} - {None, ''}: N[k, t.get('oneway') == 'yes'][int(t['lanes'])] += 1
+    return {k: v.most_common(1)[0][0] for k, v in N.items()}
+# ismert főutak pályánkénti sávszáma, ahol híd nem árulja el
+UTAK = {'Váci út': 3, 'Hungária körút': 3, 'Könyves Kálmán körút': 3, 'Róbert Károly körút': 3, 'Budaörsi út': 3, 'Kerepesi út': 3, 'Üllői út': 3, 'Rákóczi út': 3, 'Szentendrei út': 3, 'Árpád híd': 3, 'Kacsóh Pongrác út': 3, 'Szerémi út': 2, 'Dózsa György út': 2,
+        'Bajcsy-Zsilinszky út': 3, 'Hegyalja út': 2, 'Alkotás utca': 2, 'Budapest körút': 2, 'Nagykőrösi út': 3, 'Soroksári út': 2, 'Margit híd': 2, 'Flórián tér': 3, 'Ferihegyi repülőtérre vezető út': 2}
+KETIRANYU = {'Erzsébet híd': 6, 'Kossuth Lajos utca': 4, 'Rákóczi út': 6, 'Attila út': 4, 'Szabad sajtó út': 6, 'Krisztina körút': 4, 'Nyugati téri felüljáró': 2}
+def sampleall(L, step=8):
+    P, H, W, S = [], [], [], []
+    for i, e in enumerate(L): s, q, a = sample(e, step); P.append(q); H.append(a); W.append(np.full(len(q), i)); S.append(s)
+    return np.vstack(P), np.vstack(H), np.concatenate(W), np.concatenate(S)
+HB = {1: 3.7, 2: 4.0, 3: 5.7, 4: 7.4, 6: 10.6}; HM = {1: 2.3, 2: 3.1, 3: 4.6, 4: 6.1, 6: 9.0}  # egy pálya fél szélessége és legkisebb elfogadható értéke
+def szelesseg(g, d):
+    """Sávszám és szélesség; a szomszéd pálya valódi távolsága a felső korlát. dual: bal oldalán a szembejövő pálya fut."""
+    N = savszam(d); L = g.alive()
+    for e in L:
+        fast = e.cls >= 6 and not e.link
+        if e.link: n = N.get((e.name, True), 1) if e.name and e.cls >= 4 and e.len > 60 else 1; n = min(n, 2) if e.ow else 2
+        elif e.ow: n = N.get((e.name, True)) or UTAK.get(e.name) or N.get((e.ref, True)) or (2 if e.cls >= 4 else 1)
+        elif 'felüljáró' in e.name or 'híd' in e.name: n = N.get((e.name, False)) or KETIRANYU.get(e.name) or 2
+        else: n = KETIRANYU.get(e.name) or (N.get((e.name, False), 2) if e.cls >= 4 else 2)
+        e.sav = 6 if n > 4 else {5: 4}.get(n, n); e.half = (1.86 * e.sav + .55 if fast else HB[e.sav] if e.ow else {2: 4.6 if e.cls < 5 else 4.9, 3: 5.6, 4: 7.0, 6: 10.4}.get(e.sav, 4.6))
+        if e.ow and e.link and e.sav == 1: e.half = 3.0
+        if e.ow and e.sav == 1 and not e.link and e.cls >= 3: e.half = 3.4
+        e.sav = min(e.sav, 3) if e.ow else e.sav
+    P, H, W, S = sampleall(L); G = np.array([LineString(e.p) for e in L], dtype=object); T = STRtree(G); a, b = T.query(shapely.points(P), predicate='dwithin', distance=44); m = W[a] != b; a, b = a[m], b[m]
+    s = shapely.line_locate_point(G[b], shapely.points(P[a])); ln = np.array([e.len for e in L]); m = (s > .5) & (s < ln[b] - .5); a, b, s = a[m], b[m], s[m]; q0, q1 = (shapely.get_coordinates(shapely.line_interpolate_point(G[b], np.clip(s + k, 0, ln[b]))) for k in (-2, 2)); q = shapely.get_coordinates(shapely.line_interpolate_point(G[b], s))
+    t = q1 - q0; t /= np.maximum(np.hypot(*t.T), 1e-9)[:, None]; r = q - P[a]; h = H[a]; dot = (t * h).sum(1); dist = np.hypot(*r.T); left = r[:, 0] * h[:, 1] - r[:, 1] * h[:, 0]; lv = np.array([e.lvl for e in L]); same = lv[W[a]] == lv[b]
+    end = np.minimum(S[a], ln[W[a]] - S[a])  # a csomópontok közelében az utak úgyis összeérnek
+    ow = np.array([e.ow for e in L]); cl = np.array([e.cls for e in L]); par = same & (dot < -.9) & ow[W[a]] & ow[b] & (left > 2) & (abs(left) > dist * .8) & (dist < np.where(cl[W[a]] >= 4, 44, 30)); K = [key(e) for e in L]
+    hit = np.zeros(len(P), bool); ok = np.array([K[i] == K[j] or abs(cl[i] - cl[j]) <= 1 for i, j in zip(W[a[par]], b[par])], bool); hit[a[par][ok]] = True; share = np.bincount(W, hit, len(L)) / np.bincount(W, minlength=len(L))
+    for e, x in zip(L, share): e.dual = bool(e.ow and x > .45)
+    m = same & (abs(dot) > .94) & (end > 22) & (abs(left) > dist * .85); lim = {}
+    for i, j, x in zip(W[a[m]], b[m], dist[m]):
+        k = (min(i, j), max(i, j)); lim.setdefault(k, []).append(x)
+    n = 0
+    for _ in range(4):
+        for (i, j), x in lim.items():
+            e, f = L[i], L[j]; x = float(np.percentile(x, 15)); over = e.half + f.half + .35 - x
+            if over <= 0 or len(lim[i, j]) < 2: continue
+            for w in sorted((e, f), key=lambda w: w.half - HM.get(w.sav, 3) if w.ow else -1, reverse=True):
+                lo = HM[w.sav] if w.ow else 3.0 if w.sav == 2 else w.half * .85; c = min(over, max(0, w.half - lo)); w.half -= c; over -= c; n += c > 0
+                if over > .3 and w.ow and w.sav > 1: w.sav = {2: 1, 3: 2, 4: 3, 6: 4}[w.sav]; lo = HM[w.sav]; c = min(over, max(0, w.half - lo)); w.half -= c; over -= c
+                if over <= 0: break
+    hw = np.array([e.half for e in L]); near = {}
+    for i, j, x in zip(W[a[par][ok]], b[par][ok], dist[par][ok]): near.setdefault(int(i), []).append(x - hw[i] - hw[j])
+    for i, e in enumerate(L): e.gap = float(np.percentile(near[i], 30)) if e.dual and i in near else None  # az elválasztó sáv szélessége
+    log('kettős pályák', sum(e.dual for e in L), 'szűkített', n, 'sávok', dict(C.Counter((e.ow, e.sav) for e in L)))
+
+def tisztit(g):
+    """Csak az adat hibáit veszi ki: szinte egymáson futó kettős rajzolat, pár méteres hézagösszekötők."""
+    k = dedupe(g, 3); g.chain(); I = g.inc(); X = levels(g); n = 0
+    for r in (3, 5): n += squeeze(g, r, X); g.chain()
+    log('kettős rajzolat', k, 'összeérő pontok', n)
+
+def halmazok(g, d, rnd):
+    """Egy kereszteződéshez tartozó pontok csoportja: a köztük futó rövid belső élek mentén. A valódi jelzőlámpák ide kapcsolódnak."""
+    L = g.alive(); I = g.inc(); deg = {n: len(l) for n, l in I.items()}; U = UF(); box_ = {n: [g.pos[n]] for n in I}
+    for e in sorted(L, key=lambda e: e.len):
+        if e.len > 46 or e.u == e.v or e.cls >= 6 or min(deg[e.u], deg[e.v]) < 3 or e.u in rnd or e.v in rnd: continue
+        a, b = U.f(e.u), U.f(e.v)
+        if a == b: continue
+        q = np.array(box_[a] + box_[b])
+        if np.hypot(*(q.max(0) - q.min(0))) > 78 or not (any(f.dual or f.link for f in I[e.u]) and any(f.dual or f.link for f in I[e.v])): continue
+        U.j(a, b); box_[U.f(a)] = box_[a] + box_[b]
+    H = {n: U.f(n) for n in I}; pts = []
+    for r in pq.read_table(d + '/koz/infrastructure.parquet', columns=['class', 'source_tags', 'geometry']).to_pylist():
+        t = dict(r['source_tags'] or [])
+        if r['class'] == 'traffic_signals' or r['class'] == 'crossing' and t.get('crossing') == 'traffic_signals': pts.append(shapely.from_wkb(r['geometry']).centroid)
+    P = np.column_stack(xz([p.x for p in pts], [p.y for p in pts])); nn = [n for n in I if deg[n] > 2]; T = STRtree(shapely.points([g.pos[n] for n in nn])); i, j = T.query_nearest(shapely.points(P), max_distance=42, all_matches=False); lit = C.Counter(H[nn[k]] for k in j)
+    log('kereszteződés-halmaz', len({v for v in H.values() if sum(1 for _ in [0]) and v}), 'többpontos', sum(1 for v, k in C.Counter(H.values()).items() if k > 1), 'lámpás', len(lit)); return H, set(lit)
+
+def kitolt(g, H):
+    """Osztott utak kereszteződésének közepe: a belső pályadarabok közé zárt, valójában is aszfaltos mezők. Kanyarodósáv melletti sziget megmarad."""
+    from shapely.ops import polygonize, unary_union
+    B = C.defaultdict(list); out = []
     for e in g.alive():
-        if e.lvl and FLAT and shapely.distance(LineString(e.p), shapely.points(FLAT)).min() < 25: e.lvl = 0; e.br = e.tun = False; k += 1
-    log('szintbe hozott él', k, 'kanyarodósáv', slips(g)); dedupe(g, 16); g.chain()
-    X = levels(g); log('különszintű pont', len(X.geometries))
-    for r in (9, 14, 18): log('csomópont-összevonás', r, squeeze(g, r, X)); g.chain()
-    log('kanyarodósáv', slips(g)); log('átfedő út', overlap(g)); over = cross(g); squeeze(g, 14, X); g.chain(); connect(g); g.chain(); smooth(g); over = cross(g)
-    L = g.alive(); log('kész: él', len(L), 'csomópont', len({n for e in L for n in (e.u, e.v)}), 'km', round(sum(e.len for e in L) / 1000), 'kétirányú osztott', sum(e.dual and not e.ow for e in L), 'egyirányú', sum(e.ow for e in L))
-    pickle.dump(dict(E=[{k: getattr(e, k) for k in E.__slots__} for e in L], pos=g.pos, rnd={k: v for k, v in rnd.items() if k in g.pos}, raw=raw, rawpos=rawpos, city=city), open(d + '/halo.pkl', 'wb')); log('mentve')
+        if H[e.u] == H[e.v] and e.len < 47: B[H[e.u], e.lvl].append(e)
+    for (h, lv), L in B.items():
+        if len(L) < 4: continue
+        for F in polygonize(unary_union([LineString(e.p) for e in L])):
+            c = [e for e in L if shapely.length(shapely.intersection(LineString(e.p), F.boundary.buffer(.05))) > e.len * .6]
+            if F.area > 750 or any(e.link for e in c) or len(c) < 4: continue
+            q = F.buffer(-max(e.half for e in c) + .4)
+            if q.is_empty and F.area < 40: continue
+            out.append((h, np.array(F.exterior.coords)[:-1]))
+    log('kitöltött mezők', len(out)); return out
+
+def zebrak(g, d):
+    """Valódi gyalogátkelők: (él, hely az élen, van-e lámpa)."""
+    out = []; L = g.alive(); G = [LineString(e.p) for e in L]; T = STRtree(G); P, S = [], []
+    for r in pq.read_table(d + '/koz/infrastructure.parquet', columns=['class', 'source_tags', 'geometry']).to_pylist():
+        if r['class'] != 'crossing': continue
+        t = dict(r['source_tags'] or [])
+        if t.get('crossing:markings') == 'no' or t.get('crossing') == 'unmarked' or t.get('railway'): continue
+        c = shapely.from_wkb(r['geometry']).centroid; P.append((c.x, c.y)); S.append(t.get('crossing') == 'traffic_signals')
+    P = np.column_stack(xz(*np.array(P).T)); i, j = T.query_nearest(shapely.points(P), max_distance=2.5, all_matches=False)
+    for a, b in zip(i, j): L[b].zeb = getattr(L[b], 'zeb', None) or []; L[b].zeb.append((float(G[b].project(shapely.Point(P[a]))) / G[b].length, S[a]))
+    log('gyalogátkelő', len(i), '/', len(P))
+
+if __name__ == '__main__':
+    import os
+    d = sys.argv[1]; E0, pos, city, world = load(d); raw = [(e.p.copy(), e.cls, e.link, e.ow, e.u, e.v, e.name, e.lvl) for e in E0]; rawpos = dict(pos)
+    g = Graph(E0, pos); log('lánc', g.chain()); korok(g); connect(g, False); rnd = rounds(g); g.chain(); tisztit(g); over = cross(g); connect(g); g.chain(); smooth(g); over = cross(g); szelesseg(g, d); zebrak(g, d); H, lit = halmazok(g, d, rnd); fill = kitolt(g, H)
+    L = g.alive(); log('kész: él', len(L), 'csomópont', len({n for e in L for n in (e.u, e.v)}), 'km', round(sum(e.len for e in L) / 1000), 'egyirányú', sum(e.ow for e in L), 'rövidebb 6 m-nél', sum(e.len < 6 for e in L))
+    keys = [k for k in E.__slots__ if k != 'dead']
+    pickle.dump(dict(E=[{k: getattr(e, k, None) for k in keys} for e in L], pos=g.pos, rnd={k: v for k, v in rnd.items() if k in g.pos}, hal=H, lit=lit, fill=fill, raw=raw, rawpos=rawpos, city=city), open(d + '/halo.pkl', 'wb')); log('mentve')

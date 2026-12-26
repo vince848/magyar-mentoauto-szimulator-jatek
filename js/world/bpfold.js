@@ -58,7 +58,7 @@ export class BpGeo {
     };
     net.hash.query(x0 - 95, z0 - 95, x1 + 95, z1 + 95, (o) => {
       if (o.st === s0) return; o.st = s0; const { e, i } = o, sp = e.spec, F = e.f0 || e.flag; for (const n of [e.a, e.b]) if (n.st !== s0) { n.st = s0; if (n.arms.every((q) => (q.e.f0 || q.e.flag)[q.dir === 1 ? 0 : q.e.n] === 1)) continue; strip(n.x, n.z, n.y, n.x + 0.1, n.z, n.y, n.maxHalf + 14, n.maxHalf + (n.fast ? 0 : 3.2)); }
-      if (F[i] === 2 || F[i + 1] === 2) return; strip(e.X[i], e.Z[i], e.Y[i], e.X[i + 1], e.Z[i + 1], e.Y[i + 1], sp.half + sp.walk + sp.carve, sp.half + sp.walk, !!(F[i] || F[i + 1]));
+      if (F[i] === 2 || F[i + 1] === 2) return; const w = sp.half + Math.max(sp.walk, sp.wl); strip(e.X[i], e.Z[i], e.Y[i], e.X[i + 1], e.Z[i + 1], e.Y[i + 1], w + sp.carve, w, !!(F[i] || F[i + 1]));
     });
     this.extra.query(x0 - 95, z0 - 95, x1 + 95, z1 + 95, (o) => { if (o.st === s0) return; o.st = s0; strip(o.ax, o.az, o.ay, o.bx, o.bz, o.by, o.flat, o.core); });
     for (let j = 0; j < Math.min(N, nj); j++) for (let i = 0; i < Math.min(N, ni); i++) {

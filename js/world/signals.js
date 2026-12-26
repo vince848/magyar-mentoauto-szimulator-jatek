@@ -2,19 +2,18 @@
 import * as THREE from 'three';
 import { L } from './textures.js';
 import { rgb } from './geobuilder.js';
-import { armPose } from './roadmesh.js';
+import { armPose, stations } from './roadmesh.js';
 import { hash2, wrapAngle } from '../core/utils.js';
 
-const GREEN = 9, YELLOW = 2.6, CLEAR = 1.6, PHASE = GREEN + YELLOW + CLEAR;
+const GREEN = 9, YELLOW = 2.6, CLEAR = 1.6, PH = GREEN + YELLOW + CLEAR;
 export const S = { RED: 0, RED_YELLOW: 1, GREEN: 2, YELLOW: 3 };
 
 export class Signals {
   constructor(net) {
     this.net = net;
     this.time = 0;
-    // a valódi hálózaton a nagyobb utak kereszteződéseiben van lámpa, egymáshoz nem túl közel
-    const big = (n) => n.arms.filter((a) => a.e.c >= 3 || a.e.rank >= 2).length, real = (n) => n.arms.filter((a) => a.e.cls !== 'drive').length > 2 && !n.rnd && !n.fast && big(n) > 2 && n.arms.some((a) => a.e.rank >= 2) && !n.arms.some((a) => a.e.cls === 'ramp' && a.e.len < 60);
-    this.nodes = net.spans ? net.nodes.filter(real) : net.nodes.filter((n) => {
+    if (net.spans) return void this._real();
+    this.nodes = net.nodes.filter((n) => {
       if (n.arms.length < 3 || n.junction || n.arms.some((a) => a.e.cls === 'highway' || a.e.cls === 'country')) return false;
       return (n.town && n.town.center === n) || n.arms.filter((a) => a.e.cls === 'avenue' || a.e.cls === 'tram').length >= 2;
     });
@@ -31,10 +30,25 @@ export class Signals {
       n.arms.forEach((a, i) => (a.group = group[i]));
     }
   }
+  /** Valódi lámpás kereszteződések: az osztott utak összetartozó csomópontjai közös programmal járnak. Lámpa csak a kereszteződésbe vezető karokon van; a belső darabokon szabad az út. */
+  _real() {
+    const net = this.net, G = new Map(), into = (a) => !(a.e.ow && a.dir === 1) && a.e.cls !== 'drive', off = (a) => !(a.e.ow && a.dir === -1) && a.e.cls !== 'drive', inner = (a) => a.e.a.hal && a.e.a.hal === a.e.b.hal && a.e.len < 47; this.nodes = [];
+    for (const n of net.nodes) if (n.lit && !n.rnd && !n.arms.some((a) => a.e.ring)) { const k = n.hal ? 'h' + n.hal : n.id; if (!G.has(k)) G.set(k, []); G.get(k).push(n); }
+    for (const [k, N] of G) {
+      const use = N.filter((n) => { const I = n.arms.filter(into).length, O = n.arms.filter(off).length; return I > 1 && (O > 1 || I > 2) && n.arms.filter((a) => a.e.cls !== 'drive').length > 2; }), set = new Set(use), E = [];
+      // egy kar akkor lámpás, ha kívülről érkezik (vagy olyan belső darabon, amely előtt még nem volt lámpa)
+      for (const n of use) for (const a of n.arms) { a.group = -1; if (!into(a)) continue; const from = a.dir === 1 ? a.e.b : a.e.a; if (inner(a) && set.has(from)) continue; const end = net.pose(a.e, -a.dir, a.e.len - a.trim, 0), h = Math.atan2(end.tz, end.tx); E.push({ a, n, h: ((h % Math.PI) + Math.PI) % Math.PI, w: a.e.rank }); }
+      if (!E.length) continue; E.sort((p, q) => q.w - p.w); const P = []; // irányok szerinti fázisok: a szembejövők együtt
+      for (const q of E) { const d = (x) => { const v = Math.abs(x - q.h); return Math.min(v, Math.PI - v); }; let b = P.reduce((m, p, i) => (d(p) < (m < 0 ? 0.62 : d(P[m])) ? i : m), -1); if (b < 0 && P.length > 2) b = P.reduce((m, p, i) => (d(p) < d(P[m]) ? i : m), 0); if (b < 0) { P.push(q.h); b = P.length - 1; } q.a.group = b; }
+      if (P.length < 2) { for (const q of E) q.a.group = -1; continue; } const all = N.length > 1 ? 3 : CLEAR, s = { phases: P.length, off: hash2(N[0].id, 17) * 40, T: GREEN + YELLOW + all, real: true };
+      for (const n of use) { if (!n.arms.some((a) => a.group >= 0)) continue; n.signal = s; this.nodes.push(n); } void k;
+    }
+    for (const n of net.nodes) n.stopLine = (e, dir) => { const a = n.arms.find((q) => q.e === e && q.dir === -dir); if (!a || n.rnd) return false; return n.signal ? a.group >= 0 : !!a.stop; };
+  }
   state(n, arm) {
     const s = n.signal;
     if (!s) return S.GREEN;
-    const T = s.phases * PHASE, t = (((this.time + s.off - (s.lag || 0)) % T) + T) % T, k = Math.floor(t / PHASE), u = t - k * PHASE;
+    if (arm.group < 0) return S.GREEN; const PHASE = s.T || PH, T = s.phases * PHASE, t = (((this.time + s.off - (s.lag || 0)) % T) + T) % T, k = Math.floor(t / PHASE), u = t - k * PHASE;
     if (k === arm.group) return u < GREEN ? S.GREEN : u < GREEN + YELLOW ? S.YELLOW : S.RED;
     if ((k + 1) % s.phases === arm.group && u > PHASE - 1.1) return S.RED_YELLOW;
     return S.RED;
@@ -50,14 +64,16 @@ export class Signals {
       gb.box(h.x - h.fx * 0.14, h.hy - 0.55, h.z - h.fz * 0.14, 0.12, 0.2, h.hy + 0.55, h.fx, h.fz, L.PLAIN, black);
     }
   }
+  /** A megállóvonal távolsága a kar torkolatától. */
+  _line(a) { const e = a.e, q = stations(e).find((p) => p[1] === L.STOP && p[2] === -a.dir); return q ? Math.max(0.6, a.dir === 1 ? q[0] + 0.5 - e.ta : e.len - e.tb - q[0]) - 0.6 : 0.6; }
   _heads(n) {
     const out = [];
     n.arms.forEach((a, i) => {
-      if (a.e.ow && a.dir === 1) return; // egyirányú út innen indul: nincs szembejövő forgalom
+      if ((a.e.ow && a.dir === 1) || a.group < 0) return; // egyirányú út innen indul: nincs szembejövő forgalom
       const p = armPose(this.net, a), sp = a.e.spec;
       // a csomópont felé haladó forgalom iránya: -d; jobbra: r
-      const tx = -p.dx, tz = -p.dz, rx = -tz, rz = tx, back = 4.6, y = n.y + 0.16;
-      const px = p.x - tx * back + rx * (sp.half + 0.55), pz = p.z - tz * back + rz * (sp.half + 0.55);
+      const tx = -p.dx, tz = -p.dz, rx = -tz, rz = tx, back = a.e.sv === undefined ? 4.6 : this._line(a), y = n.y + 0.16;
+      const q0 = back ? this.net.pose(a.e, a.dir, a.trim + back, 0) : p, px = q0.x + rx * (sp.half + 0.45), pz = q0.z + rz * (sp.half + 0.45);
       const wide = sp.half > 6; if (this.net.onRoad && this.net.onRoad(px, pz, n.y, 0.1)) return;
       out.push({ n, i, pole: true, px, pz, x: px - tx * 0.12, z: pz - tz * 0.12, y, top: y + (wide ? 5.7 : 3.4), hy: y + 2.75, fx: -tx, fz: -tz });
       if (wide) {

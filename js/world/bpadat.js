@@ -13,9 +13,9 @@ async function unpack({ meta, data }) {
 }
 /** Külön tárolt alsó és felső bájtokból előjeles 16 bites számok. */
 export function words(b) { const n = b.length >> 1, o = new Int16Array(n); for (let i = 0; i < n; i++) o[i] = b[i] | (b[n + i] << 8); return o; }
-export const BpData = { roads: null, land: null, korhaz: null };
+export const BpData = { roads: null, land: null, korhaz: null, tram: null };
 export async function loadBp() {
-  const [a, b, c] = await Promise.all([import('../../data/bp-utak.js'), import('../../data/bp-terep.js'), import('../../data/bp-korhaz.js')]); BpData.korhaz = c.KORHAZ; [BpData.roads, BpData.land] = await Promise.all([unpack(a), unpack(b)]);
+  const [a, b, c, d] = await Promise.all([import('../../data/bp-utak.js'), import('../../data/bp-terep.js'), import('../../data/bp-korhaz.js'), import('../../data/bp-villamos.js')]); BpData.korhaz = c.KORHAZ; [BpData.roads, BpData.land, BpData.tram] = await Promise.all([unpack(a), unpack(b), unpack(d)]);
 }
 
 export const BP_STATION = at(47.5106, 19.0525); // Markó utca, OMSZ
@@ -28,17 +28,6 @@ export const BP_HOSPITALS = [
   { id: 'bajcsy', name: 'Bajcsy-Zsilinszky Kórház', at: [8706, 2377], color: 0xe6e2d6 }, { id: 'jahn', name: 'Jahn Ferenc Dél-pesti Kórház', at: [6550, 8325], color: 0xdfe5e8, big: true },
   { id: 'margit', name: 'Szent Margit Kórház', at: [-1213, -4384], color: 0xe6e2d6 }, { id: 'karolyi', name: 'Károlyi Sándor Kórház', at: [4297, -6458], color: 0xe9dcc4 },
   { id: 'csepel', name: 'Csepeli Weiss Manfréd Kórház', at: [979, 8346], color: 0xe6e2d6 }, { id: 'flor', name: 'Flór Ferenc Kórház, Kistarcsa', at: [15600, -4352], color: 0xe6e2d6 }, { id: 'koranyi', name: 'Országos Korányi Intézet', at: [-7605, -2261], color: 0xe9dcc4 },
-];
-/** Villamosvonalak: a fontosabb megállók; köztük a villamospályás utakon a legrövidebb út számít. */
-export const BP_TRAMS = [
-  { no: '4-6', count: 9, p: [at(47.5075, 19.0245), at(47.5128, 19.0478), at(47.5100, 19.0560), at(47.4966, 19.0702), at(47.4797, 19.0665), at(47.4773, 19.0470)] },
-  { no: '1', count: 9, p: [at(47.5420, 19.0290), at(47.5333, 19.0660), at(47.5050, 19.1010), at(47.4745, 19.0860), at(47.4600, 19.0410)] },
-  { no: '47', count: 5, p: [at(47.4978, 19.0545), at(47.4893, 19.0610), at(47.4838, 19.0530), at(47.4773, 19.0470), at(47.4640, 19.0310)] },
-  { no: '61', count: 4, p: [at(47.4773, 19.0470), at(47.4870, 19.0220), at(47.5005, 19.0250), at(47.5075, 19.0245)] },
-  { no: '3', count: 5, p: [at(47.5400, 19.1290), at(47.5150, 19.1330), at(47.4920, 19.1360)] },
-  { no: '14', count: 4, p: [at(47.5130, 19.0610), at(47.5330, 19.0720), at(47.5600, 19.0890)] },
-  { no: '50', count: 4, p: [at(47.4620, 19.1490), at(47.4400, 19.1830)] },
-  { no: '17', count: 3, p: [at(47.5190, 19.0380), at(47.5410, 19.0290)] },
 ];
 /** Nevezetességek: [alak, hely, irány (fok, a hossztengely kelethez képest az óramutató szerint), nagyítás, egyéb]. */
 export const BP_LANDMARKS = [
