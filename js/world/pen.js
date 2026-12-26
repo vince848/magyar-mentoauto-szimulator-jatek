@@ -33,20 +33,20 @@ export class Pen {
   wall(A, B, y0, y1, layer, col, ops = [], o = {}) {
     const g = this.g; if (!g) return; const du = B[0] - A[0], df = B[1] - A[1], len = Math.hypot(du, df), du1 = du / len, df1 = df / len, nu = -df1, nf = du1, k = 0.25;
     const P = (t, y, d = 0) => this.P(A[0] + du1 * t - nu * d, A[1] + df1 * t - nf * d, y), Q = (t0, t1, a, b, d = 0) => { if (t1 - t0 > 0.004 && b - a > 0.004) g.quad(P(t0, a, d), P(t1, a, d), P(t1, b, d), P(t0, b, d), layer, col, [t0 * k, a * k, t1 * k, b * k]); };
-    if (!ops.length) return Q(0, len, y0, y1); const back = o.back ?? 0.45; if (len > 1.2) Q(0.4, len - 0.4, y0, y1, back); // a mögöttes lap eltakarja a hajszálréseket
+    if (!ops.length) return Q(0, len, y0, y1); const back = o.back ?? 0.45; if (len > 1.2 && !o.flat) Q(0.4, len - 0.4, y0, y1, back); // a mögöttes lap eltakarja a hajszálréseket
     // az egymás fölötti nyílások egy oszlopba kerülnek (ajtó, felette ablak)
     const cols = []; for (const q of [...ops].sort((a, b) => a.t - b.t)) {
       const w = { q, t0: Math.max(0, q.t - q.w / 2), t1: Math.min(len, q.t + q.w / 2), a: Math.max(y0, q.y), b: Math.min(y1, q.y + q.h) }, last = cols[cols.length - 1]; if (w.t1 - w.t0 < 0.2 || w.b - w.a < 0.2) continue;
       if (last && w.t0 < last.t1 - 0.001) { if (last.w.some((v) => w.a < v.b && w.b > v.a)) continue; last.w.push(w); last.t0 = Math.min(last.t0, w.t0); last.t1 = Math.max(last.t1, w.t1); } else cols.push({ t0: w.t0, t1: w.t1, w: [w] });
     }
     let c = 0; for (const s of cols) {
-      Q(c, s.t0, y0, y1); c = s.t1; let y = y0; for (const { q, t0, t1, a, b } of s.w.sort((m, n) => m.a - n.a)) { Q(s.t0, s.t1, y, a); Q(s.t0, t0, a, b); Q(t1, s.t1, a, b); y = b; this._opening(P, q, t0, t1, a, b, layer, col, A); } Q(s.t0, s.t1, y, y1);
+      Q(c, s.t0, y0, y1); c = s.t1; let y = y0; for (const { q, t0, t1, a, b } of s.w.sort((m, n) => m.a - n.a)) { Q(s.t0, s.t1, y, a); Q(s.t0, t0, a, b); Q(t1, s.t1, a, b); y = b; this._opening(P, q, t0, t1, a, b, layer, col, A, o.flat); } Q(s.t0, s.t1, y, y1);
     }
     Q(c, len, y0, y1);
   }
   /** Egy nyílás: a mélyen ülő üveg vagy ajtó és a káva. */
-  _opening(P, q, t0, t1, a, b, layer, col, A) {
-    const g = this.g, k = 0.25, dep = q.dep ?? 0.13, seed = q.seed ?? this.seed + q.t * 1.7 + q.y * 3.1 + A[0] * 0.37 + A[1]; g.quad(P(t0, a, dep), P(t1, a, dep), P(t1, b, dep), P(t0, b, dep), q.lay ?? L.WIN, q.col || WHITE, q.lay ? [t0 * k, a * k, t1 * k, b * k] : cellUV(q.k), (((seed % 40) + 40) % 40) + 1);
+  _opening(P, q, t0, t1, a, b, layer, col, A, flat) {
+    const g = this.g, k = 0.25, dep = flat ? 0 : q.dep ?? 0.13, seed = q.seed ?? this.seed + q.t * 1.7 + q.y * 3.1 + A[0] * 0.37 + A[1]; g.quad(P(t0, a, dep), P(t1, a, dep), P(t1, b, dep), P(t0, b, dep), q.lay ?? L.WIN, q.col || WHITE, q.lay ? [t0 * k, a * k, t1 * k, b * k] : cellUV(q.k), (((seed % 40) + 40) % 40) + 1); if (flat) return;
     const rc = q.reveal || col, R = (p0, p1, p2, p3) => g.quad(p0, p1, p2, p3, L.PLASTER, rc, [0, 0, dep * k, 0.4]);
     R(P(t0, a, 0), P(t0, a, dep), P(t0, b, dep), P(t0, b, 0)); R(P(t1, a, dep), P(t1, a, 0), P(t1, b, 0), P(t1, b, dep)); R(P(t0, b, dep), P(t1, b, dep), P(t1, b, 0), P(t0, b, 0)); R(P(t0, a, 0), P(t1, a, 0), P(t1, a, dep), P(t0, a, dep));
     if (q.arch) this._arch(P, t0, t1, a, b, q.arch, layer, col);

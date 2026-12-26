@@ -14,7 +14,8 @@ import { GeoB, rgb } from './geobuilder.js';
 import { stations, emitStrip, nodeSteps, resolveTrams, railPieces } from './roadmesh.js';
 import { placeLots, finishLot, lotStrip, emitLot, lotObstacles, lotPoint, SERVICE } from './lots.js';
 import { campusArea, campusRoofs, campusSolids, campusStrip, emitEntrance, emitGate } from './korhaz.js';
-import { PARKS, placeBuildings, buildingPlacer, emitBuilding } from './buildings.js';
+import { PARKS, placeBuildings, emitBuilding } from './buildings.js';
+import { RealHouses } from './valos.js';
 import { listLandmarks, listRealLandmarks, emitLandmark, emitBridge, emitPortal } from './landmarks.js';
 import { lampGeometry, scatterTrees, scatterLamps } from './props.js';
 import { planYard } from './houses.js';
@@ -72,8 +73,7 @@ export class World {
     await step(0.48, 'Városok, házak…');
     this.landmarks = BP ? listRealLandmarks(net, geo, this.lots) : listLandmarks(net, this.lots);
     const reserved = [...this.lots.map((l) => l.obb), ...real.flatMap(campusArea), ...this.landmarks.map((l) => l.obb), ...rail.lines.flatMap(hallAreas)];
-    const b = BP ? (this.placer = buildingPlacer(net, geo, reserved)) : placeBuildings(net, geo, reserved);
-    this.buildings = b.list;
+    this.buildings = BP ? [] : placeBuildings(net, geo, reserved).list; if (BP) this.houses = new RealHouses(this, reserved);
     const add = (o) => this.solids.insert(o, o.x - o.r, o.z - o.r, o.x + o.r, o.z + o.r);
     for (const o of this.buildings) add(o);
     for (const o of this.landmarks) add(o.f === 'heroes' ? makeOBB(o.x, o.z, 4, 4, o.obb.ux, o.obb.uz) : o.obb);
@@ -280,10 +280,11 @@ export class World {
       for (const n of [e.a, e.b]) if (!n.done) { n.done = true; put(n.x, n.z, (q) => q.nodes.push(n)); this.roadSigns.node(n); if (n.signal) { n.heads = n.heads || this.signals._heads(n); for (const h of n.heads) if (h.pole) this.barrier(h.px, h.pz, 0.11, 0.11, 1, 0, h.y, 'pole'); } }
       if (++k % 6 === 0) yield;
     }
-    for (const e of L) { if (e.built) continue; e.built = true; for (const b of this.placer.edge(e)) { this.solids.insert(b, b.x - b.r, b.z - b.r, b.x + b.r, b.z + b.r); put(b.x, b.z, (q) => (q.homes ||= []).push(b)); } yield; }
-    for (const b of t.homes || []) {
-      if (b.t === 'house') { const n = this.pads.length; planYard(this, b); for (let i = n; i < this.pads.length; i++) { const [x, z, hl, hw, ux, uz] = this.pads[i], o = makeOBB(x, z, hl, hw, ux, uz); this.padHash.insert(o, x - o.r, z - o.r, x + o.r, z + o.r); } yield; }
-      t.items.push((gb) => emitBuilding(gb, b)); this._cell(b, t); if (b.plants) (t.plants ||= []).push(...b.plants);
+    // a szomszéd csempék házai is kellenek: a fák, kerítések, táblák hozzájuk igazodnak
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { this.houses.tile(t.ix + a, t.iz + b); yield; }
+    k = 0; for (const b of this.houses.tile(t.ix, t.iz)) {
+      const n = this.pads.length; this.houses.plan(b); for (let i = n; i < this.pads.length; i++) { const [x, z, hl, hw, ux, uz] = this.pads[i], o = makeOBB(x, z, hl, hw, ux, uz); this.padHash.insert(o, x - o.r, z - o.r, x + o.r, z + o.r); }
+      t.items.push((gb) => emitBuilding(gb, b)); this._cell(b, t); if (b.yard) (t.plants ||= []).push(...b.yard.plants); if (++k % 8 === 0) yield;
     }
     this.roadSigns.sort();
   }
@@ -415,6 +416,8 @@ export class World {
     for (let c; built < budget && (c = this._cellScan(x, z, q.fine)); built++) for (const s of this._cellSteps(c)) void s;
     if (built < budget) this._cellScan(x, z, q.fine); return built;
   }
+  /** A környék házadatainak bevárása (indulás, új helyszín előtt). */
+  async preload(x, z, r) { if (this.houses) await this.houses.preload(x, z, r); }
   /** Menet közbeni betöltés: képkockánként legfeljebb ennyi ezredmásodperc. */
   stream(x, z, view, q, ms, dirx = 0, dirz = 0) {
     const best = this._scan(x, z, view, dirx, dirz), near = best && Math.hypot(best.cx - x, best.cz - z) < 330, c = this._cellScan(x, z, q.fine); if (!this.job) this.job = c && !near && c.tile.state === 2 ? this._cellSteps(c) : best ? this._steps(best, q) : null;
@@ -423,7 +426,7 @@ export class World {
   }
   /** Láthatóság és részletesség frissítése; visszaadja a legsürgősebb hiányzó csempét. */
   _scan(x, z, view, dirx, dirz) {
-    let best = null, bs = Infinity;
+    let best = null, bs = Infinity; if (this.houses) this.houses.prefetch(x + dirx * 500, z + dirz * 500, view + 900);
     const R = view + TILE * 0.75;
     for (const t of this.live) {
       const dx = t.cx - x, dz = t.cz - z, d = Math.hypot(dx, dz);
@@ -438,7 +441,7 @@ export class World {
       }
     }
     const i0 = Math.floor((x - R - WORLD.minX) / TILE), i1 = Math.floor((x + R - WORLD.minX) / TILE), j0 = Math.floor((z - R - WORLD.minZ) / TILE), j1 = Math.floor((z + R - WORLD.minZ) / TILE);
-    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const t = this.tiles.get(this._key(i, j)); if (!t || t.state !== 0) continue; const dx = t.cx - x, dz = t.cz - z, d = Math.hypot(dx, dz); if (d < R) { const s = d - (dx * dirx + dz * dirz) * 0.4; if (s < bs) { bs = s; best = t; } } }
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const t = this.tiles.get(this._key(i, j)); if (!t || t.state !== 0) continue; const dx = t.cx - x, dz = t.cz - z, d = Math.hypot(dx, dz); if (d < R && !(this.houses && !this.houses.ready(i, j))) { const s = d - (dx * dirx + dz * dirz) * 0.4; if (s < bs) { bs = s; best = t; } } }
     return best;
   }
 

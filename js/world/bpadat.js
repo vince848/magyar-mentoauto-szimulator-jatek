@@ -6,7 +6,7 @@ export const at = (lat, lon) => [(lon - 19.04655) * KX, -(lat - 47.49985) * KZ];
 
 export const BP_WORLD = { minX: -9920, maxX: 22400, minZ: -13120, maxZ: 17280, cell: 10 };
 
-async function unpack({ meta, data }) {
+export async function unpack({ meta, data }) {
   const s = atob(data), z = new Uint8Array(s.length); for (let i = 0; i < z.length; i++) z[i] = s.charCodeAt(i);
   const raw = new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()), P = {};
   for (const k in meta.parts) { const [o, n] = meta.parts[k]; P[k] = raw.slice(o, o + n); } return { meta, P };

@@ -74,6 +74,7 @@ class Game {
     this.applyQuality(); this.weather.set(this.opt.time, this.opt.weather); this.weather.apply(1); this.weather.dirty = 0; this.weather.refreshEnv(); this.world.setNight(this.weather.night); this.nightSet = this.weather.night; this.autoLights();
     // a kezdőhely környékének felépítése
     const q = QUALITY[this.opt.quality], near = Math.min(q.view, 700), t0 = performance.now(); let n = 0;
+    await this.world.preload(this.drive.x, this.drive.z, near + 300);
     while (this.world.update(this.drive.x, this.drive.z, near, q, 1) && n++ < 60) { this.hud.progress(0.74 + Math.min(0.22, n * 0.0075), 'Budapest felépítése…'); await new Promise((s) => setTimeout(s, 0)); if (performance.now() - t0 > 25000) break; }
     this._pl(0); this.traffic.populate(this.drive);
     this.hud.progress(0.98, 'Indulás…'); this.hud.syncOptions(this.opt);

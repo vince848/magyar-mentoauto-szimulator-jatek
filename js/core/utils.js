@@ -114,6 +114,16 @@ export function obbOverlap(a, b) {
   return { depth: best, nx, nz };
 }
 
+/** Kör és valódi alaprajz (gyűrűk) ütközése. */
+export function circlePoly(cx, cz, r, rings) {
+  let best = 1e18, bx = 0, bz = 0, ex = 0, ez = 0, inside = false;
+  for (const R of rings) for (let i = 0, j = R.length - 1; i < R.length; j = i++) {
+    const a = R[j], b = R[i], dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((cx - a[0]) * dx + (cz - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1), px = a[0] + dx * t, pz = a[1] + dz * t, d = (cx - px) ** 2 + (cz - pz) ** 2;
+    if (d < best) { best = d; bx = px; bz = pz; ex = dx; ez = dz; } if ((a[1] > cz) !== (b[1] > cz) && cx < a[0] + ((cz - a[1]) * dx) / dz) inside = !inside;
+  }
+  const d = Math.sqrt(best); if (!inside && d > r) return null; if (d < 1e-6) { const l = Math.hypot(ex, ez) || 1; return { depth: r, nx: -ez / l, nz: ex / l }; }
+  const k = (inside ? -1 : 1) / d; return { depth: inside ? r + d : r - d, nx: (cx - bx) * k, nz: (cz - bz) * k };
+}
 /** Kör–OBB ütközés. Visszaad: null, vagy {depth, nx, nz} (merre kell a kört kitolni). */
 export function circleOBB(cx, cz, r, o) {
   const dx = cx - o.x, dz = cz - o.z;
@@ -124,6 +134,7 @@ export function circleOBB(cx, cz, r, o) {
   let du = u - cu, dv = v - cv, depth;
   const d2 = du * du + dv * dv;
   if (d2 > r * r) return null;
+  if (o.poly) return circlePoly(cx, cz, r, o.poly);
   if (d2 > 1e-9) {
     const d = Math.sqrt(d2);
     du /= d; dv /= d; depth = r - d;

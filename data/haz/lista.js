@@ -1,0 +1,3 @@
+// Előállította: tools/budapest. Adatok: © OpenStreetMap közreműködők (ODbL), Overture Maps Foundation.
+export const CHUNK = 16, FILES = new Set(["0_0", "0_1", "0_2", "0_3", "0_4", "0_5", "1_0", "1_1", "1_2", "1_3", "1_4", "1_5", "2_0", "2_1", "2_2", "2_3", "2_4", "2_5", "3_0", "3_1", "3_2", "3_3", "3_4", "3_5", "4_0", "4_1", "4_2", "4_3", "4_4", "4_5", "5_0", "5_1", "5_2", "5_3", "5_4", "5_5", "6_0", "6_1", "6_2", "6_3", "6_4", "6_5"]);
+export const FALAK = [0xf4f0e6, 0xf0dc9a, 0x8d969e, 0xc07a5e, 0xf0d8a8, 0xe0a868, 0xe8b494, 0x9a7050, 0xe6cbb0, 0x9db08c, 0xa85a5a, 0xdedad2, 0xf6f0cc, 0x9cc08c, 0xb8c4cc, 0x4a4e52], TETOK = [0xb8583c, 0x6e767e, 0x74503a, 0x8e4048, 0x3c3e42, 0xb4b8ba, 0xdcdcd8, 0x5a7a5c, 0x5a6e90, 0x84807a, 0xc8b070, 0xc88850, 0x8c8468, 0x96809a];
