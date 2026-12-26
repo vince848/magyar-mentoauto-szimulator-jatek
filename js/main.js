@@ -199,6 +199,7 @@ class Game {
       case 'indL': case 'indR': amb.signal(a === 'indL' ? -1 : 1); break;
       case 'wiper': amb.wiper = (amb.wiper + 1) % 3; break;
       case 'act': return m.prompt ? m.act(this.drive) : this.service.act(this.drive);
+      case 'ell1': case 'ell2': case 'ell3': case 'ell4': case 'ell5': return m.care.give(+a[3] - 1);
       case 'toFuel': case 'toWash': return this.goService(a === 'toFuel' ? 'fuel' : 'wash', true);
       case 'alarm': if (m.state === 'done' || m.state === 'base' || m.state === 'toBase') { hud.result(null); if (this.service.job) return false; const e = this.eco; if (e.needFuel || e.needWash) { this.goService(e.needFuel ? 'fuel' : 'wash'); return true; } if (!m.alarm(this.drive)) hud.toast('Most nincs hívás, próbáld újra'); return true; } return false;
       case 'toBase': hud.result(null); m.toBase(this.drive); break;
@@ -230,6 +231,10 @@ class Game {
     if (e === 'alarm') { audio.pager(); hud.toast(`Riasztás: ${d.title}, ${d.street}`, 'bad'); nav.say(['riasztas', 'c:' + d.title, 'u:' + d.name], `Riasztás! ${d.title}. ${d.street}.`); }
     if (e === 'loading') this.input.throttle = 0;
     if (e === 'loaded') { audio.pickup(); hud.toast(`Irány: ${d.hospital}`, 'good'); nav.say(['fel', 'h:' + d.hospital], `A sérült a fedélzeten. Irány a kórház! ${d.hospital}.`); }
+    if (e === 'care') { if (d.crit) audio.alarm(); else audio.caution(); this.careSay = { k: 'e:' + d.id, text: d.text, t: 4, crit: d.crit }; }
+    if (e === 'careOk') { audio.pickup(); hud.toast(d.treat.done, 'good'); this.careSay = { k: d.crit ? 'e:pulzus' : 'e:jobban', text: d.crit ? 'Visszajött, van pulzusa!' : 'Köszönöm, már jobban van.', t: 3 }; }
+    if (e === 'careBad') { audio.wrong(); this.careSay = { k: 'e:nemez', text: 'Nem ez kell neki!', t: 1.5 }; }
+    if (e === 'careMiss') { audio.wrong(); hud.toast(d.crit ? 'Az ápoló nehezen hozta vissza a beteget' : 'Romlott a beteg állapota', 'bad'); this.careSay = null; }
     if (e === 'delivered') { audio.success(); hud.result(d, (a) => this.action(a)); this.amb.siren = false; nav.say(['leadva'], 'Szép munka, a beteget átadtuk.'); this._serviceTip(); }
     if (e === 'died') { audio.fail(); hud.result(d, (a) => this.action(a)); this.amb.siren = false; nav.say(['halott'], 'Elkéstél. A sérült sajnos meghalt.'); this._serviceTip(); }
     if (e === 'hurry') { hud.toast(d.kind === 'patient' ? 'Fél perced maradt odaérni!' : 'Fél perced maradt a kórházig!', 'bad'); nav.say(['felperc'], 'Már csak fél perced van.', 3); }
@@ -283,6 +288,8 @@ class Game {
     if (d.empty && !this.wasEmpty) { this.nav.say(['ures'], 'Kifogyott az üzemanyag.'); this.hud.toast('Kifogyott az üzemanyag! Megállás után kérhetsz egy kannával.', 'bad'); } this.wasEmpty = d.empty;
     if (eco.fuel < 0.12 && !this.lowTip) { this.lowTip = true; this.hud.toast('Kevés az üzemanyag!', 'bad'); this.nav.say(['keves'], 'Kevés az üzemanyag. Tankolj meg!', 2); } else if (eco.fuel > 0.3) this.lowTip = false;
     this.nav.update(dt, d); this._alerts(dt); m.update(dt, d); this.service.update(dt, d, !m.prompt && m.state !== 'loading' && m.state !== 'unloading');
+    // a mentőápoló megvárja, amíg a navigáció befejezi a mondatot (szívmegállásnál közbevág)
+    const cs = this.careSay; if (cs) { if (!m.job || (cs.t -= dt) < 0) this.careSay = null; else if ((cs.crit || !this.voice.busy) && this.voice.has(cs.k)) { this.nav.say([cs.k], cs.text, 4); this.careSay = null; } }
     this._name(dt);
   }
   /** Kötött pályás járművek és átjárók. */

@@ -5,6 +5,7 @@ import { buildScene, NEED } from './helyszin.js';
 import { NAV_COLORS } from './navigation.js';
 import { lotPoint } from '../world/lots.js';
 import { Economy, PAY } from './economy.js';
+import { CARE, Care } from './ellatas.js';
 import { circleOBB, clamp, lerp, smoothstep } from '../core/utils.js';
 
 const pick = (a) => a[(Math.random() * a.length) | 0];
@@ -37,7 +38,7 @@ export const LEG = { k: 2.7, km: 25, a: 80, b: 70 };
 export class Missions {
   constructor(scene, world, nav, eco, hooks, traffic, career) {
     Object.assign(this, { scene, world, nav, eco, hooks, traffic, career });
-    this.state = 'base'; this.scope = 'vegyes'; this.score = 0; this.done = 0; this.lost = 0;
+    this.care = new Care(career, hooks); this.state = 'base'; this.scope = 'vegyes'; this.score = 0; this.done = 0; this.lost = 0;
     this.job = null; this.t = 0; this.prompt = null; this.last = null;
     try { this.best = +localStorage.getItem('mento-rekord') || 0; } catch { this.best = 0; }
     // világító zóna: gyűrű, áttetsző fényhenger, forgó szaggatott perem
@@ -163,7 +164,7 @@ export class Missions {
   act(pl) {
     if (!this.prompt || !this.prompt.ready) return false;
     if (this.state === 'toScene') { this._done(); this.state = 'loading'; this.t = 0; this._carry(pl, true); this.hooks.event('loading', this.job); return true; }
-    if (this.state === 'toHospital') { this._done(); this.state = 'unloading'; this.t = 0; this._carry(pl, false); this.hooks.event('unloading', this.job); return true; }
+    if (this.state === 'toHospital') { this._done(); this.care.cur = null; this.state = 'unloading'; this.t = 0; this._carry(pl, false); this.hooks.event('unloading', this.job); return true; }
     return false;
   }
   /** A megmaradt idő arányában jár az időbónusz. */
@@ -177,7 +178,7 @@ export class Missions {
 
   /** Lejárt az idő: a beteg meghalt, nincs fuvardíj, és levonás jár érte. */
   _die() {
-    const j = this.job; j.left = 0; j.cond = 0; this.eco.add(-PAY.death); this.lost++; this.career.died(); this.last = { dead: true, title: j.title, who: j.who, street: j.street, hospital: j.hospital, kind: j.kind, pay: -PAY.death, balance: this.eco.money, t: j.t };
+    const j = this.job; j.left = 0; j.cond = 0; this.eco.add(-PAY.death); this.lost++; this.care.stop(); this.career.died(); this.last = { dead: true, title: j.title, who: j.who, street: j.street, hospital: j.hospital, kind: j.kind, pay: -PAY.death, balance: this.eco.money, t: j.t };
     this.state = 'done'; this.zone.visible = this.helpers.visible = false; this.prompt = null; this.nav.clear(); this.job = null; this.hooks.event('died', this.last);
   }
   /** Pontlevonás (például letört sorompóért). */
@@ -211,6 +212,7 @@ export class Missions {
     }
     if (this.state === 'toScene' && inZone) this.prompt = { text: 'Sérült felvétele', ready: slow };
     if (this.state === 'toHospital' && inZone) this.prompt = { text: 'Beteg átadása', ready: slow };
+    if (this.state === 'toHospital') this.care.update(dt, this.nav.route ? this.nav.left : 1e4, inZone);
     if (this.state === 'toBase' && inZone && slow) {
       this.state = 'base'; this.zone.visible = false; this.nav.clear(); this.score += 25; this._save(); this.hooks.event('base', { bonus: 25, rank: this.career.add(25) });
     }
@@ -232,10 +234,10 @@ export class Missions {
       const l = this.hosp, r = this.nav.plan(pl, { e: l.e, s: l.s }, pl.h); this.state = 'toHospital';
       this._leg('hospital', r || { len: j.total - j.from, time: (j.total - j.from) / 11 }); j.from = j.total;
       this.nav.setTarget({ e: l.e, s: l.s, x: l.zx, y: l.y, z: l.zz, kind: 'hospital', name: l.name }, pl); this._zone(l.zx, l.y, l.zz, 6.5, 'hospital');
-      this.hooks.event('loaded', j);
+      this.care.start(j); this.hooks.event('loaded', j);
     } else {
-      const base = 100 * j.sev, time = j.bonus, cond = Math.round(j.cond), pen = j.crashes * 10 + (j.fine || 0), dist = j.from > 3000 ? Math.round((j.from - 3000) / 200) * 5 : 0, sum = Math.max(20, base + time + cond + dist - pen);
-      this.score += sum; this.done++; this.eco.add(j.pay); const rank = this.career.delivered(sum, j.total, j.pay); this.last = { rank, extra: j.extra, pay: j.pay, km: j.total / 1000, balance: this.eco.money, base, time, cond, dist, pen, sum, t: j.t, hospital: j.hospital, record: this.score > this.best }; this._save();
+      const base = 100 * j.sev, time = j.bonus, cond = Math.round(j.cond), pen = j.crashes * 10 + (j.fine || 0), dist = j.from > 3000 ? Math.round((j.from - 3000) / 200) * 5 : 0, C = j.care, care = C.ok * CARE.points, tip = C.ok * CARE.pay, sum = Math.max(20, base + time + cond + dist + care - pen); j.pay += tip; this.care.stop();
+      this.score += sum; this.done++; this.eco.add(j.pay); const rank = this.career.delivered(sum, j.total, j.pay); this.last = { rank, care, tip, careOk: C.ok, careAll: C.all, extra: j.extra, pay: j.pay, km: j.total / 1000, balance: this.eco.money, base, time, cond, dist, pen, sum, t: j.t, hospital: j.hospital, record: this.score > this.best }; this._save();
       this.state = 'done'; this.nav.clear(); this.job = null; this.hooks.event('delivered', this.last);
     }
   }

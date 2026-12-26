@@ -23,7 +23,7 @@ const int = (v, max = 1e9) => clamp(Math.floor(+v) || 0, 0, max);
 
 export class Career {
   constructor(eco) {
-    this.eco = eco; this.xp = 0; this.stat = { done: 0, lost: 0, m: 0, earned: 0, run: 0, best: 0 }; this.level = Object.fromEntries(UPGRADES.map((u) => [u.id, 0]));
+    this.eco = eco; this.xp = 0; this.stat = { done: 0, lost: 0, m: 0, earned: 0, run: 0, best: 0, care: 0 }; this.level = Object.fromEntries(UPGRADES.map((u) => [u.id, 0]));
     try {
       const s = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (s) { this.xp = int(s.xp); for (const k in this.stat) this.stat[k] = int(s.stat?.[k]); for (const k in this.level) this.level[k] = int(s.level?.[k], 3); }
@@ -42,6 +42,8 @@ export class Career {
   /** Pont jóváírása; előléptetéskor az új rang nevével tér vissza. */
   add(points) { const r = this.rank; this.xp += Math.max(0, Math.round(points)); this.save(); return this.rank > r ? this.rankName : ''; }
   delivered(points, meters, pay) { const s = this.stat; s.done++; s.m += Math.round(meters); s.earned += pay; s.best = Math.max(s.best, ++s.run); return this.add(points); }
+  /** Jó ellátás út közben. */
+  cared() { this.stat.care++; }
   died() { this.stat.lost++; this.stat.run = 0; this.save(); }
 
   /** Megvehető-e a következő fokozat? { ok, max, price, why } */
