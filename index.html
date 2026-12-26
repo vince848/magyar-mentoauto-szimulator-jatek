@@ -51,11 +51,6 @@
   <symbol id="i-brake" viewBox="0 0 24 24"><circle cx="11" cy="12" r="7.500"/><circle cx="11" cy="12" r="2.300"/><path d="M15.500 5.500 20 4v16l-4.500-1.500"/></symbol>
   <symbol id="i-tyre" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.500"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M18.400 5.600 17 7M7 17l-1.400 1.400"/></symbol>
   <symbol id="i-engine" viewBox="0 0 24 24"><path d="M6 9h3V7h6v2h2l2 2h2v7h-2l-2 2H8l-2-2.500zM10 7V4.500M14 7V4.500M8 4.500h8M6 13H3M3 10.500v5"/></symbol>
-  <symbol id="i-oxygen" viewBox="0 0 24 24"><path d="M12 3c3.500 0 5.500 3 5.500 7s-2 8.500-5.500 8.500S6.500 14 6.500 10 8.500 3 12 3zM6.700 9 2.500 7.500M17.300 9l4.200-1.500M12 18.500V22M9.500 12.500h5M10 15.200h4"/></symbol>
-  <symbol id="i-drip" viewBox="0 0 24 24"><path d="M7.500 4h9v8.500a3 3 0 0 1-3 3h-3a3 3 0 0 1-3-3zM12 1.500V4M7.500 9h9M12 15.500V18M12 18c-1.200 1.400-1.700 2.200-1.700 3a1.700 1.700 0 0 0 3.400 0c0-.8-.5-1.600-1.700-3z"/></symbol>
-  <symbol id="i-pill" viewBox="0 0 24 24"><path d="m13 4.500-8.500 8.500a4.600 4.600 0 0 0 6.500 6.500L19.500 11A4.600 4.600 0 0 0 13 4.500zM8.700 8.800l6.500 6.500"/></symbol>
-  <symbol id="i-bandage" viewBox="0 0 24 24"><path d="M14.500 3.800 3.800 14.500a4 4 0 0 0 5.700 5.700L20.200 9.500a4 4 0 0 0-5.700-5.700zM8.800 9.500l5.700 5.700M12 10.500v.1M10.500 12v.1M13.500 12v.1M12 13.500v.1"/></symbol>
-  <symbol id="i-defi" viewBox="0 0 24 24"><path d="M12 20.500C6 16 3 12.800 3 9a4.700 4.700 0 0 1 9-2 4.700 4.700 0 0 1 9 2c0 3.800-3 7-9 11.500zM13 7.500l-3 5h4l-3 4.500"/></symbol>
   <symbol id="n-egyenes" viewBox="0 0 24 24"><path d="M12 21V4M6 10l6-6 6 6"/></symbol>
   <symbol id="n-jobb" viewBox="0 0 24 24"><path d="M6 21v-8a4 4 0 0 1 4-4h9M14 4l5.500 5L14 14"/></symbol>
   <symbol id="n-bal" viewBox="0 0 24 24"><path d="M18 21v-8a4 4 0 0 0-4-4H5M10 4 4.500 9l5.500 5"/></symbol>
@@ -91,7 +86,6 @@
     <button data-act="toWash" id="wash" title="Út a legközelebbi autómosóhoz (J)"><svg class="ico"><use href="#i-wash"/></svg><span class="meter"><i id="washBar"></i></span><b id="washText"></b></button>
     <button id="money" data-act="garage" title="Garázs és rang (U)"><svg class="ico"><use href="#i-wallet"/></svg><b id="moneyText"></b></button>
   </section>
-  <section id="care" class="panel" aria-live="assertive" hidden><p>A beteggel baj van</p><b id="careText"></b><div class="meter"><i id="careBar"></i></div><div id="careBtns"></div></section>
   <section id="weatherPop" class="panel" hidden></section>
   <div id="toasts" aria-live="polite"></div>
   <div id="warn" role="alert" hidden><svg class="ico"><use href="#i-warn"/></svg><span><b id="warnTitle"></b><small id="warnText"></small></span></div>
@@ -151,7 +145,6 @@
       <div><dt><kbd>R</kbd><kbd>L</kbd></dt><dd>ablaktörlő, fényszóró</dd></div>
       <div><dt><kbd>T</kbd></dt><dd>vissza az útra</dd></div>
       <div><dt><kbd>K</kbd><kbd>J</kbd></dt><dd>út a kúthoz, a mosóhoz</dd></div>
-      <div><dt><kbd>1</kbd>–<kbd>5</kbd></dt><dd>betegellátás út közben</dd></div>
       <div><dt><kbd>U</kbd></dt><dd>garázs és rang</dd></div>
       <div><dt><kbd>V</kbd><kbd>M</kbd></dt><dd>navigáció hangja, térkép</dd></div>
     </dl>

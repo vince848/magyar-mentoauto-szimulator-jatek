@@ -1,6 +1,6 @@
 // A mentőautó mozgása: egyszerűsített kerékpármodell csúszással, rugózással és ütközésekkel.
 import { PLAYER } from '../config.js';
-import { clamp, damp, wrapAngle, circleOBB, makeOBB, obbOverlap } from '../core/utils.js';
+import { clamp, damp, lerp, smoothstep, wrapAngle, circleOBB, makeOBB, obbOverlap } from '../core/utils.js';
 
 const G = 9.81;
 const CIRCLES = [2.0, 0, -2.0];   // ütközőkörök a hossztengely mentén
@@ -51,7 +51,7 @@ export class Drive {
     this.braking = false; this.throttle = 0;
     if (T > 0) {
       if (this.v < -0.6) { a = 12 * M.brake * Math.pow(mu, 0.8) * T; this.braking = true; }
-      else { a = this.empty ? 0 : T * Math.min(2.25, 22 / Math.max(av, 1)) * M.power * Math.min(1, 0.4 + mu); this.throttle = this.empty ? 0 : T; } // 3,5 tonnás kisteher: 0–50 km/h kb. 7 mp
+      else { a = this.empty ? 0 : T * Math.min(2.25, 22 / Math.max(av, 1)) * (off ? 1 : lerp(0.66, 1, smoothstep(17, 29, av))) * M.power * Math.min(1, 0.4 + mu); this.throttle = this.empty ? 0 : T; } // 3,5 tonnás kisteher: 0–50 km/h kb. 11 mp; a végsebesség nem csökken, fűről havon is ki tud jönni
     }
     if (B > 0) {
       if (this.v > 0.6) { a -= 9.6 * M.brake * Math.pow(Math.min(1, mu), 0.8) * B; // tárcsafék + ABS: fékezés közben is kormányozható

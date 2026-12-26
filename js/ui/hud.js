@@ -2,7 +2,6 @@
 import { QUALITY, WEATHER } from '../config.js';
 import { ALERTS, NAV_COLORS, distText } from '../game/navigation.js';
 import { ft } from '../game/economy.js';
-import { TREAT } from '../game/ellatas.js';
 import { NEED_RANK, RANKS, RANK_PAY, UPGRADES } from '../game/palya.js';
 import { MapView } from './map.js';
 import { NavScreen } from './navscreen.js';
@@ -31,7 +30,6 @@ export class Hud {
     this.gauge = $('gauge').getContext('2d'); this.mini = $('miniMap'); this.mctx = this.mini.getContext('2d');
     this.navScreen = new NavScreen();
     this._options($('opts'), ['time', 'weather', 'scope', 'quality']); this._options($('weatherPop'), ['time', 'weather']);
-    $('careBtns').innerHTML = TREAT.map((t, i) => `<button type="button" data-i="${i}" title="${t.name} (${i + 1})">${icon(t.icon)}<span class="lg">${t.name}</span><span class="sm">${t.short || t.name}</span><kbd>${i + 1}</kbd></button>`).join(''); this.careBtn = [...$('careBtns').children]; for (const b of this.careBtn) b.addEventListener('click', () => { onAction('ell' + (+b.dataset.i + 1)); b.blur(); });
     this._bigMap(); $('mapName').textContent = BP ? 'Budapest' : 'Magyarország'; $('credit').hidden = $('credit2').hidden = !BP; $('tagline').textContent = BP ? 'Budapest valódi, 1:1 méretarányú úthálózatán' : 'Budapest és egy kicsinyített Magyarország útjain';
   }
   _options(root, keys) {
@@ -72,7 +70,7 @@ export class Hud {
   garage(on, G) {
     const el = $('garage'); el.hidden = !on; this.show('menu', !on && (G.state === 'menu' || G.state === 'pause')); if (!on) return;
     const c = G.career, s = c.stat, p = c.progress, busy = !!G.missions.job, was = document.activeElement?.dataset?.buy, top = el.scrollTop, num = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
-    const stat = [['Ellátott beteg', num(s.done)], ['Elhunyt', num(s.lost)], ['Sorozat (legjobb)', `${s.run} (${s.best})`], ['Megtett út', num(Math.round(s.m / 1000)) + '\u00a0km'], ['Összes fuvardíj', ft(s.earned)], ['Jó ellátás út közben', num(s.care)]];
+    const stat = [['Ellátott beteg', num(s.done)], ['Elhunyt', num(s.lost)], ['Sorozat (legjobb)', `${s.run} (${s.best})`], ['Megtett út', num(Math.round(s.m / 1000)) + '\u00a0km'], ['Összes fuvardíj', ft(s.earned)]];
     const card = (u) => {
       const l = c.level[u.id], o = c.offer(u.id), note = o.max ? 'Teljesen kiépítve' : busy ? 'Riasztás közben nem szerelhető' : o.why || (o.miss ? `Még ${ft(o.miss)} hiányzik` : `Következő: ${u.gain[l]}`);
       return `<li><svg class="ico"><use href="#${u.icon}"/></svg><div><h3>${u.name}</h3><p>${l ? `Most ${u.gain[l - 1]}` : u.text}</p></div><span class="pips" role="img" aria-label="${l}. fokozat a háromból">${[0, 1, 2].map((i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span>
@@ -114,13 +112,6 @@ export class Hud {
     const a = nav.alert; this.show('alert', !!a && !!i);
     if (a && i) { this.text('alertText', ALERTS[a.kind].text); this.text('alertDist', distText(a.d)); this.set('alertPin', a.kind, (e, v) => { const g = e.getContext('2d'); g.clearRect(0, 0, 64, 64); this.map._pin(g, 32, 32, 25, { dugo: '#e5352d', boja: '#f59a1b', sav: '#f59a1b', baleset: '#c4161f', defekt: '#f59a1b', lezaras: '#c4161f', vonat: '#33405a' }[v], v); }); }
   }
-  /** Betegellátás: a tünet, a hátralévő idő és az öt választható ellátás. */
-  careCard(m) {
-    const c = m.care.cur; this.show('care', !!c); this.set('careOn', !!c, (e, v) => document.body.classList.toggle('caring', v)); if (!c) return;
-    this.text('careText', c.text); this.set('care', !!c.crit, (e, v) => e.classList.toggle('crit', v)); this.set('careBar', Math.round((1 - c.t / c.T) * 100), (e, v) => (e.style.width = v + '%'));
-    const key = c.id + c.wrong.join() + c.hint; if (this.cache.careKey === key) return; this.cache.careKey = key;
-    this.careBtn.forEach((b, i) => { b.disabled = c.wrong.includes(TREAT[i].id); b.classList.toggle('hint', c.hint && TREAT[i].id === c.need); });
-  }
   /** Jobb felső sáv: üzemanyag, tisztaság, pénz. */
   carCard(e) {
     const f = Math.round(e.fuel * 100), c = Math.round((1 - e.dirt) * 100);
@@ -145,7 +136,7 @@ export class Hud {
 
   update(dt, G) {
     const { drive: d, amb, missions: m, nav } = G, kmh = Math.abs(d.v) * 3.6;
-    this.jobCard(m, G); this.navCard(nav); this.careCard(m); this.carCard(G.eco);
+    this.jobCard(m, G); this.navCard(nav); this.carCard(G.eco);
     this.press('beacons', amb.beacons); this.press('siren', amb.siren); this.press('lights', amb.head); this.press('wiper', amb.wiper > 0); this.press('voice', nav.voice); this.press('mute', !G.audio.muted);
     this.set('sIcon', G.audio.muted ? '#i-mute' : '#i-sound', (e, v) => e.setAttribute('href', v));
     this.text('wiperLabel', ['Ablaktörlő', 'Törlő lassú', 'Törlő gyors'][amb.wiper]); this.text('camLabel', G.cockpit ? 'Külső nézet' : 'Vezetőfülke'); this.text('toneLabel', G.toneLabel);
@@ -177,7 +168,7 @@ export class Hud {
     const btns = '<div class="btns"><button class="btn red">Új riasztás <kbd>N</kbd></button><button class="btn">Vissza a bázisra <kbd>Enter</kbd></button></div>', bal = `<li class="${r.balance < 0 ? 'neg' : ''}"><span>Egyenleg</span><b>${ft(r.balance)}</b></li>`;
     el.innerHTML = r.dead
       ? `<h2>A sérült meghalt</h2><p>${esc(r.who)}, ${esc(r.title.toLowerCase())}. ${r.kind === 'patient' ? 'Nem értél oda időben.' : 'Nem értetek be időben a kórházba.'}</p><ul><li class="neg"><span>Levonás</span><b>${ft(r.pay)}</b></li>${bal}</ul>${btns}`
-      : `<h2>Beteg átadva</h2><p>${esc(r.hospital)}, ${mmss(r.t)} alatt</p><ul><li class="sum"><span>Fuvardíj, ${r.km.toFixed(1).replace('.', ',')} km</span><b>+${ft(r.pay)}</b></li>${r.extra ? `<li class="pts"><span>ebből rangpótlék</span><b>${ft(r.extra)}</b></li>` : ''}${r.careAll ? `<li class="pts"><span>ebből ellátás út közben, ${r.careOk} / ${r.careAll} jó</span><b>${ft(r.tip)}</b></li>` : ''}${bal}${r.rank ? `<li class="up"><span>Előléptettek</span><b>${esc(r.rank)}</b></li>` : ''}<li class="pts"><span>Pont: ellátás ${r.base}, idő ${r.time}, állapot ${r.cond}${r.dist ? ', táv ' + r.dist : ''}${r.care ? ', út közben ' + r.care : ''}${r.pen ? ', kár −' + r.pen : ''}</span><b>+${r.sum}</b></li></ul>${btns}`;
+      : `<h2>Beteg átadva</h2><p>${esc(r.hospital)}, ${mmss(r.t)} alatt</p><ul><li class="sum"><span>Fuvardíj, ${r.km.toFixed(1).replace('.', ',')} km</span><b>+${ft(r.pay)}</b></li>${r.extra ? `<li class="pts"><span>ebből rangpótlék</span><b>${ft(r.extra)}</b></li>` : ''}${bal}${r.rank ? `<li class="up"><span>Előléptettek</span><b>${esc(r.rank)}</b></li>` : ''}<li class="pts"><span>Pont: ellátás ${r.base}, idő ${r.time}, állapot ${r.cond}${r.dist ? ', táv ' + r.dist : ''}${r.pen ? ', kár −' + r.pen : ''}</span><b>+${r.sum}</b></li></ul>${btns}`;
     const [a, b] = el.querySelectorAll('button'); a.onclick = () => on('alarm'); b.onclick = () => on('toBase'); el.hidden = false;
   }
 

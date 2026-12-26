@@ -128,9 +128,6 @@ export class GameAudio {
   /** Az irányjelző reléje: be- és kikapcsoláskor más a kattanás. */
   relay(on) { this.notes([[on ? 1500 : 1050, 0, 0.018]], 'square', 0.035); }
   caution() { this.notes([[880, 0, 0.14], [660, 0.17, 0.24]], 'triangle', 0.22); }
-  /** Szívmegállás: a betegőrző monitor vészjelzése. */
-  alarm() { const l = []; for (let k = 0; k < 5; k++) l.push([k % 2 ? 1175 : 1480, k * 0.17, 0.14]); this.notes(l, 'square', 0.06); this.notes([[1480, 0.86, 0.9]], 'sine', 0.12); }
-  wrong() { this.notes([[233, 0, 0.13], [185, 0.14, 0.24]], 'triangle', 0.22); }
   click() { this.notes([[1900, 0, 0.025]], 'square', 0.03); }
   wiper() { if (!this.ctx) return; const c = this.ctx, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.white; b.type = 'bandpass'; b.Q.value = 2; b.frequency.setValueAtTime(420, c.currentTime); b.frequency.linearRampToValueAtTime(760, c.currentTime + 0.3); this.env(g, 0.08, 0.3, 0.05); s.connect(b); b.connect(g); g.connect(this.master); s.start(0, Math.random()); s.stop(c.currentTime + 0.45); }
   setVolume(v) { this.volume = v; if (this.ctx) this.set(this.master.gain, this.muted ? 0 : v, 0.04); }

@@ -55,13 +55,6 @@ kbd { font: 600 12px/18px var(--f); min-width: 20px; padding: 0 5px; text-align:
 #car button:hover { background: rgba(255, 255, 255, .1); } #car b { font-size: 16px; font-weight: 700; text-align: right; white-space: nowrap; } #car .ico { width: 22px; height: 22px; color: #cfd9d8; }
 #car .meter { height: 9px; border-radius: 5px; background: rgba(255, 255, 255, .15); overflow: hidden; } #car .meter i { display: block; height: 100%; border-radius: 5px; transition: width .4s; }
 #car #money { grid-template-columns: 24px 1fr; } #car #money b { font-size: 21px; font-weight: 800; } #car .neg b { color: #ff7f79; } #car .low { background: rgba(238, 59, 56, .32); }
-/* betegellátás út közben */
-#care { z-index: 7; right: var(--gap); top: calc(var(--gap) + 190px); width: 230px; padding: 11px 6px 6px; border-color: var(--yellow); background: rgba(13, 21, 22, .9); animation: pop .25s; }
-#care p { padding: 0 9px; color: var(--dim); font-size: 14px; font-weight: 600; } #care > b { display: block; padding: 0 9px; font-size: 21px; line-height: 1.12; font-weight: 800; color: var(--yellow); text-wrap: balance; }
-#care .meter { margin: 8px 9px 6px; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, .16); overflow: hidden; } #care .meter i { display: block; height: 100%; background: var(--yellow); }
-#care.crit { border-color: var(--red); background: rgba(74, 12, 13, .93); } #care.crit > b { color: #ff9b96; } #care.crit .meter i { background: var(--red); }
-#careBtns { display: grid; gap: 2px; } #careBtns .sm { display: none; } #careBtns button { display: grid; grid-template-columns: 24px 1fr 22px; align-items: center; gap: 10px; min-height: 36px; padding: 0 9px; border-radius: 9px; text-align: left; font-weight: 700; font-size: 16px; }
-#careBtns button:hover { background: rgba(255, 255, 255, .14); } #careBtns button:disabled { opacity: .32; } #careBtns .hint { background: var(--yellow); color: #14201b; } #careBtns .hint kbd { background: rgba(0, 0, 0, .16); color: inherit; }
 #tools { right: var(--gap); top: var(--gap); display: flex; padding: 4px; }
 #tools button { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; }
 #tools button:hover { background: rgba(255, 255, 255, .12); }
@@ -176,11 +169,6 @@ kbd { font: 600 12px/18px var(--f); min-width: 20px; padding: 0 5px; text-align:
   .sw { width: 45px; height: 46px; padding: 0; place-content: center; } .sw span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } #toasts div { font-size: 14px; padding: 5px 12px; } #mini { width: 118px; } #speed { width: 112px; }
   #alarm, #prompt, #progress { bottom: calc(var(--gap) + 78px); } .cta b { font-size: 18px; } #touch { bottom: calc(var(--gap) + 72px); padding: 0 calc(var(--gap) + 118px) 0 calc(var(--gap) + 128px); } #touch button { width: 62px; height: 62px; }
 }
-@media (max-width: 900px), (max-height: 700px) {
-  .caring #car { display: none; } #care { top: calc(var(--gap) + 58px); width: 262px; padding: 7px 5px 5px; } #care p { display: none; } #care > b { font-size: 17px; } #care .meter { margin: 5px 9px; }
-  #careBtns { grid-template-columns: repeat(5, 1fr); } #careBtns button { grid-template-columns: 1fr; justify-items: center; align-content: center; gap: 1px; min-height: 46px; padding: 0; } #careBtns span { font-size: 9.5px; line-height: 1; font-weight: 600; white-space: nowrap; } #careBtns .lg { display: none; } #careBtns .sm { display: block; } #careBtns kbd { display: none; }
-}
-@media (max-width: 640px) and (min-height: 480px) { #care { width: 230px; top: calc(var(--gap) + 56px); padding: 5px 4px 3px; } #care > b { font-size: 16px; } #careBtns button { min-height: 44px; } }
 @media (max-width: 640px) and (min-height: 480px) {
   #job p { display: none; } #job .timer b { font-size: 22px; } #job .row { gap: 6px; }
   #job { width: calc(100% - 2 * var(--gap) - 240px); min-width: 130px; } #tools button { width: 44px; } #nav { top: calc(var(--gap) + 152px); left: auto; right: var(--gap); transform: none; width: 230px; max-width: none; } #car { width: 230px; } #alert { top: calc(var(--gap) + 226px); left: auto; right: var(--gap); transform: none; } #toasts { top: calc(var(--gap) + 268px); width: 90vw; }
@@ -195,5 +183,5 @@ kbd { font: 600 12px/18px var(--f); min-width: 20px; padding: 0 5px; text-align:
   #nav { left: 47%; max-width: 36vw; }
   .opts { grid-template-columns: 1fr 1fr; gap: 10px 18px; } .opt { grid-template-columns: 1fr; gap: 3px; } .seg button { font-size: 15px; gap: 5px; } .cta.big { padding: 10px 22px 10px 16px; } .cta.big b { font-size: 21px; }
 }
-@media (prefers-reduced-motion: reduce) { #alarm { animation: none; } #toasts div, #warn.in, #care { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #alarm { animation: none; } #toasts div, #warn.in { animation: none; } }
 .credit { display: block; margin-top: 10px; color: var(--dim); font-size: 12px; } #big .legend #credit { display: block; font-size: 12px; } #big .legend #credit[hidden], .credit[hidden] { display: none; }
