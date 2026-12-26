@@ -34,6 +34,7 @@ Ezután nyisd meg a kiírt címet (Python esetén `http://localhost:8000`). A Th
 | `C` | külső nézet vagy vezetőfülke |
 | `M` / `Esc` | nagy térkép / menü |
 | `K` / `J` | út a legközelebbi benzinkúthoz / autómosóhoz |
+| `U` | garázs és rang |
 | `V` / `T` | hangos navigáció / vissza az útra |
 
 Minden kapcsoló egérrel is kattintható, érintőképernyőn külön pedálok és kormánygombok jelennek meg. Külső nézetben az egér húzásával körül lehet nézni. A fülkében elég az egeret balra vagy jobbra vinni: a fej arra fordul, de az út eleje a kép szélén mindig látszik.
@@ -42,6 +43,8 @@ Minden kapcsoló egérrel is kattintható, érintőképernyőn külön pedálok 
 
 - **Idő és állapot:** bal felül fut a visszaszámláló, előbb a betegig, felvétel után újraindulva a kórházig. A beteg állapota végig romlik, de az idő bőven elég. Ha lejár, a sérült meghal.
 - **Pénz:** egy fuvar a távolságtól függően 10 000–20 000 Ft, halálesetért 5 000 Ft levonás jár. Az egyenleg mínuszba is mehet, és a böngésző megjegyzi.
+- **Garázs (`U`):** a pénzből öt dolog fejleszthető három-három fokozatban: fék, gumi, motor, üzemanyagtank és rugózott hordágy. Riasztás közben nem lehet szerelni.
+- **Rangok:** a pontok gyűlnek, hét rang van a próbaidőstől a 104 legendájáig. Minden rang 500 Ft-tal emeli a fuvardíjat, a felsőbb fejlesztésekhez pedig rang kell.
 - **Tank és kosz:** jobb felül látszik. Üres tankkal az autó megáll, ilyenkor kanna gázolaj kérhető. A TANK 24 kutaknál tankolni és mosatni lehet; a jobb felső mérőkre kattintva a navigáció odavezet.
 - **Navigáció:** útra festett nyilak nincsenek, a felső kártya, a kistérkép és a beszélt hang vezet. Szól a dugóról, a lezárásról és a vasúti átjáróról is.
 - **Lezárt szakaszok:** néhány villamosos úton bója zárja el a síneket, a jobb oldali kocsisor pedig csak lassan húzódik le.
@@ -85,7 +88,7 @@ js/vehicles/          mentőautó (külső, fülke, fények, törlő), 14 járm�
 js/game/helyszin.js, kellek.js, people.js   baleseti helyszínek, roncsok, emberek
 js/traffic/esemenyek.js   véletlen lezárások és balesetek
 js/traffic/           sávgráf, forgalom, dugók, lezárások, bunkó sofőrök, villamosok, vonatok, szövegbuborékok
-js/game/              küldetések, navigáció, pénz, tankolás és mosás, szereplők
+js/game/              küldetések, navigáció, pénz, tankolás és mosás, szereplők, rangok és fejlesztések (palya.js)
 js/audio/duda.js      a duda hangja
 js/audio/             motor, sziréna, kürt, eső (Web Audio) és a navigáció beszélt hangja
 audio/navi.mp3        a navigáció előre felvett mondatdarabjai
@@ -98,6 +101,7 @@ js/ui/                műszerek, kapcsolók, kistérkép, nagytérkép, a fülke
 - `js/config.js`: tapadás, köd sűrűsége, látótávolság, forgalom mennyisége.
 - `js/world/mapdata.js`: utak, hidak, alagutak, vasutak, városok, kórházak.
 - `js/game/missions.js`: esetek szövege, időkorlát (`LEG`), pontozás.
+- `js/game/palya.js`: rangok ponthatára, fejlesztések ára és hatása.
 - `js/game/economy.js`: fuvardíj, levonás, üzemanyag és mosás ára.
 - `js/traffic/traffic.js`: a sofőrök viselkedése, a dugók és a beszólások.
 

@@ -2,6 +2,7 @@
 import { QUALITY, WEATHER } from '../config.js';
 import { ALERTS, NAV_COLORS, distText } from '../game/navigation.js';
 import { ft } from '../game/economy.js';
+import { NEED_RANK, RANKS, RANK_PAY, UPGRADES } from '../game/palya.js';
 import { MapView } from './map.js';
 import { NavScreen } from './navscreen.js';
 import { clamp, lerp } from '../core/utils.js';
@@ -57,16 +58,35 @@ export class Hud {
 
   /** Képernyők: 'menu' | 'play' | 'pause' | 'map' */
   screen(s, playing) {
-    this.show('menu', s === 'menu' || s === 'pause'); this.show('hud', s === 'play'); this.show('big', s === 'map'); this.show('resetBtn', s === 'pause');
+    this.show('menu', (s === 'menu' || s === 'pause') && !this.game.garage); this.show('hud', s === 'play'); this.show('big', s === 'map'); this.show('resetBtn', s === 'pause');
     this.text('startText', playing ? 'Folytatás' : 'Szolgálat kezdése'); this.text('startSub', playing ? 'Vissza a volán mögé' : 'Indulás a Központi Mentőállomásról');
     if (s !== 'play') $('weatherPop').hidden = true;
     if (s === 'map') this.bigOpen();
   }
   toggleWeather() { $('weatherPop').hidden = !$('weatherPop').hidden; }
 
+  _rank(c) { const p = c.progress; return `<div class="rk">${esc(c.rankName)}</div><div class="meter"><i style="width:${Math.round(p.k * 100)}%;background:var(--yellow)"></i></div>`; }
+  /** Garázs: rang, összesítés és a vehető fejlesztések. */
+  garage(on, G) {
+    const el = $('garage'); el.hidden = !on; this.show('menu', !on && (G.state === 'menu' || G.state === 'pause')); if (!on) return;
+    const c = G.career, s = c.stat, p = c.progress, busy = !!G.missions.job, was = document.activeElement?.dataset?.buy, top = el.scrollTop, num = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
+    const stat = [['Ellátott beteg', num(s.done)], ['Elhunyt', num(s.lost)], ['Sorozat (legjobb)', `${s.run} (${s.best})`], ['Megtett út', num(Math.round(s.m / 1000)) + '\u00a0km'], ['Összes fuvardíj', ft(s.earned)]];
+    const card = (u) => {
+      const l = c.level[u.id], o = c.offer(u.id), note = o.max ? 'Teljesen kiépítve' : busy ? 'Riasztás közben nem szerelhető' : o.why || (o.miss ? `Még ${ft(o.miss)} hiányzik` : `Következő: ${u.gain[l]}`);
+      return `<li><svg class="ico"><use href="#${u.icon}"/></svg><div><h3>${u.name}</h3><p>${l ? `Most ${u.gain[l - 1]}` : u.text}</p></div><span class="pips" role="img" aria-label="${l}. fokozat a háromból">${[0, 1, 2].map((i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span>
+        <small>${note}</small>${o.max ? '<b class="full">Kész</b>' : `<button class="btn" type="button" data-buy="${u.id}"${o.ok && !busy ? '' : ' disabled'}>${ft(o.price)}</button>`}</li>`;
+    };
+    el.innerHTML = `<div class="inner"><header><h2>Garázs</h2><b class="cash${G.eco.money < 0 ? ' neg' : ''}">${ft(G.eco.money)}</b><button class="btn" type="button" data-close>Bezárás <kbd>U</kbd></button></header>
+      <section class="rank"><div><span>Rangod</span><strong>${esc(c.rankName)}</strong></div><div><div class="meter"><i style="width:${Math.round(p.k * 100)}%"></i></div><p>${p.next ? `Még ${num(p.left)} pont a következőig: ${esc(p.next)}` : 'Elérted a legmagasabb rangot'}. ${c.bonus ? `Rangpótlék: +${ft(c.bonus)} fuvaronként.` : `Minden új rang +${ft(RANK_PAY)} fuvaronként.`}</p></div></section>
+      <ul class="ups">${UPGRADES.map(card).join('')}</ul><p class="tip">A 2. fokozathoz ${RANKS[NEED_RANK[1]].name}, a 3. fokozathoz ${RANKS[NEED_RANK[2]].name} rang kell.</p>
+      <dl class="stats">${stat.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl></div>`;
+    el.querySelector('[data-close]').onclick = () => this.onAction('garage'); for (const b of el.querySelectorAll('[data-buy]')) b.onclick = () => G.buy(b.dataset.buy);
+    el.scrollTop = top; (el.querySelector(`[data-buy="${was}"]:not(:disabled)`) || el.querySelector('[data-close]')).focus({ preventScroll: true });
+  }
+
   jobCard(m, G) {
     const j = m.job, el = $('job'); let h, key;
-    const score = `<div class="row"><span>Pont <b>${m.score}</b></span><span>Rekord <b>${Math.max(m.best, m.score)}</b></span></div>`;
+    const score = `<div class="row"><span>Pont <b>${m.score}</b></span><span>Rekord <b>${Math.max(m.best, m.score)}</b></span></div>${this._rank(G.career)}`;
     if (j) {
       const kind = j.kind, left = j.left, busy = m.state === 'loading' || m.state === 'unloading', cls = busy ? 'ok' : left < 30 ? 'bad' : left < 60 ? 'low' : '', c = Math.ceil(j.cond);
       el.style.setProperty('--c', css(NAV_COLORS[kind]));
@@ -78,7 +98,7 @@ export class Hud {
         <div class="row"><span>Állapot: <em style="color:${state[1]}">${state[0]}</em></span><b>${c}%</b></div><div class="meter"><i style="width:${c}%;background:${state[1]}"></i></div>
         <div class="row pay"><span>Fuvardíj</span><b>${ft(j.pay)}</b></div>`;
     } else {
-      const back = m.state === 'toBase', go = G.nav.target && !back ? G.nav.target.kind : ''; key = m.state + m.score + go; el.style.setProperty('--c', css(NAV_COLORS.base));
+      const back = m.state === 'toBase', go = G.nav.target && !back ? G.nav.target.kind : ''; key = m.state + m.score + go + G.career.xp; el.style.setProperty('--c', css(NAV_COLORS.base));
       h = `<h2>${back ? 'Vissza a bázisra' : go === 'fuel' ? 'Tankolás' : go === 'wash' ? 'Autómosás' : 'Készenlét'}</h2><p>${go === 'fuel' ? 'Állj a kútoszlop mellé, és nyomd meg az X gombot.' : go === 'wash' ? 'Gurulj be a mosó közepéig, és nyomd meg az X gombot.' : 'Új riasztás bármikor fogadható.'}</p>${score}`;
     }
     if (this.cache.job !== key) { this.cache.job = key; el.innerHTML = h; }
@@ -148,7 +168,7 @@ export class Hud {
     const btns = '<div class="btns"><button class="btn red">Új riasztás <kbd>N</kbd></button><button class="btn">Vissza a bázisra <kbd>Enter</kbd></button></div>', bal = `<li class="${r.balance < 0 ? 'neg' : ''}"><span>Egyenleg</span><b>${ft(r.balance)}</b></li>`;
     el.innerHTML = r.dead
       ? `<h2>A sérült meghalt</h2><p>${esc(r.who)}, ${esc(r.title.toLowerCase())}. ${r.kind === 'patient' ? 'Nem értél oda időben.' : 'Nem értetek be időben a kórházba.'}</p><ul><li class="neg"><span>Levonás</span><b>${ft(r.pay)}</b></li>${bal}</ul>${btns}`
-      : `<h2>Beteg átadva</h2><p>${esc(r.hospital)}, ${mmss(r.t)} alatt</p><ul><li class="sum"><span>Fuvardíj, ${r.km.toFixed(1).replace('.', ',')} km</span><b>+${ft(r.pay)}</b></li>${bal}<li class="pts"><span>Pont: ellátás ${r.base}, idő ${r.time}, állapot ${r.cond}${r.dist ? ', táv ' + r.dist : ''}${r.pen ? ', kár −' + r.pen : ''}</span><b>+${r.sum}</b></li></ul>${btns}`;
+      : `<h2>Beteg átadva</h2><p>${esc(r.hospital)}, ${mmss(r.t)} alatt</p><ul><li class="sum"><span>Fuvardíj, ${r.km.toFixed(1).replace('.', ',')} km</span><b>+${ft(r.pay)}</b></li>${r.extra ? `<li class="pts"><span>ebből rangpótlék</span><b>${ft(r.extra)}</b></li>` : ''}${bal}${r.rank ? `<li class="up"><span>Előléptettek</span><b>${esc(r.rank)}</b></li>` : ''}<li class="pts"><span>Pont: ellátás ${r.base}, idő ${r.time}, állapot ${r.cond}${r.dist ? ', táv ' + r.dist : ''}${r.pen ? ', kár −' + r.pen : ''}</span><b>+${r.sum}</b></li></ul>${btns}`;
     const [a, b] = el.querySelectorAll('button'); a.onclick = () => on('alarm'); b.onclick = () => on('toBase'); el.hidden = false;
   }
 

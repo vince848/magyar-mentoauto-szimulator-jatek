@@ -11,7 +11,7 @@ export class Drive {
     this.world = world;
     Object.assign(this, { x: 0, y: 0, z: 0, h: 0, v: 0, u: 0, yaw: 0, vy: 0, steer: 0, rpm: 0.8, gear: 1, slip: 0, throttle: 0, braking: false });
     Object.assign(this, { roll: 0, pitch: 0, heave: 0, rollV: 0, pitchV: 0, heaveV: 0, gPitch: 0, gRoll: 0, ax: 0 });
-    this.surface = 'road'; this.near = null; this.inTunnel = false; this.empty = false;
+    this.surface = 'road'; this.near = null; this.inTunnel = false; this.empty = false; this.mods = { brake: 1, grip: 1, power: 1 }; // fejlesztések (palya.js)
     this.obb = makeOBB(0, 0, PLAYER.halfL, PLAYER.halfW, 0, 1);
     this.hits = [];          // az utolsó lépés ütközései: {speed, kind}
     this.vx = 0; this.vz = 0;
@@ -37,8 +37,8 @@ export class Drive {
   /** inp: {throttle 0..1, brake 0..1, steer -1..1 (+ = balra), hand} */
   step(dt, inp, grip) {
     this.hits.length = 0;
-    const off = this.surface === 'ground';
-    const mu = grip * (off ? 0.62 : 1), av = Math.abs(this.v);
+    const off = this.surface === 'ground', M = this.mods;
+    const mu = grip * M.grip * (off ? 0.62 : 1), av = Math.abs(this.v);
 
     // ── kormányzás: nagy sebességnél kisebb szög ──
     const lim = clamp(Math.atan((PLAYER.wheelbase * 8.6) / Math.max(av * av, 14)), 0.03, 0.66);
@@ -50,11 +50,11 @@ export class Drive {
     const T = inp.throttle, B = inp.brake;
     this.braking = false; this.throttle = 0;
     if (T > 0) {
-      if (this.v < -0.6) { a = 12 * Math.pow(mu, 0.8) * T; this.braking = true; }
-      else { a = this.empty ? 0 : T * Math.min(2.25, 22 / Math.max(av, 1)) * Math.min(1, 0.4 + mu); this.throttle = this.empty ? 0 : T; } // 3,5 tonnás kisteher: 0–50 km/h kb. 7 mp
+      if (this.v < -0.6) { a = 12 * M.brake * Math.pow(mu, 0.8) * T; this.braking = true; }
+      else { a = this.empty ? 0 : T * Math.min(2.25, 22 / Math.max(av, 1)) * M.power * Math.min(1, 0.4 + mu); this.throttle = this.empty ? 0 : T; } // 3,5 tonnás kisteher: 0–50 km/h kb. 7 mp
     }
     if (B > 0) {
-      if (this.v > 0.6) { a -= 9.6 * Math.pow(Math.min(1, mu), 0.8) * B; // tárcsafék + ABS: fékezés közben is kormányozható
+      if (this.v > 0.6) { a -= 9.6 * M.brake * Math.pow(Math.min(1, mu), 0.8) * B; // tárcsafék + ABS: fékezés közben is kormányozható
         this.braking = true; }
       else if (this.v > -PLAYER.reverse) if (!this.empty) { a -= 1.9 * B; this.throttle = B * 0.6; }
     }

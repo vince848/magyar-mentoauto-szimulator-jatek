@@ -21,7 +21,8 @@ import { Trams } from './traffic/trams.js';
 import { Trains } from './traffic/trains.js';
 import { NAV_COLORS, Navigation, distText } from './game/navigation.js';
 import { Missions } from './game/missions.js';
-import { Economy, PAY, ft } from './game/economy.js';
+import { Economy, ft } from './game/economy.js';
+import { Career } from './game/palya.js';
 import { Service } from './game/service.js';
 import { Manners } from './game/manners.js';
 import { Voice } from './audio/voice.js';
@@ -57,9 +58,9 @@ class Game {
     this.hud.progress(0.72, 'Járművek…'); await new Promise((q) => setTimeout(q, 0));
     this.amb = new Ambulance(this.scene); this.drive = new Drive(this.world);
     this.traffic = new Traffic(this.world, this.scene, 300); this.trams = new Trams(this.world, this.scene); this.traffic.trams = this.trams; this.world.carTypes = this.traffic.types; this.parked = this.traffic.parked = new Parked(this.world); this.walkers = new Walkers(this.world, this.scene); this.trains = new Trains(this.world, this.scene);
-    this.voice = new Voice(); this.nav = new Navigation(this.world.net, this.voice); this.eco = new Economy();
+    this.voice = new Voice(); this.nav = new Navigation(this.world.net, this.voice); this.eco = new Economy(); this.career = new Career(this.eco); this.drive.mods = this.career.mods;
     this.service = new Service(this.scene, this.world, this.eco, { event: (e, d) => this.event(e, d) });
-    this.missions = new Missions(this.scene, this.world, this.nav, this.eco, { weather: () => this.opt.weather, event: (e, d) => this.event(e, d) }, this.traffic);
+    this.missions = new Missions(this.scene, this.world, this.nav, this.eco, { weather: () => this.opt.weather, event: (e, d) => this.event(e, d) }, this.traffic, this.career);
     this.manners = new Manners((w) => { this.hud.warn(w.title, w.text); this.audio.caution(); this.nav.say([w.say], `${w.title} ${w.text}.`, 2); });
     this.rig = new CameraRig(this.camera, this.world, document.getElementById('stage')); this.hud.attach(this.world);
     this.traffic.onHorn = (x, z, t) => this.audio.carHorn(x - this.drive.x, z - this.drive.z, this.drive.h, t);
@@ -176,7 +177,9 @@ class Game {
   action(a, key) {
     if (this.state === 'load') return false;
     const { amb, audio, hud, missions: m } = this, play = this.state === 'play';
+    if (this.garage && !['garage', 'mute'].includes(a)) { if (a === 'menu') this.action('garage'); return a !== 'enter'; } // nyitott garázsnál a többi gomb nem él
     switch (a) {
+      case 'garage': return this.openGarage(!this.garage);
       case 'enter': if (play && m.state === 'done') { this.action('toBase'); return true; } return false;
       case 'start': audio.start(); audio.pause(false); if (audio.ctx) this.voice.attach(audio.ctx, audio.master); if (!this.playing) { this.playing = true; this.rig.snap(this.drive); if (this.opt.weather === 'eso') amb.wiper = 1; } this.to('play'); return true;
       case 'menu': if (!this.playing) return false; this.to(this.state === 'pause' || this.state === 'map' ? 'play' : 'pause'); return true;
@@ -205,6 +208,15 @@ class Game {
     if (['siren', 'beacons', 'tone', 'lights', 'wiper', 'camera', 'indL', 'indR'].includes(a)) audio.click();
     void key; return true;
   }
+  /** Garázs és pályafutás: menüből és vezetés közben is nyitható, a játék addig áll. */
+  openGarage(on) {
+    if (on) { if (this.state === 'map') this.to('play'); this.garageFrom = this.state; this.garage = true; if (this.state === 'play') this.to('pause'); } else { this.garage = false; if (this.garageFrom === 'play') this.to('play'); }
+    this.hud.garage(on, this); return true;
+  }
+  /** Fejlesztés vásárlása; riasztás közben nem lehet szerelni. */
+  buy(id) {
+    if (this.missions.job || !this.career.buy(id)) return; this.drive.mods = this.career.mods; this.audio.pickup(); this.hud.garage(true, this);
+  }
   /** Navigálás a legközelebbi kúthoz vagy mosóhoz. Beteggel a kocsiban vagy riasztás közben az úti cél nem változik. */
   goService(kind, asked) {
     const m = this.missions, { hud, nav } = this; if (['toScene', 'loading', 'toHospital', 'unloading'].includes(m.state)) { hud.toast('Előbb fejezd be a riasztást!', 'bad'); return true; }
@@ -225,7 +237,7 @@ class Game {
     if (e === 'serviced') { audio.pickup(); hud.toast(d.kind === 'fuel' ? `Tele a tank. −${ft(d.cost)}` : `Tiszta az autó. −${ft(d.cost)}`, 'good'); nav.say([d.kind === 'fuel' ? 'tele' : 'tiszta'], d.kind === 'fuel' ? 'Tele a tank. Jó utat!' : 'Tiszta az autó. Jó utat!'); if (nav.target && ['fuel', 'wash'].includes(nav.target.kind)) nav.clear(); }
     if (e === 'spare') { audio.pickup(); hud.toast(`Kaptál egy kanna gázolajat. −${ft(d.cost)}`, 'good'); }
     if (e === 'toBase') hud.toast('Vissza a bázisra');
-    if (e === 'base') { audio.success(); hud.toast(`A bázison vagy. +${d.bonus} pont`, 'good'); }
+    if (e === 'base') { audio.success(); hud.toast(`A bázison vagy. +${d.bonus} pont`, 'good'); this._promoted(d.rank); }
   }
   /** Óra és külső hőmérséklet a fülke kijelzőire. */
   get clock() { const t = (this.opt.time === 'ejszaka' ? 1332 : 632) + Math.floor(U.uTime.value / 60); return Math.floor(t / 60) % 24 + ':' + String(t % 60).padStart(2, '0'); }
@@ -233,6 +245,7 @@ class Game {
   /** Érkezési idő a megadott menetidő (mp) múlva. */
   clockAt(sec) { const t = (this.opt.time === 'ejszaka' ? 1332 : 632) + Math.round((U.uTime.value + sec) / 60); return Math.floor(t / 60) % 24 + ':' + String(t % 60).padStart(2, '0'); }
   get limit() { const n = this.drive.near; return Math.round(((n ? n.e.spec.speed : 14) * 3.6) / 10) * 10; }
+  _promoted(name) { if (name) this.hud.toast(`Előléptettek! Új rangod: ${name}`, 'good'); }
   _serviceTip() { const e = this.eco; if (e.fuel < 0.5 && !e.needFuel) this.hud.toast('Fogy az üzemanyag: érdemes tankolni (K)'); }
   reset() {
     const f = document.getElementById('fade'); if (this.fading) return; this.fading = true; f.classList.add('on');
@@ -258,7 +271,7 @@ class Game {
       tr.collide(d, hit); this.trams.collide(d, hit); this.trains.collide(d, hit); for (const k of d.hits) worst = Math.max(worst, k.speed);
     }
     if (worst > 1.4 && (this.hitT || 0) <= 0) { this.hitT = 0.35; audio.crash(worst); this.rig.shake = Math.min(1, worst * 0.07); if (worst > 3) { m.crash(worst); if (m.job) this.hud.toast('Ütközés! −10 pont', 'bad'); } this.manners.hit(worst, m.state === 'toHospital'); }
-    this.hitT = (this.hitT || 0) - dt; this.manners.update(dt, d, w.grip, m.state === 'toHospital');
+    this.hitT = (this.hitT || 0) - dt; this.manners.update(dt, d, w.grip * d.mods.grip, m.state === 'toHospital');
     if (inp.horn && !this.hornOn) tr.honk(d); this.hornOn = inp.horn;
     if ((d.surface === 'water' && d.y < -0.5) || d.y < -6) { if (!this.fading) this.hud.toast('A mentő nem úszik! Vissza az útra.', 'bad'); this.reset(); }
     if (d.atBorder && (this.borderT = (this.borderT || 0) - dt) <= 0) { this.borderT = 6; this.hud.toast('Országhatár: itt véget ér a térkép'); }

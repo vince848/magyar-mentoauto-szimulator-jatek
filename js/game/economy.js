@@ -10,7 +10,8 @@ export const ft = (n) => (n < 0 ? '−' : '') + Math.abs(Math.round(n)).toString
 
 export class Economy {
   constructor() {
-    this.money = 10000; this.fuel = 0.7; this.dirt = 0.2; this.t = 0; this.low = false;
+    this.money = 10000; this.fuel = 0.7; this.dirt = 0.2; this.tank = 1; // tank: a gyárihoz képest hányszoros méret
+    this.t = 0; this.low = false;
     try {
       const s = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (s && Number.isFinite(s.money)) { this.money = s.money; this.fuel = clamp(+s.fuel || 0, 0, 1); this.dirt = clamp(+s.dirt || 0, 0, 1); }
@@ -24,11 +25,11 @@ export class Economy {
   /** Fogyasztás és koszolódás menet közben. */
   drive(dt, speed, throttle, wet, ground) {
     const m = speed * dt;
-    this.fuel = Math.max(0, this.fuel - (m * (0.8 + 0.4 * throttle)) / FUEL.range - dt * 0.000012);
+    this.fuel = Math.max(0, this.fuel - ((m * (0.8 + 0.4 * throttle)) / FUEL.range + dt * 0.000012) / this.tank);
     this.dirt = Math.min(1, this.dirt + (m / lerp(WASH.dry, WASH.wet, wet)) * (ground ? 5 : 1));
     if ((this.t += dt) > 5) { this.t = 0; this.save(); }
   }
   get needFuel() { return this.fuel < 0.34; }
   get needWash() { return this.dirt > 0.85; }
-  fuelCost() { return Math.round(((1 - this.fuel) * FUEL.price) / 100) * 100; }
+  fuelCost() { return Math.round(((1 - this.fuel) * FUEL.price * this.tank) / 100) * 100; }
 }

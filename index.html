@@ -47,6 +47,10 @@
   <symbol id="i-fuel" viewBox="0 0 24 24"><path d="M4 21V5a1.5 1.5 0 0 1 1.500-1.500h7A1.5 1.5 0 0 1 14 5v16M2.500 21h13M6.500 6.500h5v4h-5zM14 12h2a1.5 1.5 0 0 1 1.5 1.5v3a1.700 1.700 0 0 0 3.500 0V9l-3.200-3.500"/></symbol>
   <symbol id="i-wash" viewBox="0 0 24 24"><path d="M3 18v-3.500l2.200-5A2 2 0 0 1 7 8.300h10a2 2 0 0 1 1.800 1.200l2.200 5V18zM3.500 14.500h17M6 18v2M18 18v2M8 2.500v2.500M12 1.500v3.500M16 2.500v2.500"/></symbol>
   <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M4 7.500V18a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 18V9a1.5 1.5 0 0 0-1.500-1.500zM4 7.500A2 2 0 0 1 6 5.500h10.500v2M20 12h-4a1.700 1.700 0 0 0 0 3.500h4"/></symbol>
+  <symbol id="i-garage" viewBox="0 0 24 24"><path d="M14.500 6.500a4 4 0 0 1 5-5l-2.700 2.700 1 2 2 1 2.700-2.700a4 4 0 0 1-5 5L8.500 18.500a2.100 2.100 0 0 1-3-3z"/></symbol>
+  <symbol id="i-brake" viewBox="0 0 24 24"><circle cx="11" cy="12" r="7.500"/><circle cx="11" cy="12" r="2.300"/><path d="M15.500 5.500 20 4v16l-4.500-1.500"/></symbol>
+  <symbol id="i-tyre" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.500"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M18.400 5.600 17 7M7 17l-1.400 1.400"/></symbol>
+  <symbol id="i-engine" viewBox="0 0 24 24"><path d="M6 9h3V7h6v2h2l2 2h2v7h-2l-2 2H8l-2-2.500zM10 7V4.500M14 7V4.500M8 4.500h8M6 13H3M3 10.500v5"/></symbol>
   <symbol id="n-egyenes" viewBox="0 0 24 24"><path d="M12 21V4M6 10l6-6 6 6"/></symbol>
   <symbol id="n-jobb" viewBox="0 0 24 24"><path d="M6 21v-8a4 4 0 0 1 4-4h9M14 4l5.500 5L14 14"/></symbol>
   <symbol id="n-bal" viewBox="0 0 24 24"><path d="M18 21v-8a4 4 0 0 0-4-4H5M10 4 4.500 9l5.500 5"/></symbol>
@@ -80,7 +84,7 @@
   <section id="car" class="panel">
     <button data-act="toFuel" id="fuel" title="Út a legközelebbi benzinkúthoz (K)"><svg class="ico"><use href="#i-fuel"/></svg><span class="meter"><i id="fuelBar"></i></span><b id="fuelText"></b></button>
     <button data-act="toWash" id="wash" title="Út a legközelebbi autómosóhoz (J)"><svg class="ico"><use href="#i-wash"/></svg><span class="meter"><i id="washBar"></i></span><b id="washText"></b></button>
-    <div id="money"><svg class="ico"><use href="#i-wallet"/></svg><b id="moneyText"></b></div>
+    <button id="money" data-act="garage" title="Garázs és rang (U)"><svg class="ico"><use href="#i-wallet"/></svg><b id="moneyText"></b></button>
   </section>
   <section id="weatherPop" class="panel" hidden></section>
   <div id="toasts" aria-live="polite"></div>
@@ -120,11 +124,14 @@
   <button class="btn" data-act="map">Vissza a játékhoz <kbd>M</kbd></button>
 </div>
 
+<div id="garage" role="dialog" aria-label="Garázs és rang" hidden></div>
+
 <main id="menu" hidden>
   <div class="sheet">
     <header><svg class="star"><use href="#star"/></svg><div><h1>Mentőautó-szimulátor</h1><p id="tagline">Budapest és egy kicsinyített Magyarország útjain</p></div></header>
     <div class="opts" id="opts"></div>
     <div class="go"><button class="cta big" data-act="start"><svg class="ico"><use href="#i-beacon"/></svg><span><b id="startText">Szolgálat kezdése</b><small id="startSub">Indulás a Központi Mentőállomásról</small></span></button>
+    <button class="btn" data-act="garage">Garázs és rang <kbd>U</kbd></button>
     <button class="btn" data-act="toRoad" id="resetBtn" hidden>Vissza az útra <kbd>T</kbd></button></div>
     <dl class="keys">
       <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>vezetés (vagy nyilak)</dd></div>
@@ -138,6 +145,7 @@
       <div><dt><kbd>R</kbd><kbd>L</kbd></dt><dd>ablaktörlő, fényszóró</dd></div>
       <div><dt><kbd>T</kbd></dt><dd>vissza az útra</dd></div>
       <div><dt><kbd>K</kbd><kbd>J</kbd></dt><dd>út a kúthoz, a mosóhoz</dd></div>
+      <div><dt><kbd>U</kbd></dt><dd>garázs és rang</dd></div>
       <div><dt><kbd>V</kbd><kbd>M</kbd></dt><dd>navigáció hangja, térkép</dd></div>
     </dl>
     <small id="credit2" class="credit" hidden>Térképadatok: © OpenStreetMap közreműködők (ODbL), Overture Maps</small>
