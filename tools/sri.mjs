@@ -1,0 +1,8 @@
+// A CDN-ről töltött Three.js fájlok ujjlenyomata (SRI) az index.html importmapjába, és a CSP-ben az importmap ujjlenyomata.
+// node tools/sri.mjs THREE_CSOMAG_MAPPA   (az npm-ről letöltött, azonos verziójú three csomag)
+import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { fileURLToPath } from 'node:url';
+const DIR = process.argv[2], ROOT = fileURLToPath(new URL('..', import.meta.url)), F = ROOT + 'index.html', V = JSON.parse(fs.readFileSync(DIR + '/package.json')).version, CDN = `https://cdn.jsdelivr.net/npm/three@${V}/`, need = new Set(['build/three.module.js']);
+const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).forEach((e) => { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (p.endsWith('.js')) for (const m of fs.readFileSync(p, 'utf8').matchAll(/from\s*'three\/addons\/([^']+)'/g)) need.add('examples/jsm/' + m[1]); }); walk(ROOT + 'js');
+for (const f of need) for (const m of fs.readFileSync(path.join(DIR, f), 'utf8').matchAll(/from\s*'(\.[^']+)'/g)) need.add(path.posix.join(path.posix.dirname(f), m[1])); // a halmaz bejárás közben bővül
+const sha = (b, a) => a + '-' + crypto.createHash(a).update(b).digest('base64'), map = '\n' + JSON.stringify({ imports: { three: CDN + 'build/three.module.js', 'three/addons/': CDN + 'examples/jsm/' }, integrity: Object.fromEntries([...need].sort().map((f) => [CDN + f, sha(fs.readFileSync(path.join(DIR, f)), 'sha384')])) }, null, 2) + '\n';
+let h = fs.readFileSync(F, 'utf8'); h = h.replace(/(<script type="importmap">)[\s\S]*?(<\/script>)/, (_, a, b) => a + map + b).replace(/script-src 'self' [^;]*;/, `script-src 'self' ${CDN} '${sha(map, 'sha256')}';`); fs.writeFileSync(F, h); console.log(need.size, 'fájl', V);

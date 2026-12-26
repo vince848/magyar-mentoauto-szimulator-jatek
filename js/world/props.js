@@ -47,7 +47,7 @@ export function scatterTrees(world, tile, density) {
     const shrub = roll > p && roll < p + (urban ? 0.05 : 0.03 + 0.3 * p * (1 - p)); // aljnövényzet, erdőszéli bokrok
     if (roll > p && !shrub) continue;
     const h = geo.groundAt(x, z);
-    if (h < 3 || geo.shoreAt(x, z) < 10 || !net.isClear(x, z, urban ? 2.2 : 4.5) || blocked(x, z, 2.6)) continue;
+    if (h < 3 || geo.shoreAt(x, z) < 10 || !net.isClear(x, z, urban ? 2.2 : 4.5) || (world.islands && world.islands.at(x, z)) || blocked(x, z, 2.6)) continue;
     if (shrub) { trees.push({ k: 5, x, y: h, z, s: r.range(0.65, 1.35), r: r() * 6.28, hk: r.range(0.8, 1.15) }); continue; }
     const con = noise2(x / 300 + 5, z / 300) + (h - 60) / 220, q = r();
     // erdőben magasabb, karcsúbb fák; parkban, réten a terebélyes tölgy is elfér

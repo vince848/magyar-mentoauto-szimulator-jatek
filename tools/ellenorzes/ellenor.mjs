@@ -5,6 +5,7 @@ const nx=Math.ceil((WORLD.maxX-WORLD.minX)/TILE),nz=Math.ceil((WORLD.maxZ-WORLD.
 const Ei=new Map(),Ni=new Map(),It=new Map(),pu=(M,q,v)=>{const a=M.get(q);a?a.push(v):M.set(q,[v])};
 for(const e of net.edges){const S=new Set();for(let i=0;i<=e.n;i++)S.add(key(e.X[i],e.Z[i]));for(const q of S)pu(Ei,q,e)}for(const n of net.nodes)pu(Ni,key(n.x,n.z),n);
 for(const c of W.rail.level)pu(It,key(c.x,c.z),g=>emitCrossing(g,c));for(const l of W.rail.lines)for(let i=0;i<l.n;i++)pu(It,key((l.X[i]+l.X[i+1])/2,(l.Z[i]+l.Z[i+1])/2),g=>emitRail(g,net,W.rail,l,i));if(W.tram)for(const t of W.tram.list)for(let i=0;i<t.n;i++)pu(It,key(t.X[i],t.Z[i]),g=>W.tram.emit(g,t,i));for(const l of W.lots){if(!l.real)pu(It,key(l.zx,l.zz),g=>emitLot(g,l,net));else{if(l.gate)pu(It,key(l.gate.x,l.gate.z),g=>emitGate(g,l,net));pu(It,key(l.zx,l.zz),g=>emitEntrance(g,l))}}
+if(W.islands)for(const [,m] of W.islands.index){const kx=m[0]*1000+m[1];for(const o of W.islands.tile(m[0],m[1]).polys)pu(It,kx,g=>W.islands.emit(g,o,(x,z)=>geo.groundAt(x,z)))}
 const E={},add=(t,v,x,z,i)=>{const c=E[t]||(E[t]={n:0,max:0,hely:new Map()});c.n++;if(v>c.max)c.max=v;const h=Math.round(x/12)+','+Math.round(z/12),o=c.hely.get(h);if(!o||o[0]<v)c.hely.set(h,[+v.toFixed(2),+x.toFixed(1),+z.toFixed(1),i])};
 const asph=new Set([L.ASPHALT,L.ZEBRA,L.STOP,L.TRAM,0,1,2,3,4,5,38,39,40,41,51,52,53,54]);const C=0.5;let tiles=0,nt=0,ns=0,msN=0,nN=0;
 const segD=(x,z,ax,az,bx,bz)=>{const dx=bx-ax,dz=bz-az,t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-ax-dx*t,z-az-dz*t)};

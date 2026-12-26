@@ -87,6 +87,7 @@ export class LaneGraph {
     const c = (e.lim ||= {}); if (c[dir]) return c[dir];
     const n = e.n, V = new Float32Array(n + 1), W = 2, off = Math.max(...e.spec.lanes);
     for (let i = 0; i <= n; i++) { const a = Math.max(0, i - W), b = Math.min(n, i + W), k = (wrapAngle(Math.atan2(e.TZ[b], e.TX[b]) - Math.atan2(e.TZ[a], e.TX[a])) * dir) / Math.max(1, (b - a) * e.ds), R = 1 / Math.max(Math.abs(k), 1e-4) - (k > 0 ? off : 0); V[i] = Math.min(e.spec.speed * 1.3, Math.sqrt(LAT * Math.max(4.5, R))); } // jobbkanyarban a külső sáv íve a szűkebb
+    if (this.net.faults) for (const o of this.net.faults.list(e)) if (o.hump) for (const i of [Math.floor(o.s / e.ds), Math.ceil(o.s / e.ds)]) V[clamp(i, 0, n)] = Math.min(V[clamp(i, 0, n)], 4.6); // a fekvőrendőr előtt mindenki lelassít
     if (dir === 1) for (let i = n - 1; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[i + 1] ** 2 + 2 * 1.9 * e.ds)); else for (let i = 1; i <= n; i++) V[i] = Math.min(V[i], Math.sqrt(V[i - 1] ** 2 + 2 * 1.9 * e.ds));
     return (c[dir] = V);
   }

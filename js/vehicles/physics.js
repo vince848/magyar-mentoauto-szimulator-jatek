@@ -217,6 +217,7 @@ export class Drive {
     at(0, 0, 4); at(1.9, 0.8, 0); at(1.9, -0.8, 1); at(-1.9, 0.8, 2); at(-1.9, -0.8, 3);
     this.surface = g[4].type; this.near = g[4].near;
     this.inTunnel = !!(this.near && this.near.flag === 2 && Math.abs(this.near.y - this.y) < 5 && Math.abs(this.near.lat) < this.near.e.spec.half + 5);
+    this._faults(g, sh, ch, snap);
     const yf = (g[0].y + g[1].y) / 2, yr = (g[2].y + g[3].y) / 2, yl = (g[0].y + g[2].y) / 2, yri = (g[1].y + g[3].y) / 2;
     const ty = (yf + yr) / 2, tp = Math.atan2(yf - yr, 3.8), tr = Math.atan2(yl - yri, 1.6);
     if (snap) { this.y = ty; this.gPitch = tp; this.gRoll = tr; this.vy = 0; return; }
@@ -224,6 +225,16 @@ export class Drive {
     else { const y0 = this.y; this.y = damp(this.y, ty, 16, dt); this.vy = clamp((this.y - y0) / dt, -3, 3); const bump = ty - y0; if (Math.abs(bump) > 0.04) this.heaveV -= clamp(bump, -0.2, 0.2) * 3 * Math.min(1, Math.abs(this.v) / 6); }
     this.gPitch = damp(this.gPitch, clamp(tp, -0.6, 0.6), 11, dt); this.gRoll = damp(this.gRoll, clamp(tr, -0.5, 0.5), 11, dt);
     if (this.surface === 'ground' && Math.abs(this.v) > 1) this.heaveV += (Math.random() - 0.5) * Math.min(1, Math.abs(this.v) / 12) * dt * 26;
+  }
+
+  /** Kátyúk és fekvőrendőrök: a kerék belezuhan vagy felszalad, a kocsi megbillen; gyorsan ráhajtva nagyot dob. */
+  _faults(g, sh, ch, snap) {
+    const w = this.world, W = (this._wh ||= [0, 0, 0, 0]), nr = this.near, F = w.faults && nr && !nr.flag && w.faults.list(nr.e), av = Math.abs(this.v); if (!F || !F.length) { W.fill(0); return; }
+    const k = clamp(av / 9, 0, 1.8); for (let i = 0; i < 4; i++) {
+      const f = i < 2 ? 1.9 : -1.9, l = i % 2 ? -0.8 : 0.8, h = w.faults.at(nr.e, this.x + sh * f + ch * l, this.z + ch * f - sh * l), d = snap ? 0 : h - W[i]; W[i] = h; g[i].y += h; if (!d) continue;
+      const q = d * k * (d > 0 ? 1 : h < 0 ? 0.8 : 0.35); /* felfelé keményebb az ütés */ this.heaveV += q * 9; this.pitchV += (i < 2 ? -1 : 1) * q * (h < 0 ? 9 : 6); this.rollV += (i % 2 ? -1 : 1) * q * 17;
+      const hit = Math.abs(d) * k; if (hit > 0.012) { this.jolt = Math.max(this.jolt || 0, Math.min(1, hit * 12)); this.joltUp = h > 0; if (h < 0) this.yaw += (i % 2 ? -1 : 1) * hit * 0.5; this.v *= 1 - Math.min(0.02, hit * 0.25); }
+    }
   }
 
   _springs(dt) {

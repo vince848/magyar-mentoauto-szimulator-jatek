@@ -5,6 +5,7 @@ import { rng } from '../core/utils.js';
 import { ROAD, laneOffsets } from '../config.js';
 import { shopCell, signSheet, streetSheet, SHOPS } from './boltok.js';
 import { BP } from '../terkep.js';
+import { holeSheet } from './uthiba.js';
 
 export const L = {
   STREET: 0, AVENUE: 1, TRAM: 2, HIGHWAY: 3, COUNTRY: 4, ASPHALT: 5, ZEBRA: 6, STOP: 7,
@@ -12,11 +13,11 @@ export const L = {
   ECL_A: 12, ECL_B: 13, BRICK: 14, MODERN: 15, PANEL: 16, GLASS: 17, HOUSE: 18, SHOP_A: 19, SHOP_B: 20, HOSPITAL: 21, GARAGE: 22,
   TILE: 23, SLATE: 24, GRAVEL: 25, PLAIN: 26,
   WIN: 27, PLASTER: 28, ROCK: 29, WOOD: 30, BRICKS: 31, PAVER: 32, TILEG: 33, SOLAR: 34, HEDGE: 35, POOL: 36, LOUVER: 37, ONE: 38, ONE2: 39, RAMP: 40, HALF: 41,
-  SHOP_X: 42, SIGN: 48, UTCA: 50, ONE3: 51, HALF3: 52, RAMP2: 53, AVENUE6: 54, // SHOP_X: hat további üzletréteg, SIGN: két cégtáblaréteg
+  SHOP_X: 42, SIGN: 48, UTCA: 50, ONE3: 51, HALF3: 52, RAMP2: 53, AVENUE6: 54, HIBA: 55, // SHOP_X: hat további üzletréteg, SIGN: két cégtáblaréteg
 };
 /** Az i. üzletmező rétege; rétegenként kettő van egymás mellett. */
 export const shopLayer = (i) => (i < 4 ? L.SHOP_A + (i >> 1) : L.SHOP_X + (i >> 1) - 2);
-const SIZE = 512, COUNT = 55;
+const SIZE = 512, COUNT = 56;
 /** A WIN réteg 4×4 mezője: nyílászárók. */
 export const W = { DOUBLE: 0, SINGLE: 1, FRENCH: 2, PANO: 3, DARK: 4, DOOR: 5, DOORM: 6, GARAGE: 7, GARAGED: 8, CHURCH: 9, ROSE: 10, BROWN: 11, TALL: 12, CLOCK: 13, SLIDE: 14, GATE: 15 };
 
@@ -245,7 +246,7 @@ export function buildLayers() {
   put(L.COBBLE, (g, r) => { g.fillStyle = '#6b675f'; g.fillRect(0, 0, SIZE, SIZE); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const v = r.int(-14, 18); g.fillStyle = `rgb(${132 + v},${126 + v},${116 + v})`; g.fillRect(x * 32 + 2, y * 32 + 2, 28, 28); } });
   for (const [k, l] of [['ecl_a', L.ECL_A], ['ecl_b', L.ECL_B], ['brick', L.BRICK], ['modern', L.MODERN], ['panel', L.PANEL], ['glass', L.GLASS], ['house', L.HOUSE], ['hospital', L.HOSPITAL]]) put(l, (g, r) => facade(g, m, r, k), true);
   for (let i = 0; i < SHOPS.length; i += 2) put(shopLayer(i), (g) => { m.fillStyle = '#fff'; m.fillRect(0, 0, SIZE, SIZE); for (const k of [0, 1]) shopCell(g, m, SHOPS[i + k], i + k, k * SIZE / 2, SIZE / 2, SIZE); }, true);
-  put(L.SIGN, (g) => signSheet(g, 0)); put(L.SIGN + 1, (g) => signSheet(g, 8)); put(L.UTCA, (g) => streetSheet(g));
+  put(L.SIGN, (g) => signSheet(g, 0)); put(L.SIGN + 1, (g) => signSheet(g, 8)); put(L.UTCA, (g) => streetSheet(g)); put(L.HIBA, holeSheet);
   put(L.GARAGE, (g, r) => {
     m.fillStyle = '#fff'; m.fillRect(0, 0, SIZE, SIZE); m.fillStyle = '#000';
     g.fillStyle = '#e8e6df'; g.fillRect(0, 0, SIZE, SIZE);

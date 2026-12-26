@@ -32,6 +32,7 @@ export function planStreet(world, t, types) {
       if (i % 3 === 1) for (const sd of e.dual ? [1] : [-1, 1]) { const s = s0, h = sp.half - 0.24; if (over(c0.x - c0.tz * h * sd, c0.z + c0.tx * h * sd, c0.y, e, 0.3, s0)) continue; put(c0.x, c0.z, (gb) => { const a = net.pose(e, 1, s - 0.3, 0), b = net.pose(e, 1, s + 0.3, 0), P = (o, l) => [o.x - o.tz * l * sd, o.y + 0.025, o.z + o.tx * l * sd]; const q = [P(a, h - 0.2), P(a, h + 0.2), P(b, h + 0.2), P(b, h - 0.2)]; if (sd < 0) q.reverse(); gb.quad(...q, L.UTCA, WHITE, cell(UT.DRAIN), 0, [0, 1, 0]); }); }
       if (hash2(e.id * 5 + i, 3) < 0.24) { const l = (hash2(e.id, i) - 0.5) * sp.half * 1.2, s = s0 + (hash2(i, e.id) - 0.5) * 4; if ((e.cls !== 'tram' || Math.abs(l) > 4.2) && !over(c0.x, c0.z, c0.y, e, 1, s0)) put(c0.x, c0.z, (gb) => { const p = net.pose(e, 1, s, l), C = cell(UT.MANHOLE), pts = [], uv = [], N = 14; for (let k = 0; k < N; k++) { const a = (-k / N) * 6.2832, x = Math.cos(a), z = Math.sin(a), d = 0.34 * (x * p.tx + z * p.tz), y = net.pose(e, 1, clamp(s + d, 0, e.len), 0).y; pts.push([p.x + x * 0.34, y + 0.025, p.z + z * 0.34]); uv.push([(C[0] + C[2]) / 2 + x * 0.115, (C[1] + C[3]) / 2 + z * 0.115]); } gb.poly(pts, uv, L.UTCA, WHITE); }); }
     }
+    const fence = (x, z) => world.islands && world.barriers.query(x - 1.6, z - 1.6, x + 1.6, z + 1.6, (o) => (o.kind === 'rail' && segNear(o, x, z) < 1.25 ? true : undefined)); // bójasor vagy korlát mellé nem parkol senki
     if (!sp.walk || sp.walk < 2.5) continue;
     for (const sd of [-1, 1]) {
       const foot = walkOn(sp, sd); if (foot < 2.5) continue;
@@ -41,7 +42,7 @@ export function planStreet(world, t, types) {
         const s = n * 5.7 + (hash2(key, n) - 0.5) * 0.5, block = hash2(key * 3 + 1, Math.floor(n / 7)), q = hash2(key + 11, n * 3); if (s < e.ta + 9.5 || s > e.len - e.tb - 9.5) continue; if (q > W[0] * (0.45 + block * 0.95) * (e.cls === 'tram' ? 0.5 : e.cls === 'avenue' ? 0.75 : 1)) continue;
         if ((e.cross || []).some((c) => !c.over && Math.abs(c.s - s) < 24) || world.inGap(e, s, sd, 6)) continue;
         const k = pickW(r, KINDS)[0], T = types[k], cc = pickW(r, COLORS), lat = sp.half + 0.3 + T.w / 2 + r() * 0.08, a = net.pose(e, 1, s, sd * lat), a0 = { x: a.x, y: a.y, z: a.z, tx: a.tx, tz: a.tz }, f = net.pose(e, 1, s + 1.35, sd * lat), fy = f.y, b = net.pose(e, 1, s - 1.35, sd * lat), by = b.y; if (e.flag[Math.round(clamp((s + 6) / e.ds, 0, e.n))] || e.flag[Math.round(clamp((s - 6) / e.ds, 0, e.n))]) continue;
-        const dir = (hash2(n, key) < 0.86 ? sd : -sd), tx = a0.tx * dir, tz = a0.tz * dir; let bad = lot(a0.x, a0.z); for (const m of [-0.4, 0, 0.4]) { const x = a0.x + tx * T.l * m, z = a0.z + tz * T.l * m; if (bad || over(x, z, a0.y, e, T.w / 2 + 0.25, s0) || hit(x, z, T.w / 2 + 0.05) || pad(x, z, T.w / 2)) { bad = true; break; } } if (bad) continue;
+        const dir = (hash2(n, key) < 0.86 ? sd : -sd), tx = a0.tx * dir, tz = a0.tz * dir; let bad = lot(a0.x, a0.z); for (const m of [-0.4, 0, 0.4]) { const x = a0.x + tx * T.l * m, z = a0.z + tz * T.l * m; if (bad || over(x, z, a0.y, e, T.w / 2 + 0.25, s0) || fence(x, z) || hit(x, z, T.w / 2 + 0.05) || pad(x, z, T.w / 2)) { bad = true; break; } } if (bad) continue;
         const o = makeOBB(a0.x, a0.z, T.l / 2, T.w / 2, tx, tz); o.y = a0.y; o.kind = 'car'; o.off = false; world.barriers.insert(o, o.x - o.r, o.z - o.r, o.x + o.r, o.z + o.r);
         cars.push({ type: k, x: a0.x, y: a0.y + WALK_H + 0.005, z: a0.z, hd: Math.atan2(tx, tz) + (r() - 0.5) * 0.03, pitch: Math.atan2((fy - by) * dir, 2.7), color: cc[0], look: r() * 0.9 + (cc[2] ? 1 : 0), rimc: k === 'van' || k === 'city' ? 0xa4aaae : r.pick(RIM), steer: r() < 0.3 ? (r() - 0.5) * 0.7 : 0, spin: r() * 6, obb: o });
       }
@@ -58,6 +59,7 @@ export function planStreet(world, t, types) {
   return { cars, items };
 }
 
+const segNear = (o, x, z) => { const dx = x - o.x, dz = z - o.z, t = clamp(dx * o.ux + dz * o.uz, -o.hl, o.hl); return Math.hypot(dx - o.ux * t, dz - o.uz * t); };
 const FURN = {
   kuka(g, x, y, z) { g.cyl(x, y, z, 0.05, 0.05, y + 0.22, 6, L.PLAIN, DARK); g.cyl(x, y + 0.2, z, 0.2, 0.24, y + 0.86, 12, L.PLAIN, GREEN); g.cyl(x, y + 0.86, z, 0.26, 0.26, y + 0.92, 12, L.PLAIN, STEEL, { cap: true }); g.cyl(x, y + 1.0, z, 0.25, 0.12, y + 1.1, 12, L.PLAIN, GREEN, { cap: true }); for (const s of [-1, 1]) g.beam([x + s * 0.2, y + 0.9, z], [x + s * 0.2, y + 1.02, z], 0.012, STEEL); },
   oszlop(g, x, y, z, ax, az, ix, iz, n) {

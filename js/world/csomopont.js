@@ -14,7 +14,7 @@ export const WALK_H = 0.16;
 const asphaltUv = (x, z) => [x / 12, z / 12], walkUv = (x, z) => [x / 4, z / 4];
 
 /** Az él sávja s0 és s1 között, a (dir) menetirányhoz képest lat a és b között, darabonként. */
-function ribbon(net, e, dir, s0, s1, a, b, ox, oz, fine = true) {
+export function ribbon(net, e, dir, s0, s1, a, b, ox, oz, fine = true) {
   if (!fine) { // a kirajzolt darabok egész négyszögeivel számol, hogy a két szél pontosan összeérjen
     const st = marks(e), n = st.length - 1, end = 0.06; let u = dir === 1 ? s0 : e.len - s1, v = dir === 1 ? s1 : e.len - s0, i = 0, j = n; while (i < n - 1 && st[i + 1] <= u + 0.001) i++; while (j > 1 && st[j - 1] >= v - 0.001) j--; if (u > st[0] + end) u = Math.min(u, st[i]); if (v < st[n] - end) v = Math.max(v, st[j]);
     const S = [u]; for (let k = 0; k <= n; k++) if (st[k] > u + 0.05 && st[k] < v - 0.05) S.push(st[k]); S.push(v); return strip(net, e, dir, dir === 1 ? S : S.reverse().map((q) => e.len - q), a, b, ox, oz);
@@ -54,8 +54,8 @@ const nodeCar = (net, o, n, a, b, h, ox, oz) => { const T = through(net, n); ret
 
 // ───────── utcák egymásba érő darabjai ─────────
 const segDist = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
-/** Elfér-e a járda a másik út fölött vagy alatt? Csak hídnál, és ha a híd a járdájával nem hosszában lóg a lenti út fölé. dy: mennyivel van feljebb a járda útja. */
-const passes = (dy, deck, otherDeck, dot) => Math.abs(dy) > CLEAR && (dy > 0 ? deck && Math.abs(dot) < 0.8 : otherDeck);
+/** Elfér-e a járda a másik út fölött vagy alatt? Csak hídnál. dy: mennyivel van feljebb a járda útja. */
+const passes = (dy, deck, otherDeck) => Math.abs(dy) > CLEAR && (dy > 0 ? deck : otherDeck);
 /**
  * Az él egy darabját (p és q póz között) érintő más utak. null: nincs ilyen.
  * hi: az elsőbbséget élvező úttestek, car: minden más úttest, full: az elsőbbséget élvező utcák teljes szélessége
@@ -65,12 +65,12 @@ export function conflicts(net, e, sa, sb, p, q) {
   for (const t of [0, 0.25, 0.5, 0.75, 1]) for (const l of w > h ? [-wl, -(h + wl) / 2, -h, 0, h, (h + wr) / 2, wr] : [-h - 5.5, -h - 3.4, -h - 1.9, -h - 0.8, -h, 0, h, h + 0.8, h + 1.9, h + 3.4, h + 5.5]) { const o = 1 - t, x = o * (p.x - p.tz * l) + t * (q.x - q.tz * l), z = o * (p.z + p.tx * l) + t * (q.z + q.tx * l); P.push([x, z, l]); if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
   const hit = [], bridge = e.flag[clamp(Math.round((sa + sb) / 2 / e.ds), 0, e.n)] === 1; let L = 0, R = 0, deep = 0;
   around(net, x0, z0, x1, z1, () => y0, () => false, (o, i, s0, s1) => {
-    if (o === e && s1 > sa - 14 && s0 < sb + 14 && ((s1 > sa - 0.05 && s0 < sb + 0.05) || o.TX[i] * p.tx + o.TZ[i] * p.tz > 0.3)) return; /* hajtűkanyarban a saját másik ága is számít */ const dy = y0 - (o.Y[i] + o.Y[i + 1]) / 2; if (e.spec.walk && passes(dy, bridge, o.flag[i] === 1, o.TX[i] * p.tx + o.TZ[i] * p.tz)) return;
-    const X = o.X, Z = o.Z, oh = o.spec.half, ow = wideM(o); const low = !e.spec.walk && dy > 0.35; let near = false; for (const [x, z, l] of P) { const d = segDist(x, z, X[i], Z[i], X[i + 1], Z[i + 1]); if (d < ow + 0.05) { near = true; if (d < oh + 0.3 && Math.abs(l) >= h && (Math.abs(l) < h + 1 || low)) { if (l > 0) R = 1; else L = 1; if (dy > deep) deep = dy; } } } if (near) hit.push([o, s0, s1, Math.abs(dy)]);
+    if (o === e && s1 > sa - 14 && s0 < sb + 14 && ((s1 > sa - 0.05 && s0 < sb + 0.05) || o.TX[i] * p.tx + o.TZ[i] * p.tz > 0.3)) return; /* hajtűkanyarban a saját másik ága is számít */ const dy = y0 - (o.Y[i] + o.Y[i + 1]) / 2; if (e.spec.walk && passes(dy, bridge, o.flag[i] === 1)) return;
+    const X = o.X, Z = o.Z, oh = o.spec.half, ow = wideM(o); const low = !e.spec.walk && dy > 0.35; let near = false; for (const [x, z, l] of P) { const d = segDist(x, z, X[i], Z[i], X[i + 1], Z[i + 1]); if (d < ow + 0.05) { near = true; if (!(bridge && dy > LEVEL) /* a híd mellvédje és alja az alatta futó út fölött is megvan */ && d < oh + 0.3 && Math.abs(l) >= h && (Math.abs(l) < h + 1 || low)) { if (l > 0) R = 1; else L = 1; if (dy > deep) deep = dy; } } } if (near) hit.push([o, s0, s1, Math.abs(dy)]);
   }, 8);
-  if (!hit.length) return null; const ox = p.x, oz = p.z, r = { ox, oz, hi: [], car: [], full: [], L, R, deep, step: hit.some((q) => q[3] > 0.35) };
+  const ox = p.x, oz = p.z, tr = e.spec.walk && net.tram && !bridge ? net.tram.bands(x0, z0, x1, z1, y0, ox, oz) : []; if (e.spec.walk && net.patches && !bridge) for (const q of net.patches(x0, z0, x1, z1, y0)) tr.push(path(q, ox, oz)); if (!hit.length && !tr.length) return null; const r = { ox, oz, hi: [], car: [], full: [], L, R, deep, step: hit.some((q) => q[3] > 0.35) };
   for (const [o, s0, s1, dy] of hit) { const flat = dy < LEVEL, up = dy < CLEAR && (o === e ? s1 <= sa + 0.05 : o.rank > e.rank || (o.rank === e.rank && o.id > e.id)), oh = o.spec.half, ol = wideL(o), ow = wideR(o); split(o, Math.max(0, s0 - 0.02), Math.min(o.len, s1 + 0.02), (a, b, n) => { if (b - a < 0.02) return; const g = n ? nodeCar(net, o, n, a, b, oh, ox, oz) : ribbon(net, o, 1, a, b, -oh, oh, ox, oz, false); r.car.push(...g); if (n) return; if (up) { if (flat) r.hi.push(...ribbon(net, o, 1, a, b, TUCK - oh, oh - TUCK, ox, oz, false)); if (ow > oh || ol > oh) /* a járdának magasságkülönbségnél is csak egy gazdája van */ r.full.push(...ribbon(net, o, 1, a, b, TUCK - ol, ow - TUCK, ox, oz, false)); } }); }
-  return r;
+  r.car.push(...tr); return r; // a járda a villamospálya előtt véget ér
 }
 /** Az úttest egy darabja a magasabb rendű utak nélkül. Igaz, ha megrajzolta (vagy nem maradt belőle semmi). */
 export function clipRoad(gb, c, p, q, half, layer, seed, u0, v0, u1, v1) {
@@ -136,14 +136,14 @@ export function* emitJunction(gb, net, n) {
     A = union(car); if (all && !n.rnd) wide.push(...grow(A, Math.min(...real.map((r) => r.w - r.h)))); W = foot || n.rnd ? union(wide) : []; // a járda körben kíséri az aszfaltot
   }
   yield; // más utak a környéken
-  const flagAt = (e, d) => e.flag[clamp(Math.round(d / e.ds), 0, e.n)], deck = arms.every((a) => { const { e, dir, trim } = a, q = trim + 0.8; return e.flag[dir === 1 ? 0 : e.n] === 1 && flagAt(e, dir === 1 ? trim : e.len - trim) === 1 && flagAt(e, dir === 1 ? q : e.len - q) === 1; }), /* híd csak akkor, ha a karok is hídként folytatódnak: különben magányos mellvéd állna a sarkon */ axis = arms.map((a) => { const p = net.pose(a.e, a.dir, a.trim, 0); return [p.tx, p.tz]; }), own = new Map(); for (const a of arms) own.set(a.e, (own.get(a.e) || 0) | (a.dir === 1 ? 1 : 2)); let ext = R + 4; for (const r of real) ext = Math.max(ext, r.a.trim + Math.max(r.l, r.r)); for (const q of n.fill || []) for (const p of q) ext = Math.max(ext, Math.hypot(p[0] - ox, p[1] - oz) + 2); const strip = [], roads = [], full = [], other = []; let uneven = false;
+  const flagAt = (e, d) => e.flag[clamp(Math.round(d / e.ds), 0, e.n)], deck = arms.every((a) => { const { e, dir, trim } = a, q = trim + 0.8; return e.flag[dir === 1 ? 0 : e.n] === 1 && flagAt(e, dir === 1 ? trim : e.len - trim) === 1 && flagAt(e, dir === 1 ? q : e.len - q) === 1; }), /* híd csak akkor, ha a karok is hídként folytatódnak: különben magányos mellvéd állna a sarkon */ own = new Map(); for (const a of arms) own.set(a.e, (own.get(a.e) || 0) | (a.dir === 1 ? 1 : 2)); let ext = R + 4; for (const r of real) ext = Math.max(ext, r.a.trim + Math.max(r.l, r.r)); for (const q of n.fill || []) for (const p of q) ext = Math.max(ext, Math.hypot(p[0] - ox, p[1] - oz) + 2); const strip = [], roads = [], full = [], other = []; let uneven = false;
   around(net, n.x - ext, n.z - ext, n.x + ext, n.z + ext, y, () => false, (e, i, s0, s1) => {
-    const h = e.spec.half, wl = wideL(e), w = wideR(e), o = own.get(e) || 0, mx = (e.X[i] + e.X[i + 1]) / 2, mz = (e.Z[i] + e.Z[i + 1]) / 2; if (!o && passes(y(mx, mz) - (e.Y[i] + e.Y[i + 1]) / 2, deck, e.flag[i] === 1, Math.max(...axis.map((q) => Math.abs(q[0] * e.TX[i] + q[1] * e.TZ[i]))))) return; const dy = Math.abs((e.Y[i] + e.Y[i + 1]) / 2 - y(mx, mz)), level = o > 0 || dy < LEVEL; if (dy > 0.35) uneven = true; split(e, s0, s1, (a, b, q) => {
+    const h = e.spec.half, wl = wideL(e), w = wideR(e), o = own.get(e) || 0, mx = (e.X[i] + e.X[i + 1]) / 2, mz = (e.Z[i] + e.Z[i + 1]) / 2; if (!o && passes(y(mx, mz) - (e.Y[i] + e.Y[i + 1]) / 2, deck, e.flag[i] === 1)) return; if (!o && deck && y(mx, mz) - (e.Y[i] + e.Y[i + 1]) / 2 > LEVEL) return; const dy = Math.abs((e.Y[i] + e.Y[i + 1]) / 2 - y(mx, mz)), level = o > 0 || dy < LEVEL; if (dy > 0.35) uneven = true; split(e, s0, s1, (a, b, q) => {
       if (q && ((a < e.ta && o & 1 && q === e.a) || (b > e.len - e.tb && o & 2 && q === e.b))) return; if (!q) { roads.push(...ribbon(net, e, 1, Math.max(0, a - 0.02), Math.min(e.len, b + 0.02), -h, h, ox, oz, false)); if (a <= e.ta + 1e-6) a += TUCK; if (b >= e.len - e.tb - 1e-6) b -= TUCK; } else roads.push(...nodeCar(net, e, q, a, b, h, ox, oz)); if (b - a < 0.02) return;
       if ((!o && dy > CLEAR) || (q && q.id < n.id)) return; const t = q ? 0 : TUCK, g = ribbon(net, e, 1, a, b, t - h, h - t, ox, oz, !!q); if (level) other.push(...g); if (level && !q) strip.push(...g); if (w > h || wl > h) full.push(...ribbon(net, e, 1, a, b, t - wl, w - t, ox, oz, !!q));
     });
   }, 8);
-  const A1 = minus(A, union(other)), W1 = W.length ? (uneven ? clean : (q) => q)(minus(W, union(A.concat(roads, full)))) : [], flat = n.flat, step = flat ? 0 : 4.5, geo = net.geo, ground = deck ? () => 1e9 : (x, z) => geo.groundAt(x, z), list = shapes(A1, ox, oz);
+  const A1 = minus(A, union(other)), W1 = W.length ? (uneven ? clean : (q) => q)(minus(W, union(A.concat(roads, full, net.tram && !deck ? net.tram.bands(n.x - ext, n.z - ext, n.x + ext, n.z + ext, n.y, ox, oz) : [], net.patches && !deck ? net.patches(n.x - ext, n.z - ext, n.x + ext, n.z + ext, n.y).map((q) => path(q, ox, oz)) : [])))) : [], flat = n.flat, step = flat ? 0 : 4.5, geo = net.geo, ground = deck ? () => 1e9 : (x, z) => geo.groundAt(x, z), list = shapes(A1, ox, oz);
   n.area = { A: A1, W: W1, r: ext, ox, oz, top: WALK_H }; // ugyanez a terület adja a kerekek alatti felszínt is
   yield; emitTop(gb, list, y, L.ASPHALT, WHITE, asphaltUv, step); const top = (x, z) => y(x, z) + WALK_H;
   if (W1.length) { const slab = minus(W1, grow(A1, BAND)); emitTop(gb, shapes(slab, ox, oz), top, L.WALK, WHITE, walkUv, step); yield; skirt(gb, shapes(W1, ox, oz), top, ground); curb(gb, list, W1, top, ox, oz); }

@@ -4,9 +4,9 @@ import { U } from './materials.js';
 import { clamp, hash2, circleOBB } from '../core/utils.js';
 
 const N = 8, CELL = 128, FONT = (n, w = 700) => `${w} ${n}px "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif`;
-const FACE = ['stop', 'yield', 'main', 'zebra', 'v30', 'v50', 'v60', 'v70', 'v90', 'v110', 'v130', 'rail', 'c3', 'c2', 'c1', 'hosp', 'fuel', 'works', 'keepR', 'nostop', 'curveL', 'curveR', 'chevR', 'chevL', 'end60', 'park', 'stopTram', 'wait', 'grey', 'white', 'narrow', 'kids', 'noentry', 'ring', 'v80', 'oneway'];
+const FACE = ['stop', 'yield', 'main', 'zebra', 'v30', 'v50', 'v60', 'v70', 'v90', 'v110', 'v130', 'rail', 'c3', 'c2', 'c1', 'hosp', 'fuel', 'works', 'keepR', 'nostop', 'curveL', 'curveR', 'chevR', 'chevL', 'end60', 'park', 'stopTram', 'wait', 'grey', 'white', 'narrow', 'kids', 'noentry', 'ring', 'v80', 'oneway', 'hump'];
 /** alak, méret (m), magasság (a tábla közepe, m) */
-const SHAPE = { stop: ['oct', 0.8], yield: ['down', 0.92], main: ['dia', 0.6], zebra: ['sq', 0.62], rail: ['tri', 0.95], works: ['tri', 0.95], curveL: ['tri', 0.95], curveR: ['tri', 0.95], narrow: ['tri', 0.95], kids: ['tri', 0.95], hosp: ['sq', 0.62], fuel: ['tall', 0.62], park: ['sq', 0.6], oneway: ['sq', 0.6], stopTram: ['sq', 0.55], c3: ['strip', 0.34], c2: ['strip', 0.34], c1: ['strip', 0.34], chevR: ['sq', 0.72], chevL: ['sq', 0.72] };
+const SHAPE = { stop: ['oct', 0.8], yield: ['down', 0.92], main: ['dia', 0.6], zebra: ['sq', 0.62], rail: ['tri', 0.95], works: ['tri', 0.95], curveL: ['tri', 0.95], curveR: ['tri', 0.95], narrow: ['tri', 0.95], kids: ['tri', 0.95], hump: ['tri', 0.95], hosp: ['sq', 0.62], fuel: ['tall', 0.62], park: ['sq', 0.6], oneway: ['sq', 0.6], stopTram: ['sq', 0.55], c3: ['strip', 0.34], c2: ['strip', 0.34], c1: ['strip', 0.34], chevR: ['sq', 0.72], chevL: ['sq', 0.72] };
 
 const BLUE = '#0b57a4', RED = '#c8141e', WHITE = '#f5f6f3', BLACK = '#121314';
 function man(g, x, y, k, flip = 1) { // gyalogos alak
@@ -29,6 +29,7 @@ function drawFace(k, g) {
   else if (k === 'fuel') { R(BLUE); g.fillStyle = WHITE; g.fillRect(16, 18, 96, 92); g.fillStyle = BLACK; g.fillRect(40, 34, 36, 62); g.fillStyle = WHITE; g.fillRect(46, 40, 24, 16); g.strokeStyle = BLACK; g.lineWidth = 6; g.beginPath(); g.moveTo(76, 60); g.lineTo(88, 66); g.lineTo(88, 86); g.lineTo(97, 86); g.lineTo(97, 48); g.lineTo(88, 40); g.stroke(); }
   else if (k === 'works') { tri(true); man(g, 58, 80, 0.72); poly([[72, 102], [98, 102], [86, 86]], BLACK); g.strokeStyle = BLACK; g.lineWidth = 4; g.beginPath(); g.moveTo(60, 74); g.lineTo(82, 94); g.stroke(); }
   else if (k === 'kids') { tri(true); man(g, 52, 82, 0.7); man(g, 77, 84, 0.62); }
+  else if (k === 'hump') { tri(true); g.fillStyle = BLACK; g.fillRect(36, 92, 56, 5); g.beginPath(); g.moveTo(42, 93); g.bezierCurveTo(52, 90, 54, 74, 64, 74); g.bezierCurveTo(74, 74, 76, 90, 86, 93); g.fill(); }
   else if (k === 'narrow') { tri(true); g.strokeStyle = BLACK; g.lineWidth = 7; g.beginPath(); g.moveTo(52, 100); g.lineTo(52, 50); g.moveTo(80, 100); g.lineTo(80, 84); g.lineTo(70, 70); g.lineTo(70, 50); g.stroke(); }
   else if (k === 'keepR') { C(64, WHITE); C(61, BLUE); g.save(); g.translate(c, c); g.rotate(Math.PI * 0.75); poly([[-7, 34], [7, 34], [7, -6], [22, -6], [0, -38], [-22, -6], [-7, -6]], WHITE); g.restore(); }
   else if (k === 'nostop') { C(64, RED); C(50, BLUE); g.strokeStyle = RED; g.lineWidth = 13; g.beginPath(); g.moveTo(24, 24); g.lineTo(104, 104); g.moveTo(104, 24); g.lineTo(24, 104); g.stroke(); }
@@ -99,12 +100,13 @@ export class RoadSigns {
   /** Útszakasz táblái: sebesség, megállás, ívek, vasúti átjáró. */
   edge(e) {
     for (const z of e.sv !== undefined && e.zeb || []) { const s = clamp(z.s, e.ta + 2, e.len - e.tb - 2); if (e.len - e.ta - e.tb < 12) break; this._put('zebra', e, 1, s - 2.6); if (!e.ow) this._put('zebra', e, -1, e.len - s - 2.6); }
+    const hump = this.world.faults ? this.world.faults.list(e).filter((o) => o.hump) : []; if (hump.length) for (const dir of e.ow ? [1] : [1, -1]) { const s = dir === 1 ? hump[0].s : e.len - hump[hump.length - 1].s; this._put('hump', e, dir, Math.max((dir === 1 ? e.ta : e.tb) + 6, s - 32)); }
     for (const dir of e.ow ? [1] : [1, -1]) {
       const t0 = dir === 1 ? e.ta : e.tb, L = e.len, v = Math.round((e.spec.speed * 3.6) / 10) * 10;
       if (e.spec.fast) { if (L < 200) continue; if (e.ow || this.lazy) { this._put(v >= 125 ? 'v130' : v >= 100 ? 'v110' : v >= 75 ? 'v80' : 'v60', e, dir, t0 + 40); continue; } this._put('v' + (v >= 120 ? 130 : 110), e, dir, t0 + 60); if (L > 900) this._put('v' + (v >= 120 ? 130 : 110), e, dir, L * 0.55); }
       else if (e.cls === 'ramp') { if (L > 120) this._put('v60', e, dir, t0 + 24); }
       else if (!e.spec.minor && e.cls !== 'country') { if (L > 90) this._put(e.c === undefined ? 'v60' : FACE.includes('v' + v) ? 'v' + v : 'v50', e, dir, t0 + 30); if (L > 170) this._put('nostop', e, dir, L * 0.52); }
-      else if (e.spec.minor && L > 90 && hash2(e.id, dir + 4) < 0.35) this._put(hash2(e.id, 7) < 0.5 ? 'v30' : 'park', e, dir, t0 + 22);
+      else if (e.spec.minor && L > 90 && !hump.length && hash2(e.id, dir + 4) < 0.35) this._put(hash2(e.id, 7) < 0.5 ? 'v30' : 'park', e, dir, t0 + 22);
       // éles ívek a nyílt pályán: sebességkorlát, veszélyt jelző tábla, terelőlapok
       if ((e.cls === 'country' || e.cls === 'highway') && L > 140) {
         const W = 5, k = (i) => { const a = Math.max(0, i - W), b = Math.min(e.n, i + W); let d = Math.atan2(e.TZ[b], e.TX[b]) - Math.atan2(e.TZ[a], e.TX[a]); d = Math.atan2(Math.sin(d), Math.cos(d)); return (d * dir) / ((b - a) * e.ds); }; let last = -1e9, run = 0;

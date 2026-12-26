@@ -55,12 +55,13 @@ export class BpNet extends RoadNet {
         len += Math.hypot(x - A.X[o + i - 1], z - A.Z[o + i - 1]); if (x < x0) x0 = x; else if (x > x1) x1 = x; if (z < z0) z0 = z; else if (z > z1) z1 = z;
       }
       for (let i = 0; i <= n; i++) { const c = o + Math.max(0, i - 1), d = o + Math.min(n, i + 1), ex = A.X[d] - A.X[c], ez = A.Z[d] - A.Z[c], l = Math.hypot(ex, ez) || 1; A.TX[o + i] = ex / l; A.TZ[o + i] = ez / l; }
-      Object.assign(e, { a, b, o, n, len, ds: len / n, cls: CLS[P.k[id]], c: P.c[id], name: meta.names[nm[id]], ow: !!(f & 1), tunnel: f & 2 ? 'alagut' : undefined, decked: !!(f & 8), bridge: undefined, x0, x1, z0, z1, ta: 0, tb: 0, done: false, hashed: false });
+      Object.assign(e, { a, b, o, n, len, ds: len / n, out: P.k[id] === 3, cls: P.k[id] === 3 ? 'half' : CLS[P.k[id]], // out: a térkép szélén kifutó autópálya-pálya (egyirányú, a végén nincs hova továbbmenni)
+        c: P.c[id], name: meta.names[nm[id]], ow: !!(f & 1) || P.k[id] === 3, tunnel: f & 2 ? 'alagut' : undefined, decked: !!(f & 8), bridge: undefined, x0, x1, z0, z1, ta: 0, tb: 0, done: false, hashed: false });
       e.spec = specOf(e.cls, P.sp[id], P.h[id] / 20, P.sv[id], P.w[id] / 20, P.wl[id] / 20); e.ring = !!(f & 16); e.dual = e.ow && P.wl[id] < P.w[id]; e.sv = P.sv[id]; e.rank = e.spec.rank + (e.spec.minor && e.c >= 3 ? 0.5 : 0); this.edges[id] = e; a.edges.push(e); b.edges.push(e); o += n + 1;
       for (let j = Math.floor((z0 - 16 - WORLD.minZ) / TILE); j <= Math.floor((z1 + 16 - WORLD.minZ) / TILE); j++) for (let i = Math.floor((x0 - 16 - WORLD.minX) / TILE); i <= Math.floor((x1 + 16 - WORLD.minX) / TILE); i++) if (i >= 0 && j >= 0 && i < this.gx && j < this.gz) (this.grid[j * this.gx + i] ||= []).push(e);
     }
     const ze = u16(P.ze), zs = u16(P.zs); for (let i = 0; i < ze.length; i++) (this.edges[ze[i]].zeb ||= []).push({ s: zs[i] / 10, lit: !!P.zl[i] });
-    for (const [n, q] of meta.fill) (this.nodes[n].fill ||= []).push(q);
+    this.patch = new SpatialHash(20); for (const [n, q] of meta.fill) { (this.nodes[n].fill ||= []).push(q); const X = q.map((p) => p[0]), Z = q.map((p) => p[1]); this.patch.insert({ q, n: this.nodes[n] }, Math.min(...X), Math.min(...Z), Math.max(...X), Math.max(...Z)); }
     this._junctions();
     for (const n of this.nodes) { n.fast = n.arms.some((q) => q.e.spec.fast); n.mark = n.arms.filter((q) => q.e.cls !== 'drive').length > 2 && !n.rnd && n.arms.filter((q) => q.e.rank >= 2).length > 1; }
     if (!meta.sima) this._soften(); this.hash = new LazyHash(this); this._bridges();
@@ -81,6 +82,8 @@ export class BpNet extends RoadNet {
     }
   }
   strips() { return []; }
+  /** A kereszteződések közepének aszfaltozott mezői a dobozban: ezeken nincs járda. */
+  patches(x0, z0, x1, z1, y) { const S = new Set(); this.patch.query(x0, z0, x1, z1, (o) => { if (Math.abs(o.n.y - y) < 2) S.add(o.q); }); return [...S]; }
   /** Élek a pont r sugarú környezetéből. */
   edgesNear(x, z, r) {
     const S = new Set(), g = this.grid; for (let j = Math.max(0, Math.floor((z - r - WORLD.minZ) / TILE)); j <= Math.min(this.gz - 1, Math.floor((z + r - WORLD.minZ) / TILE)); j++) for (let i = Math.max(0, Math.floor((x - r - WORLD.minX) / TILE)); i <= Math.min(this.gx - 1, Math.floor((x + r - WORLD.minX) / TILE)); i++) for (const e of g[j * this.gx + i] || []) if (e.x0 < x + r && e.x1 > x - r && e.z0 < z + r && e.z1 > z - r) S.add(e); return S;
@@ -122,12 +125,12 @@ export class BpNet extends RoadNet {
     const pop = () => { const top = hk[0], f = hf.pop(), k = hk.pop(), n = hf.length; if (n) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && hf[c + 1] < hf[c]) c++; if (f <= hf[c]) break; hf[i] = hf[c]; hk[i] = hk[c]; i = c; } hf[i] = f; hk[i] = k; } return top; };
     const relax = (k, g, p) => { if (V[k] === run + 1 || (V[k] === run && G[k] <= g)) return; V[k] = run; G[k] = g; P[k] = p; push(k, g); };
     // az állapot az él végére érést jelenti; páratlan: a→b irány
-    relax(from.e.id * 2 + 1, (from.e.len - from.s) / speed(from.e) + (along < -0.2 ? 14 : 0), -1); if (!from.e.ow) relax(from.e.id * 2, from.s / speed(from.e) + (along > 0.2 ? 14 : 0), -1);
+    relax(from.e.id * 2 + 1, (from.e.len - from.s) / speed(from.e) + (along < -0.2 ? 14 : 0), -1); if (!from.e.ow || from.e.out) relax(from.e.id * 2, from.s / speed(from.e) + (along > 0.2 ? 14 : 0) + (from.e.out ? 200 : 0), -1); // a térkép szélén kifutó pályáról vissza lehet jönni
     let best = Infinity, end = -1, ed = 1;
     while (hf.length) {
       const f = hf[0], k = pop(); if (f >= best + 40) break; if (V[k] === run + 1) continue; V[k] = run + 1; const e = this.edges[k >> 1], dir = k & 1 ? 1 : -1, n = dir === 1 ? e.b : e.a, g0 = G[k];
       for (const m of n.edges) {
-        const d = m.a === n ? 1 : -1; let cost = 1.2 + (m.name !== e.name ? 1.5 : 0); if (m === e) { if (n.edges.length > 1 || e.ow) continue; cost = 20; } else if (this.banned(e, dir, m, d)) continue; if (m.shut && m.known && m !== to.e) continue;
+        const d = m.a === n ? 1 : -1; let cost = 1.2 + (m.name !== e.name ? 1.5 : 0); if (m === e) { if (n.edges.length > 1 || (e.ow && !e.out)) continue; cost = 200; } else if (e.out && dir === -1 ? m.ow && d === -1 && !m.out : this.banned(e, dir, m, d)) continue; if (m.shut && m.known && m !== to.e) continue;
         if (m === to.e && (d === 1 || okA)) { const c = g0 + cost + at(m, d, to.s) / speed(m); if (c < best) { best = c; end = k; ed = d; } }
         relax(m.id * 2 + (d === 1 ? 1 : 0), g0 + cost + m.len / speed(m), k);
       }

@@ -13,9 +13,9 @@ export async function unpack({ meta, data }) {
 }
 /** Külön tárolt alsó és felső bájtokból előjeles 16 bites számok. */
 export function words(b) { const n = b.length >> 1, o = new Int16Array(n); for (let i = 0; i < n; i++) o[i] = b[i] | (b[n + i] << 8); return o; }
-export const BpData = { roads: null, land: null, korhaz: null, tram: null };
+export const BpData = { roads: null, land: null, korhaz: null, tram: null, islands: null };
 export async function loadBp() {
-  const [a, b, c, d] = await Promise.all([import('../../data/bp-utak.js'), import('../../data/bp-terep.js'), import('../../data/bp-korhaz.js'), import('../../data/bp-villamos.js')]); BpData.korhaz = c.KORHAZ; [BpData.roads, BpData.land, BpData.tram] = await Promise.all([unpack(a), unpack(b), unpack(d)]);
+  const [a, b, c, d] = await Promise.all([import('../../data/bp-utak.js'), import('../../data/bp-terep.js'), import('../../data/bp-korhaz.js'), import('../../data/bp-villamos.js')]), sz = await import('../../data/bp-szigetek.js').catch(() => null); if (sz) BpData.islands = await unpack(sz); BpData.korhaz = c.KORHAZ; [BpData.roads, BpData.land, BpData.tram] = await Promise.all([unpack(a), unpack(b), unpack(d)]);
 }
 
 export const BP_STATION = at(47.5106, 19.0525); // Markó utca, OMSZ

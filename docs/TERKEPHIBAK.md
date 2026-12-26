@@ -32,6 +32,19 @@ A lista a `tools/ellenorzes` programjával készült: minden csempe útfelület�
 10. A kerekek alatti felszín a rajzolt felületet követi, egymás fölötti utaknál is (`World.ground`).
 11. Szomszéd úton álló táblák, lámpák, fák, parkoló autók: mind a valódi úttesthez igazodik.
 
+## Villamospályák, szigetek, bóják (második átnézés)
+
+| Hiba | Ok | Javítás |
+| --- | --- | --- |
+| A sín szakaszosan eltűnt az úton | a sín a saját magasságán futott, az aszfalt pár centivel fölötte volt | a sín a ténylegesen kirajzolt útfelületre simul (`villamos.js`, `Drape`) |
+| Hullámzó vagy besüllyedő villamospálya, megtört csatlakozások | vágányonként külön számolt magasság, a híd alatti út is beleszámított | közös végpontok, azonos szintű kereszteződések, a hídfőnél csak a hídhoz tartozó utak (`villamos.mjs`) |
+| Barna fal vagy lépcső az úton két egymás melletti pálya közt | a két útfelület magassága eltért | magasság-összehangolás a pálya igazítása után (`simit.mjs --csak-magas`) |
+| Horpadás a hidak közepén (Petőfi, Árpád, Rákóczi, Margit híd) | a felhajtók magassága lehúzta a pályát | a mélyedés kitöltve, az átvezető utak szabad magassága megmaradt |
+| Hiányzó vagy rossz helyen álló bójasor | út menti pontonként rakott bóják | az úttest, a pálya és a szigetek valódi körvonala mentén számolt sorok (`szigetek.mjs`) |
+| Sínen álló bódé vagy tető | a valódi alaprajz belelóg a vágányba | a kis épület elmarad (`valos.js`) |
+
+Ellenőrzők: `bojak.mjs` (bója a sávban vagy a kanyarban), `sinek.mjs` (rejtett, lebegő sín, terep a sín fölött).
+
 ## Ami a listán maradt
 
 - Hiányzó járda: ahol két út olyan közel fut egymáshoz, hogy a járdának nincs helye. Ez nem lyuk.

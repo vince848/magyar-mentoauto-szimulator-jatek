@@ -102,6 +102,11 @@ export class GameAudio {
     for (const [type, f, q, d, a] of [['lowpass', 260, 0.7, 0.35, 0.9], ['bandpass', 1900, 0.6, 0.22, 0.5], ['highpass', 4200, 0.7, 0.5, speed > 6 ? 0.22 : 0.02]]) { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.white; b.type = type; b.frequency.value = f; b.Q.value = q; this.env(g, 0.004, d * (0.6 + v), a * v); s.connect(b); b.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t + 1.2); }
     const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(36, t + 0.2); this.env(g, 0.004, 0.26, 0.8 * v); o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.4);
   }
+  /** Kátyú vagy fekvőrendőr: tompa dobbanás a futóműből, erősebb ütésnél megzörren a felszerelés. */
+  thump(k) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime, v = clamp(k, 0.1, 1), o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(92, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.12); this.env(g, 0.004, 0.16, 0.75 * v); o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.3);
+    for (const [type, f, q, d, a, w] of [['lowpass', 340, 0.8, 0.12, 0.55, 0], ['bandpass', 2600, 1.4, 0.16, v > 0.45 ? 0.1 : 0, 0.05]]) { if (!a) continue; const s = c.createBufferSource(), b = c.createBiquadFilter(), e = c.createGain(); s.buffer = this.white; b.type = type; b.frequency.value = f; b.Q.value = q; e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(a * v, t + w + 0.004); e.gain.exponentialRampToValueAtTime(0.0005, t + w + d); s.connect(b); b.connect(e); e.connect(this.master); s.start(t, Math.random()); s.stop(t + 0.5); }
+  }
   carHorn(dx, dz, h, type) {
     if (!this.ctx) return; const t = this.ctx.currentTime, dst = this.spot(dx, dz, h), big = ['bus', 'truck', 'semi'].includes(type), L = 0.22 + Math.random() * 0.7, n = Math.random() < 0.4 ? 2 : 1, len = n > 1 ? L * 0.6 : L, rate = 0.94 + Math.random() * 0.13;
     for (let k = 0; k < n; k++) { const s = t + 0.01 + k * (len + 0.12), q = this._hornSrc(big ? 'nagy' : type === 'city' || type === 'hatch' ? 'kicsi' : 'auto', dst, rate); q.g.setValueAtTime(0.42, s); q.g.setTargetAtTime(0, s + len, 0.018); q.s.start(s); q.s.stop(s + len + 0.2); }

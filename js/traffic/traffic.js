@@ -421,7 +421,7 @@ export class Traffic {
     for (const w of this.works.list) if (w.near && w.d > 90 && (w.f = (w.f || 0) - dt) <= 0) { w.f = 0.5; const j = { head: w.segs[0].len - 2.6, len: 52 }; for (const s of w.segs) this._fill(j, s, pl, w.d > 230 ? 10 : 1); }
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const c = this.cars[i], d = Math.hypot(c.x - pl.x, c.z - pl.z);
-      if (d > 440 || (d > 300 && this.cars.length > want - 6 && !this._seen(c.x, c.z, pl, 460)) || (c.wait > 24 && d > 60 && !this._seen(c.x, c.z, pl, 330) && !(c.seg.jam && c.seg.k === 0)) || (this.cars.length > want + 26 && d > 260 && !this._seen(c.x, c.z, pl))) { this.bubbles.drop(c); this.cars.splice(i, 1); continue; }
+      if (d > 440 || (c.seg.k === 1 && c.seg.a.e === c.seg.b.e && c.seg.a.e.out) || (d > 300 && this.cars.length > want - 6 && !this._seen(c.x, c.z, pl, 460)) || (c.wait > 24 && d > 60 && !this._seen(c.x, c.z, pl, 330) && !(c.seg.jam && c.seg.k === 0)) || (this.cars.length > want + 26 && d > 260 && !this._seen(c.x, c.z, pl))) { this.bubbles.drop(c); this.cars.splice(i, 1); continue; }
       this._step(c, dt, pl);
     }
   }
@@ -526,7 +526,11 @@ export class Traffic {
     const spring = (x, v, t) => v + ((t - x) * k2 - v * z2) * dt;
     c.diveV = spring(c.dive, c.diveV, clamp(-c.a * 0.0062 * soft, -0.02, 0.04) + bump * 0.0028); c.dive += c.diveV * dt;
     c.rollV = spring(c.roll, c.rollV, clamp((yr / dt) * c.v * 0.0095 * soft, -0.055, 0.055) + tw * 0.0032); c.roll += c.rollV * dt;
-    c.heaveV = spring(c.heave, c.heaveV, bump * 0.006); c.heave += c.heaveV * dt;
+    c.heaveV = spring(c.heave, c.heaveV, bump * 0.006);
+    const fe = c.seg && c.seg.e, fl = fe && fe.faults && fe.faults.length && moved && Math.hypot(c.x - pl.x, c.z - pl.z) < 140; if (fl) { // a többi autó is megbillen a kátyún és a fekvőrendőrön
+      const W = (c.wh ||= [0, 0, 0, 0]), sn = Math.sin(c.hd), cs = Math.cos(c.hd), G = soft * Math.min(1.5, c.v / 7); for (let i = 0; i < 4; i++) { const f = i < 2 ? c.wf : c.wf - c.wb, l = i % 2 ? -0.75 : 0.75, h = this.world.faults.at(fe, c.x + sn * f + cs * l, c.z + cs * f - sn * l), q = (h - W[i]) * G; W[i] = h; if (!q) continue; c.heaveV += q * 4.5; c.diveV += (i < 2 ? -1 : 1) * q * 4; c.rollV += (i % 2 ? -1 : 1) * q * 6; }
+    } else if (c.wh) c.wh.fill(0);
+    c.heave = clamp(c.heave + c.heaveV * dt, -0.09, 0.09); c.dive = clamp(c.dive, -0.09, 0.09); c.roll = clamp(c.roll, -0.12, 0.12);
 
     // ellökött jármű
     if (c.kx || c.kz || c.kh || c.kvx || c.kvz) {

@@ -47,6 +47,8 @@ Minden kapcsoló egérrel is kattintható, érintőképernyőn külön pedálok 
 - **Rangok:** a pontok gyűlnek, hét rang van a próbaidőstől a 104 legendájáig. Minden rang 500 Ft-tal emeli a fuvardíjat, a felsőbb fejlesztésekhez pedig rang kell.
 - **Tank és kosz:** jobb felül látszik. Üres tankkal az autó megáll, ilyenkor kanna gázolaj kérhető. A TANK 24 kutaknál tankolni és mosatni lehet; a jobb felső mérőkre kattintva a navigáció odavezet.
 - **Navigáció:** útra festett nyilak nincsenek, a felső kártya, a kistérkép és a beszélt hang vezet. Szól a dugóról, a lezárásról és a vasúti átjáróról is.
+- **Kátyúk és fekvőrendőrök:** a kátyú megbillenti és megdobja az autót, nagy sebességnél jobban. Fekvőrendőr csak egyes kis utcákban van, előtte tábla jelzi.
+- **Bóják és korlátok:** Budapesten a villamospályát bójasor kíséri, csak a kereszteződéseknél és átjáróknál lehet rajta áthajtani.
 - **Lezárt szakaszok:** az országtérképen néhány villamosos úton bója zárja el a síneket, a jobb oldali kocsisor pedig csak lassan húzódik le.
 - **Véletlen események:** útépítés sávlezárással, karambol rendőrautóval, teljes útlezárás (a navigáció kerülőutat tervez) és lerobbant járművek. Mindig máshol vannak.
 - **Baleseti helyszínek:** az esethez illő jelenet: összetört autók, felborult kocsi, bicikli, motor, roller, létra, sérült, segítők, rendőrség.
@@ -79,6 +81,9 @@ js/world/             térképadatok, domborzat, úthálózat, vasút, épülete
                       buildings.js: városi házak és a telkek beépítése, treegen.js: fafajok, boltok.js: üzletek és cégérek,
                       utcakep.js: parkoló autók és utcabútorok, jarokelok.js: járókelők)
 js/world/csomopont.js  kereszteződések, egymásba érő utak és járdák felülete (terulet.js: síkbeli területszámítás)
+js/world/sziget.js     villamospálya, elválasztó sávok, terelőszigetek, bójasorok és korlátok
+js/world/valos.js, teto.js   valódi alaprajzú épületek és tetőik
+js/world/uthiba.js     kátyúk és fekvőrendőrök
 js/lib/clipper.js     sokszögek egyesítése és kivonása
 js/core/ao.js         puha sarokárnyékok (csak Magas minőségnél)
 tools/feluletek/      a fényképes felületek összeállítása (Python)
@@ -96,6 +101,12 @@ audio/navi.mp3        a navigáció előre felvett mondatdarabjai
 img/                  növények, talaj, burkolatok és falak képei
 js/ui/                műszerek, kapcsolók, kistérkép, nagytérkép, a fülke navigációs kijelzője
 ```
+
+## Biztonság
+
+- A játéknak nincs szervere, belépése és adatgyűjtése; a pénz, a rang és a beállítások csak a saját böngésződben tárolódnak.
+- Az oldal tartalombiztonsági szabálya (CSP) csak a saját fájlokat, a Three.js rögzített verzióját és a Google betűtípusát engedi betölteni.
+- A Three.js fájljait ujjlenyomat (SRI) védi: ha a CDN mást küldene, a böngésző nem futtatja le. Verzióváltás vagy importmap-módosítás után: `node tools/sri.mjs THREE_CSOMAG_MAPPA`.
 
 ## Hol érdemes hangolni?
 
@@ -124,4 +135,4 @@ Ha akadozik, válaszd a menüben az „Alacsony” grafikát.
 
 ## Térképadatok
 
-Budapest úthálózata: © OpenStreetMap közreműködők (ODbL), Overture Maps Foundation. Domborzat: Terrain Tiles.
+Budapest úthálózata és épületei: © OpenStreetMap közreműködők (ODbL), Overture Maps Foundation. Domborzat: Terrain Tiles.

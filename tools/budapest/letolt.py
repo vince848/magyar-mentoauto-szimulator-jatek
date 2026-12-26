@@ -35,10 +35,18 @@ def buildings(out):
     T = ds.dataset(f'overturemaps-us-west-2/release/{VERSION}/theme=buildings/type=building/', filesystem=s3(), format='parquet').to_table(columns=['bbox', 'height', 'num_floors', 'subtype', 'class'], filter=(b('xmin') < x1) & (b('xmax') > x0) & (b('ymin') < y1) & (b('ymax') > y0))
     pq.write_table(T, p); return f'epulet: {T.num_rows}'
 
+HAZ = ['id', 'geometry', 'height', 'min_height', 'num_floors', 'min_floor', 'subtype', 'class', 'names', 'roof_shape', 'roof_height', 'roof_color', 'roof_material', 'roof_direction', 'roof_orientation', 'facade_color', 'facade_material', 'has_parts', 'is_underground', 'building_id', 'level']
+def houses(out, ty, name):
+    """Épületek alaprajzzal, szintszámmal és tetőformával (hazak.py)."""
+    p = f'{out}/{name}.parquet'
+    if os.path.exists(p): return f'{name}: megvan'
+    x0, y0, x1, y1 = BOX; b = lambda k: pc.field('bbox', k); S = ds.dataset(f'overturemaps-us-west-2/release/{VERSION}/theme=buildings/type={ty}/', filesystem=s3(), format='parquet')
+    T = S.to_table(columns=[c for c in HAZ if c in S.schema.names], filter=(b('xmin') < x1) & (b('xmax') > x0) & (b('ymin') < y1) & (b('ymax') > y0)); pq.write_table(T, p); return f'{name}: {T.num_rows}'
+
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out + '/dem', exist_ok=True)
     with cf.ThreadPoolExecutor(6) as ex:
-        T = [ex.submit(tile, out, x, y) for x, y in dem_tiles()]; J = [ex.submit(layer, out, *l) for l in LAYERS] + [ex.submit(buildings, out)]
+        T = [ex.submit(tile, out, x, y) for x, y in dem_tiles()]; J = [ex.submit(layer, out, *l) for l in LAYERS] + [ex.submit(buildings, out), ex.submit(houses, out, 'building', 'haz'), ex.submit(houses, out, 'building_part', 'hazresz')]
         for f in cf.as_completed(J): print(f.result(), flush=True)
         for f in T: f.result()
     print('domborzat:', len(T), 'csempe')

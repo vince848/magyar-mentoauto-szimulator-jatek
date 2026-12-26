@@ -29,7 +29,7 @@ import { Voice } from './audio/voice.js';
 import { GameAudio, TONES } from './audio/audio.js';
 import { Input } from './core/input.js';
 import { CameraRig } from './core/camera.js';
-import { Hud } from './ui/hud.js';
+import { Hud, OPTIONS } from './ui/hud.js';
 import { clamp } from './core/utils.js';
 import { moveOrigin } from './world/origin.js';
 import { BP, chooseMap } from './terkep.js';
@@ -40,7 +40,7 @@ const coarse = matchMedia('(pointer: coarse)').matches;
 class Game {
   constructor() {
     this.opt = { time: 'nappal', weather: 'tiszta', scope: 'vegyes', quality: coarse ? 'low' : 'medium' };
-    try { const s = JSON.parse(localStorage.getItem(STORE) || '{}'); for (const k in this.opt) if (typeof s[k] === 'string') this.opt[k] = s[k]; } catch { /* alapértékek */ }
+    try { const s = JSON.parse(localStorage.getItem(STORE) || '{}'); for (const k in this.opt) if (OPTIONS[k].items.some(([v]) => v === s[k])) this.opt[k] = s[k]; } catch { /* alapértékek */ }
     if (BP) this.opt.scope = 'budapest'; else if (this.opt.scope === 'budapest') this.opt.scope = 'vegyes'; if (!QUALITY[this.opt.quality]) this.opt.quality = 'medium';
     this.state = 'load'; this.playing = false; this.cockpit = false; this.toneLabel = TONES[0].label; this.street = ''; this.ratio = 1; this.frame = 0;
   }
@@ -272,6 +272,7 @@ class Game {
       tr.collide(d, hit); this.trams.collide(d, hit); this.trains.collide(d, hit); for (const k of d.hits) worst = Math.max(worst, k.speed);
     }
     if (worst > 1.4 && (this.hitT || 0) <= 0) { this.hitT = 0.35; audio.crash(worst); this.rig.shake = Math.min(1, worst * 0.07); if (worst > 3) { m.crash(worst); if (m.job) this.hud.toast('Ütközés! −10 pont', 'bad'); } this.manners.hit(worst, m.state === 'toHospital'); }
+    if (d.jolt) { if ((this.joltT || 0) <= 0) { this.joltT = 0.12; audio.thump(d.jolt); this.rig.shake = Math.max(this.rig.shake, d.jolt * 0.55); if (d.joltUp && Math.abs(d.v) > 11 && (this.humpT || 0) <= 0) { this.humpT = 25; this.hud.toast('Fekvőrendőr! Lassíts le előtte.', 'bad'); } } d.jolt = 0; } this.joltT = (this.joltT || 0) - dt; this.humpT = (this.humpT || 0) - dt;
     this.hitT = (this.hitT || 0) - dt; this.manners.update(dt, d, w.grip * d.mods.grip, m.state === 'toHospital');
     if (inp.horn && !this.hornOn) tr.honk(d); this.hornOn = inp.horn;
     if ((d.surface === 'water' && d.y < -0.5) || d.y < -6) { if (!this.fading) this.hud.toast('A mentő nem úszik! Vissza az útra.', 'bad'); this.reset(); }

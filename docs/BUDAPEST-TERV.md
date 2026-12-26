@@ -52,11 +52,12 @@ Kötelező felirat a játékban: „© OpenStreetMap közreműködők, Overture 
 Minden kör után lefut: szakadt vagy zsákba futó úthálózat · minden pont elérhető-e a forgalmi irányok szerint · valódi és játékbeli útvonalak hosszának eltérése · hiányzó főút-szakaszok · csomópont nélküli azonos szintű kereszteződés · felüljáró magassága · túl meredek út · hidak bekötése · egymásra csúszó utak.
 
 ## 9. Állapot
-**Kész:** 39 200 útszakasz, 26 200 csomópont, 5 270 km úttest; a nagy csomópontok valódi szerkezettel (Árpád híd, Göncz Árpád városközpont, Flórián tér, Margit híd, Nyugati tér, BAH, Boráros tér, Kacsóh Pongrác út, Széll Kálmán tér); 9 Duna-híd, Budavári alagút, 163 körforgalom, 337 km villamosvágány, egyirányú utcák, 17 kórház és a benzinkutak a valódi helyükön.
+**Kész:** 39 200 útszakasz, 26 200 csomópont, 5 270 km úttest; a nagy csomópontok valódi szerkezettel (Árpád híd, Göncz Árpád városközpont, Flórián tér, Margit híd, Nyugati tér, BAH, Boráros tér, Kacsóh Pongrác út, Széll Kálmán tér); 9 Duna-híd, Budavári alagút, 163 körforgalom, 337 km villamosvágány saját pályával vagy az útba süllyesztve, bójasorral és korláttal védett elválasztó sávok, terelő- és háromszögszigetek, kb. 420 ezer valódi alaprajzú épület, egyirányú utcák, 17 kórház és a benzinkutak a valódi helyükön.
 
 **Még pontatlan:**
 - Ahol a térképadat nem ismeri a sávszámot, ott az út rangja szerinti szokásos szélesség látszik.
-- A házak a valódi beépítés sűrűségét és jellegét követik, de nem egyenként a valódi épületek.
+- A házak alaprajza valódi, de a szintszám csak kb. 31 ezer épületnél ismert, a többinél becsült; a homlokzat stílusa a ház korához és fajtájához illő, nem a valódi fénykép.
+- A bójasorok és korlátok helye számított: ott állnak, ahol a pálya vagy a sziget széle az úttesttel érintkezik.
 - MÁV- és HÉV-vonalak még nincsenek a budapesti térképen.
 
-**Következő kör:** vasútvonalak, valódi épületalaprajzok.
+**Következő kör:** vasútvonalak.
