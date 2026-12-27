@@ -32,6 +32,15 @@ export function lampGeometry() {
 }
 
 /** Fák egy csempén. Visszaad: {trees:[{k,x,y,z,s,r}], solids:[OBB]} */
+const CROWN = [3.7, 2.75, 1.6, 2.75, 2.05, 1, 6.3, 1]; // a koronák sugara fajonként (treegen.js)
+const wallNear = (world, x, z, r) => world.solids.query(x - r, z - r, x + r, z + r, (o) => (!o.off && circleOBB(x, z, r, o) ? true : undefined));
+/** Mekkora sugarú kör fér el a házak között (legfeljebb max). */
+function freeRadius(world, x, z, max) { if (!wallNear(world, x, z, max)) return max; let a = 0, b = max; for (let i = 0; i < 5; i++) { const m = (a + b) / 2; if (wallNear(world, x, z, m)) b = m; else a = m; } return a; }
+/** Van-e a pont fölött út (felüljáró, híd) m méteren belül. */
+export function deckOver(net, x, z, y, m) {
+  return net.hash.query(x - m, z - m, x + m, z + m, ({ e, i }) => { const Y = (e.Y[i] + e.Y[i + 1]) / 2; if (Y < y + 3 || Y > y + 12) return undefined; const ax = e.X[i], az = e.Z[i], dx = e.X[i + 1] - ax, dz = e.Z[i + 1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(x - ax - dx * t, z - az - dz * t) < e.spec.half + (e.spec.walk || 0) + m ? true : undefined; });
+}
+
 export function scatterTrees(world, tile, density) {
   const { geo, net } = world, r = rng(tile.ix * 928371 + tile.iz * 12377 + 7), trees = [];
   const lots = world.lotAreas.filter((l) => Math.hypot(l.x - tile.cx, l.z - tile.cz) < l.r + tile.size * 0.75), fence = (x, z) => world.barriers.query(x - 0.4, z - 0.4, x + 0.4, z + 0.4, (o) => (circleOBB(x, z, 0.35, o) ? true : undefined));
@@ -69,7 +78,12 @@ export function scatterTrees(world, tile, density) {
       trees.push({ k: hash2(e.id, 9) < 0.55 ? 3 : 0, x: p.x, y: p.y + 0.1, z: p.z, s: r.range(0.72, 0.92) * (hash2(e.id, 9) < 0.55 ? 1 : 0.86), r: r() * 6.28, hk: r.range(1.04, 1.2), street: true });
     }
   }
-  const net_ = world.net; return trees.filter((t) => (t.k === 5 || !fence(t.x, t.z)) && !(net_.onRoad && net_.onRoad(t.x, t.z, t.y, 0.5)));
+  const net_ = world.net; return trees.filter((t) => {
+    if ((t.k !== 5 && fence(t.x, t.z)) || (net_.onRoad && net_.onRoad(t.x, t.z, t.y, 0.5))) return false; if (t.k === 5 || t.k === 7) return true;
+    // a korona ne lógjon házfalba, felüljáróba, a villamos útjába; szűk helyen karcsúbb fa áll
+    { const w = freeRadius(world, t.x, t.z, CROWN[t.k] * t.s * 0.85); if (w < 1.35) return false; if (w < CROWN[t.k] * t.s * 0.8) { t.k = 3; t.s = Math.max(0.52, Math.min(t.s, w / (CROWN[3] * 0.8))); } }
+    const c = CROWN[t.k] * t.s; return !deckOver(net_, t.x, t.z, t.y, c * 0.8) && !(net_.tram && net_.tram.nearest(t.x, t.z, 1.5 + c * 0.8, t.y));
+  });
 }
 
 /** Lámpaoszlopok egy csempén. */
@@ -90,5 +104,5 @@ export function scatterLamps(world, tile) {
       out.push({ x: p.x, y: p.y, z: p.z, r: Math.atan2(-(-p.tz * sd), -(p.tx * sd)), gy: top + (e.spec.walk ? 0.2 : 0.06), nx: -sl * p.tx, nz: -sl * p.tz });
     }
   }
-  return world.net.onRoad ? out.filter((l) => !world.net.onRoad(l.x, l.z, l.y, 0.3)) : out;
+  return out.filter((l) => !(net.onRoad && net.onRoad(l.x, l.z, l.y, 0.3)) && !wallNear(world, l.x, l.z, 0.2) && !deckOver(net, l.x, l.z, l.y, 0.4) && !(net.tram && net.tram.nearest(l.x, l.z, 1.6, l.y)));
 }
