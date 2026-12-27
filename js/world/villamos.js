@@ -31,9 +31,14 @@ export class TramTracks {
       for (let i = 0; i < n - 1; i++) this.hash.insert({ t, i }, Math.min(t.X[i], t.X[i + 1]) - 2, Math.min(t.Z[i], t.Z[i + 1]) - 2, Math.max(t.X[i], t.X[i + 1]) + 2, Math.max(t.Z[i], t.Z[i + 1]) + 2); this.list.push(t);
     }
   }
+  /** Földön futó vágánydarab, vagy a hídnak a töltéshez csatlakozó első szakasza: ennek a magasságát követi a pálya burkolata. */
+  onLand(t, i) {
+    if (!this.G) { this.G = this.list.map((q) => q.F.map((f) => (f & 12 ? 0 : 1))); for (const q of this.list) for (const j of [0, q.n]) if (this.G[q.id][j]) this.hash.query(q.X[j] - 1, q.Z[j] - 1, q.X[j] + 1, q.Z[j] + 1, ({ t: o, i: k }) => { for (const m of [k, k + 1]) if (Math.hypot(o.X[m] - q.X[j], o.Z[m] - q.Z[j]) < 1 && Math.abs(o.Y[m] - q.Y[j]) < 0.5 && !(o.F[m] & 8)) this.G[o.id][m] = 1; }); }
+    return !!(this.G[t.id][i] || this.G[t.id][i + 1]);
+  }
   /** A legközelebbi vágány a ponttól r távolságon belül: { d, y, t, i }. */
-  nearest(x, z, r = 2, y = null) {
-    let best = null, bd = r; this.hash.query(x - r, z - r, x + r, z + r, ({ t, i }) => { const ax = t.X[i], az = t.Z[i], u = t.X[i + 1] - ax, v = t.Z[i + 1] - az, k = clamp(((x - ax) * u + (z - az) * v) / (u * u + v * v || 1), 0, 1), d = Math.hypot(x - ax - u * k, z - az - v * k), h = t.Y[i] + (t.Y[i + 1] - t.Y[i]) * k; if (d < bd && (y === null || Math.abs(h - y) < 2.5)) { bd = d; best = { d, y: h, t, i, k }; } }); return best;
+  nearest(x, z, r = 2, y = null, land = false) {
+    let best = null, bd = r; this.hash.query(x - r, z - r, x + r, z + r, ({ t, i }) => { if (land && !this.onLand(t, i)) return; const ax = t.X[i], az = t.Z[i], u = t.X[i + 1] - ax, v = t.Z[i + 1] - az, k = clamp(((x - ax) * u + (z - az) * v) / (u * u + v * v || 1), 0, 1), d = Math.hypot(x - ax - u * k, z - az - v * k), h = t.Y[i] + (t.Y[i + 1] - t.Y[i]) * k; if (d < bd && (y === null || Math.abs(h - y) < 2.5)) { bd = d; best = { d, y: h, t, i, k }; } }); return best;
   }
   /** Vágánysávok a dobozban, a környező szinten: ennyi helyet hagy ki a járda. w: a sáv fél szélessége. */
   bands(x0, z0, x1, z1, y, ox, oz, w = 1.4) {
@@ -50,13 +55,14 @@ export class TramTracks {
   emit(gb, t, i, top = null) {
     const cover = (t.F[i] & 8) + (t.F[i + 1] & 8); if (cover === 16) return; if (cover) this._portal(gb, t, i);
     const o0 = this._on(t.X[i], t.Z[i], t.Y[i]) !== null, o1 = this._on(t.X[i + 1], t.Z[i + 1], t.Y[i + 1]) !== null, own = this.top3, M = o0 === o1 ? (own && !o0 ? 3 : 2) : 6, P = []; // az úttest szélénél sűrűbb osztás
-    for (let k = 0; k <= M; k++) { const f = k / M, x = t.X[i] + (t.X[i + 1] - t.X[i]) * f, z = t.Z[i] + (t.Z[i + 1] - t.Z[i]) * f, y = t.Y[i] + (t.Y[i + 1] - t.Y[i]) * f; let u = t.TX[i] + (t.TX[i + 1] - t.TX[i]) * f, v = t.TZ[i] + (t.TZ[i + 1] - t.TZ[i]) * f; const l = Math.hypot(u, v) || 1; u /= l; v /= l; const c = this._on(x, z, y), up = this.lift(t, i) * (1 - f) + this.lift(t, i + 1) * f; const side = (g) => { for (const w of [HB, 1.25]) if (this._on(x - v * w * g, z + u * w * g, y) === null) return w * g; return 0.95 * g; };
-      P.push({ x, z, y: c === null ? y + up : c, on: c !== null, u, v, a: c === null ? side(-1) : -HB, b: c === null ? side(1) : HB }); }
+    for (let k = 0; k <= M; k++) { const f = k / M, x = t.X[i] + (t.X[i + 1] - t.X[i]) * f, z = t.Z[i] + (t.Z[i + 1] - t.Z[i]) * f, y = t.Y[i] + (t.Y[i + 1] - t.Y[i]) * f; let u = t.TX[i] + (t.TX[i + 1] - t.TX[i]) * f, v = t.TZ[i] + (t.TZ[i + 1] - t.TZ[i]) * f; const l = Math.hypot(u, v) || 1; u /= l; v /= l; const s0 = own && own(x, z, y), c = s0 && Math.abs(s0.y - y) < 0.25 ? null /* saját pályatesten, egy lejjebb futó út mellett */ : this._on(x, z, y), folt = c !== null && this._folt, up = this.lift(t, i) * (1 - f) + this.lift(t, i + 1) * f; const side = (g) => { for (const w of [HB, 1.25]) if (this._on(x - v * w * g, z + u * w * g, y) === null) return w * g; return 0.95 * g; };
+      P.push({ x, z, y: c === null ? y + up : c, on: c !== null, folt, u, v, a: c === null ? side(-1) : -HB, b: c === null ? side(1) : HB }); }
+    const bare = (p, q) => { if (!own || (p.on && q.on)) return false; return [0.08, 0.5, 0.92].some((f) => { const x = p.x + (q.x - p.x) * f, z = p.z + (q.z - p.z) * f, y = p.y + (q.y - p.y) * f; return RAILS.some((o) => { const px = x - p.v * o, pz = z + p.u * o; if (this.net.carriage(px, pz, y, 0)) return false; const s = own(px, pz, y), r = top ? top(px, pz, y) : null; return Math.max(s ? s.y : -1e9, r === null ? -1e9 : r) < y - 0.7; }); }); }; // se út, se sziget (vagy csak jóval mélyebben): itt a pályatest hiányozna a sín alól
     const at = (p, l, h) => [p.x - p.v * l, p.y + h, p.z + p.u * l];
     for (let k = 0; k < M; k++) {
-      const p = P[k], q = P[k + 1], bed = !(p.on && q.on) && (!this.flush || (t.F[i] | t.F[i + 1]) & 4) /* máshol a szigetek felülete adja */;
+      const p = P[k], q = P[k + 1], bed = (p.low = bare(p, q)) || (!(p.on && q.on) && (!this.flush || (t.F[i] | t.F[i + 1]) & 4)) /* máshol a szigetek felülete adja */;
       if (bed) {
-        const deck = (t.F[i] & 4) !== 0, lo = deck ? -1.2 : -0.75;
+        const deck = (t.F[i] & 4) !== 0, lo = -0.75;
         gb.quad(at(p, p.a, 0), at(p, p.b, 0), at(q, q.b, 0), at(q, q.a, 0), L.PAVER, CONC, [0, 0, 1.5, 1.2], 0, UP);
         for (const s of [1, -1]) { const e = s > 0 ? 'b' : 'a', a = at(p, p[e], 0), b = at(p, p[e], lo), c = at(q, q[e], lo), d = at(q, q[e], 0); if (s > 0) gb.quad(a, b, c, d, L.CONCRETE, SIDE, [0, 0, 0.3, 0.8]); else gb.quad(b, a, d, c, L.CONCRETE, SIDE, [0, 0, 0.3, 0.8]); }
         if (deck) gb.quad(at(p, p.b, lo), at(p, p.a, lo), at(q, q.a, lo), at(q, q.b, lo), L.CONCRETE, SIDE, [0, 0, 1, 1]);
@@ -70,7 +76,7 @@ export class TramTracks {
     for (const o of RAILS) {
       const Q = []; for (let k = 0; k <= N; k++) {
         const f = (k / N) * M, j = Math.min(M - 1, Math.floor(f)), g = f - j, a = P[j], b = P[j + 1], x = a.x + (b.x - a.x) * g, z = a.z + (b.z - a.z) * g, y = a.y + (b.y - a.y) * g; let u = a.u + (b.u - a.u) * g, v = a.v + (b.v - a.v) * g; const l = Math.hypot(u, v) || 1; u /= l; v /= l;
-        let h = -1e9; for (const w of road ? [-0.1, 0, 0.1] : own ? [-0.08, 0.08] : [0]) { const px = x - v * (o + w), pz = z + u * (o + w), r = top ? top(px, pz, y) : null, q = own && own(px, pz, y); if (r !== null && r > h) h = r; if (q && q.y > h && q.y < y + 0.7) h = q.y; } Q.push({ x, z, u, v, y: h < y - 0.7 ? y : h, t: y });
+        let h = -1e9; for (const w of road ? [-0.1, 0, 0.1] : own ? [-0.08, 0.08] : [0]) { const px = x - v * (o + w), pz = z + u * (o + w), r = top ? top(px, pz, y) : null, q = own && own(px, pz, y); if (r !== null && r > h) h = r; if (q && q.y > h && q.y < y + 0.7) h = q.y; } Q.push({ x, z, u, v, y: a.low || (g < 1e-6 && j && P[j - 1].low) ? Math.max(h, y) : h < y - (a.folt && b.folt ? 0.1 : 0.7) ? y : h, t: y });
       }
       // apró lépcsőnél (két burkolat találkozása) a sín már előtte felemelkedik, így nem tűnik el benne
       const R = Q.map((q) => q.y - q.t); for (let k = 0; k <= N; k++) for (const j of [k - 1, k + 1]) if (j >= 0 && j <= N) { const d = R[j] - R[k]; if (d > 0.008 && d < 0.11) Q[k].y = Math.max(Q[k].y, Q[k].t + R[j]); }
@@ -89,7 +95,7 @@ export class TramTracks {
     const c = A(0, g); gb.box(c[0], y + g, c[2], 0.35, 6.2, y + g + 0.9, u, v, L.CONCRETE, CONC, { bottom: true });
   }
   /** Úttest vagy csomóponti aszfalt magassága a pontnál. */
-  _on(x, z, y) { const c = this.net.carriage(x, z, y, 0.1); if (c) return c.y; let r = null; this.net.hash.query(x - 1, z - 1, x + 1, z + 1, ({ e }) => { for (const n of [e.a, e.b]) if (Math.hypot(n.x - x, n.z - z) < n.maxHalf + 1.5 && Math.abs(n.y - y) < 1.6) { r = this.net.nodeHeight(n, x, z); return true; } }); return r; }
+  _on(x, z, y) { this._folt = false; const c = this.net.carriage(x, z, y, 0.1); if (c) return c.y; let r = null; if (this.net.patch) this.net.patch.query(x, z, x, z, ({ n }) => { const h = n.fill && this.net._fillHeight(n, x, z); if (typeof h === 'number' && Math.abs(h - y) < 1.6) { r = h; return (this._folt = true); } }); if (r !== null) return r; this.net.hash.query(x - 1, z - 1, x + 1, z + 1, ({ e }) => { for (const n of [e.a, e.b]) if (Math.hypot(n.x - x, n.z - z) < n.maxHalf + 1.5 && Math.abs(n.y - y) < 1.6) { r = this.net.nodeHeight(n, x, z); return true; } }); return r; }
 
   /** A járatok útja: pontok, jelzők és megállók. */
   lines(signals) {

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { L } from './textures.js';
 import { rgb } from './geobuilder.js';
 import { armPose, stations } from './roadmesh.js';
-import { hash2, wrapAngle } from '../core/utils.js';
+import { circleOBB, hash2, wrapAngle } from '../core/utils.js';
 
 const GREEN = 9, YELLOW = 2.6, CLEAR = 1.6, PH = GREEN + YELLOW + CLEAR;
 export const S = { RED: 0, RED_YELLOW: 1, GREEN: 2, YELLOW: 3 };
@@ -54,12 +54,23 @@ export class Signals {
     return S.RED;
   }
 
+  /** A lámpák végleges helye, amikor a környék házai már megvannak: a házfalba eső oszlop az út mentén a legközelebbi szabad helyre kerül. */
+  fit(n, solids) {
+    const H = (n.heads = n.heads || this._heads(n)); if (n.fitted || !solids) return H; n.fitted = true;
+    const wall = (x, z) => solids.query(x - 0.25, z - 0.25, x + 0.25, z + 0.25, (o) => (!o.off && circleOBB(x, z, 0.25, o) ? true : undefined));
+    for (const h of H) {
+      if (!h.pole || !wall(h.px, h.pz)) continue; const tx = -h.fx, tz = -h.fz, rx = -tz, rz = tx; let best = null;
+      for (const a of [0, 1, -1, 2, -2, 3, -3, 4.5, -4.5, 6, -6, 8]) { for (const s of [0, -0.15, -0.3]) { const x = h.px + tx * a + rx * s, z = h.pz + tz * a + rz * s; if (wall(x, z) || (this.net.carriage && this.net.carriage(x, z, h.y, 0.02))) continue; best = [tx * a + rx * s, tz * a + rz * s]; break; } if (best) break; }
+      const [dx, dz] = best || [-rx * 0.33, -rz * 0.33]; for (const q of H) if (q.i === h.i && q !== h) { q.px += dx; q.pz += dz; q.x += dx; q.z += dz; } h.px += dx; h.pz += dz; h.x += dx; h.z += dz; h.wall = !best; this.cx = NaN; // ha sehol nincs hely, a lámpa a falra kerül, oszlop nélkül
+    }
+    return H;
+  }
   /** Oszlop és lámpaház a csempe statikus hálójába. */
-  emit(gb, n) {
-    n.heads = n.heads || this._heads(n);
+  emit(gb, n, solids = null) {
+    this.fit(n, solids);
     const grey = rgb(0x7e858a), black = rgb(0x23262a);
     for (const h of n.heads) {
-      if (h.pole) gb.cyl(h.px, h.y - 0.5, h.pz, 0.09, 0.07, h.top, 6, L.PLAIN, grey);
+      if (h.pole && !h.wall) gb.cyl(h.px, h.y - 0.5, h.pz, 0.09, 0.07, h.top, 6, L.PLAIN, grey);
       if (h.arm) gb.beam([h.px, h.top, h.pz], [h.x, h.top + 0.3, h.z], 0.06, grey);
       gb.box(h.x - h.fx * 0.14, h.hy - 0.55, h.z - h.fz * 0.14, 0.12, 0.2, h.hy + 0.55, h.fx, h.fz, L.PLAIN, black);
     }

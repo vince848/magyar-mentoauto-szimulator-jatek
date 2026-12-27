@@ -286,9 +286,16 @@ export class RoadNet {
     }
   }
 
+  /** Több csomópont közti kitöltő burkolat magassága: a körülötte futó utak szintjét követi, nem a (néha messze lévő) saját csomópontjáét. Azon kívül null. */
+  _fillHeight(n, x, z) {
+    const near = (q) => { let ok = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) { const [ax, az] = q[i], [bx, bz] = q[j]; if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) ok = !ok; const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < 0.3) return true; } return ok; };
+    if (!n.fill.some(near)) return null; const B = new Map(); this.hash.query(x - 16, z - 16, x + 16, z + 16, ({ e, i }) => { if (e.flag[i] === 2) return; const ax = e.X[i], az = e.Z[i], dx = e.X[i + 1] - ax, dz = e.Z[i + 1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), d = Math.max(0, Math.hypot(x - ax - dx * t, z - az - dz * t) - e.spec.half * 0.95), h = lerp(e.Y[i], e.Y[i + 1], t), b = B.get(e); if (Math.abs(h - n.y) < 2 && (!b || d < b[0])) B.set(e, [d, h]); });
+    let W = 0, S = 0; for (const [d, h] of B.values()) { const w = 1 / (0.03 + d * d); W += w; S += w * h; } return W ? S / W : null;
+  }
   /** A csomópont felszíne: sík, vagy a karok emelkedéséhez simuló felület. */
   nodeHeight(n, x, z) {
-    if (n.flat === undefined) { n.flat = true; for (const a of n.arms) for (let i = 0; i <= a.e.n; i++) { const k = a.dir === 1 ? i : a.e.n - i; if (Math.abs(a.e.Y[k] - n.y) > 0.015) n.flat = false; if (i * a.e.ds >= a.trim) break; } }
+    if (n.fill) { const h = this._fillHeight(n, x, z); if (h !== null) return h; }
+    if (n.flat === undefined) { n.flat = !n.fill; for (const a of n.arms) for (let i = 0; i <= a.e.n; i++) { const k = a.dir === 1 ? i : a.e.n - i; if (Math.abs(a.e.Y[k] - n.y) > 0.015) n.flat = false; if (i * a.e.ds >= a.trim) break; } }
     if (n.flat) return n.y; let W = 0, S = 0;
     for (const a of n.arms) {
       const { e, dir, trim } = a, h = e.spec.half; let bd = 1e9, by = n.y, bs = 0;

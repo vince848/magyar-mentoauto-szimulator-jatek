@@ -275,7 +275,7 @@ export class World {
   *_prep(t) {
     const { net, geo } = this, tmp = {}, put = (x, z, f) => { const q = this.tileAt(x, z); if (q) f(q); }; if (t.prep) return; t.prep = true;
     for (const [a, b] of geo.missing(t.ix, t.iz)) { if (!geo.ready[b * geo.bx + a]) geo._make(a, b); yield; }
-    const L = [...net.edgesNear(t.cx, t.cz, TILE / 2 + 85)]; let k = 0;
+    const L = [...net.edgesNear(t.cx, t.cz, TILE / 2 + 85)], LN = []; let k = 0;
     for (const e of L) {
       if (e.done) continue; e.done = true; const st = stations(e); if (e.tunnel) this._holes(e);
       for (let i = 0; i < st.length - 1; i++) { net.pose(e, 1, (st[i][0] + st[i + 1][0]) / 2, 0, tmp); put(tmp.x, tmp.z, (q) => q.strips.push([e, st[i], st[i + 1]])); }
@@ -283,7 +283,7 @@ export class World {
       if (e.decked && e.flag.includes(1)) put(e.X[e.n >> 1], e.Z[e.n >> 1], (q) => q.items.push((gb) => emitBridge(gb, net, e, true)));
       for (const o of this.faults.list(e)) put(o.x, o.z, (q) => q.items.push((gb) => this.faults.emit(gb, e, o)));
       for (const p of railPieces(net, e, this.gaps.get(e))) this.barrier(p.x, p.z, p.hl, 0.07, p.ux, p.uz, p.y, 'rail'); this.roadSigns.edge(e);
-      for (const n of [e.a, e.b]) if (!n.done) { n.done = true; put(n.x, n.z, (q) => q.nodes.push(n)); this.roadSigns.node(n); if (n.signal) { n.heads = n.heads || this.signals._heads(n); for (const h of n.heads) if (h.pole) this.barrier(h.px, h.pz, 0.11, 0.11, 1, 0, h.y, 'pole'); } }
+      for (const n of [e.a, e.b]) if (!n.done) { n.done = true; put(n.x, n.z, (q) => q.nodes.push(n)); this.roadSigns.node(n); if (n.signal) LN.push(n); }
       if (++k % 6 === 0) yield;
     }
     if (this.islands) { // villamospálya, szigetek; a szélükön bója vagy szalagkorlát: ezeken nem lehet áthajtani
@@ -291,6 +291,7 @@ export class World {
     }
     // a szomszéd csempék házai is kellenek: a fák, kerítések, táblák hozzájuk igazodnak
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { this.houses.tile(t.ix + a, t.iz + b); yield; }
+    for (const n of LN) for (const h of this.signals.fit(n, this.solids)) if (h.pole && !h.wall) this.barrier(h.px, h.pz, 0.11, 0.11, 1, 0, h.y, 'pole');
     k = 0; for (const b of this.houses.tile(t.ix, t.iz)) {
       const n = this.pads.length; this.houses.plan(b); for (let i = n; i < this.pads.length; i++) { const [x, z, hl, hw, ux, uz] = this.pads[i], o = makeOBB(x, z, hl, hw, ux, uz); this.padHash.insert(o, x - o.r, z - o.r, x + o.r, z + o.r); }
       t.items.push((gb) => emitBuilding(gb, b)); this._cell(b, t); if (b.yard) (t.plants ||= []).push(...b.yard.plants); if (++k % 8 === 0) yield;
@@ -310,7 +311,7 @@ export class World {
     grp.add(this._terrain(t)); yield;
     const gb = new GeoB();
     for (const [e, a, b] of t.strips) { emitStrip(gb, net, e, a, b, this.gaps.get(e)); if (++k0 % 8 === 0) yield; }
-    for (const n of t.nodes) { yield* nodeSteps(gb, net, n); if (n.signal) this.signals.emit(gb, n); if (n.border) this._borderPost(gb, n); yield; }
+    for (const n of t.nodes) { yield* nodeSteps(gb, net, n); if (n.signal) this.signals.emit(gb, n, this.lazy ? this.solids : null); if (n.border) this._borderPost(gb, n); yield; }
     if (t.rails) { // a vágányok a kész útfelületre kerülnek; a csempe szélén a szomszéd utcáira is
       const D = new Drape(t.rails), g2 = new GeoB(), h = TILE / 2; D.add(gb); yield; const near = (x, z) => x > D.x0 - 9 && x < D.x1 + 9 && z > D.z0 - 9 && z < D.z1 + 9;
       if (D.x0 < t.cx - h + 14 || D.x1 > t.cx + h - 14 || D.z0 < t.cz - h + 14 || D.z1 > t.cz + h - 14) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = (a || b) && this.tileAt(t.cx + a * TILE, t.cz + b * TILE); if (!q || q === t) continue; for (const [e, s0, s1] of q.strips) { const p = net.pose(e, 1, (s0[0] + s1[0]) / 2, 0); if (near(p.x, p.z) && Math.max(Math.abs(p.x - t.cx), Math.abs(p.z - t.cz)) < h + 14) emitStrip(g2, net, e, s0, s1, this.gaps.get(e)); } for (const n of q.nodes) if (near(n.x, n.z) && Math.max(Math.abs(n.x - t.cx), Math.abs(n.z - t.cz)) < h + 30) emitNode(g2, net, n); yield; }

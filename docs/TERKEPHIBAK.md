@@ -130,3 +130,6 @@ A legsúlyosabb maradék helyek (méret@x,z, út vagy csomópont száma):
 - A villamospálya burkolata mindenhol a hozzá tartozó sín magasságát követi; a takart sín aránya 0,75 %-ról 0,08 %-ra csökkent.
 - Lánchíd, pesti hídfő: a 2-es villamos az út szintjén megy át (a valóságban aluljáróban fut, de annak mélysége nincs meg a szabad adatokban).
 - Fák, lámpák: egy sem áll házfalban, nem lóg felüljáróba vagy a villamos útjába (korábban az utcai fák mintegy 9 %-a).
+- Sínek hidak lábánál és kereszteződésekben: a vágány végig az út vagy a saját pályája szintjén marad, a szintkülönbségnél támfal van; a Flórián téri villamoshíd valódi hídként áll.
+- Nagy kereszteződések közepe: a közös burkolat a környező utak szintjét követi, a centis burkolatszilánkok és a lépcsők eltűntek (ezekbe tört bele a sín, és ezeken zökkent az autó).
+- Jelzőlámpák: a kb. 10 700 lámpafej egyikének oszlopa sem áll házfalban; ami oda esne, az út mentén a legközelebbi szabad helyre kerül.
