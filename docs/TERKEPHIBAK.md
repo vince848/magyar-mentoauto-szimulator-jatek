@@ -122,3 +122,11 @@ A legsúlyosabb maradék helyek (méret@x,z, út vagy csomópont száma):
 **hiányzó járda 2**
 
 9@4118.1,6.5 416; 9@6635.9,-1537.5 450
+
+### Az utolsó kör
+
+- Szent Gellért rakpart, Petőfi, Árpád, Rákóczi, Margit híd: a behorpadt útszakaszok kisimítva.
+- Hungária körúti és Kacsóh Pongrác úti villamoshíd: a két párhuzamos vágány azonos magasságban fut.
+- A villamospálya burkolata mindenhol a hozzá tartozó sín magasságát követi; a takart sín aránya 0,75 %-ról 0,08 %-ra csökkent.
+- Lánchíd, pesti hídfő: a 2-es villamos az út szintjén megy át (a valóságban aluljáróban fut, de annak mélysége nincs meg a szabad adatokban).
+- Fák, lámpák: egy sem áll házfalban, nem lóg felüljáróba vagy a villamos útjába (korábban az utcai fák mintegy 9 %-a).

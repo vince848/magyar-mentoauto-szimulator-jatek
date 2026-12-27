@@ -10,11 +10,13 @@ const shift = (P, dx, dz) => P.map((p) => p.map((q) => ({ X: q.X + dx, Y: q.Y + 
 /** Az összefüggő darabok külön, lyukakkal. */
 const parts = (A, ox, oz) => shapes(A, ox, oz, 0.03).map((s) => ({ s, P: [path(s.outer, ox, oz), ...s.holes.map((h) => path(h, ox, oz))] })), sub = (q) => (q.P.length > 1 ? minus([q.P[0]], q.P.slice(1)) : q.P);
 const obbPath = (o, ox, oz) => path([[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => [o.x + o.ux * o.hl * a - o.uz * o.hw * b, o.z + o.uz * o.hl * a + o.ux * o.hw * b]), ox, oz);
+/** A legközelebbi földön futó vágány; az út szintjétől eltérő magasságú is (töltés, bevágás). */
+const foldon = (q) => (q && !((q.t.F[q.i] | q.t.F[q.i + 1]) & 12) ? q : null), sajat = (x, z, r, y) => foldon(tram.nearest(x, z, r, y)) || foldon(tram.nearest(x, z, r, null));
 /** A környező úttestek és járdák széléhez igazodó magasság; tr: a vágányok is számítanak. */
 function level(x, z, y, tr) {
-  if (tr) { const q = tram.nearest(x, z, HB + 0.25, y); if (q) return q.y + tram.lift(q.t, q.i) * (1 - q.k) + tram.lift(q.t, q.i + 1) * q.k; }
+  if (tr) { const q = sajat(x, z, HB + 0.25, y); if (q) return q.y + tram.lift(q.t, q.i) * (1 - q.k) + tram.lift(q.t, q.i + 1) * q.k; }
   let W = 0, S = 0; const add = (d, h) => { const k = 1 / Math.max(0.02, d) ** 2; W += k; S += k * h; }, M = new Map(), r = 17; net.hash.query(x - r, z - r, x + r, z + r, ({ e, i }) => { if (e.flag[i] || e.flag[i + 1]) return; const ax = e.X[i], az = e.Z[i], dx = e.X[i + 1] - ax, dz = e.Z[i + 1] - az, L = Math.hypot(dx, dz) || 1, t = clamp(((x - ax) * dx + (z - az) * dz) / (L * L), 0, 1), u = x - ax - dx * t, v = z - az - dz * t, l = v * dx - u * dz, d = Math.max(0, Math.hypot(u, v) - e.spec.half - (l > 0 ? e.spec.walk : e.spec.wl)), h = e.Y[i] + (e.Y[i + 1] - e.Y[i]) * t; if (d > r || Math.abs(h - y) > 2.6) return; const o = M.get(e); if (!o || d < o[0]) M.set(e, [d, h, (i + t) * e.ds]); });
-  for (const [e, [d, h, s]] of M) { const n = s < e.ta ? e.a : s > e.len - e.tb ? e.b : null; add(d, (n ? net.nodeHeight(n, x, z) : h) + (tr ? 0.03 : 0.15)); } if (tr) { const q = tram.nearest(x, z, 8, y); if (q) add(q.d - HB, q.y + tram.lift(q.t, q.i)); } return W ? S / W : null;
+  for (const [e, [d, h, s]] of M) { const n = s < e.ta ? e.a : s > e.len - e.tb ? e.b : null; add(d, (n ? net.nodeHeight(n, x, z) : h) + (tr ? 0.03 : 0.15)); } if (tr) { const q = sajat(x, z, 8, y); if (q) add(q.d - HB, q.y + tram.lift(q.t, q.i)); } return W ? S / W : null;
 }
 function tile(ix, iz) {
   const cx = WORLD.minX + (ix + 0.5) * TILE, cz = WORLD.minZ + (iz + 0.5) * TILE, ox = cx, oz = cz, R = TILE / 2 + 45, E = [...net.edgesNear(cx, cz, R + 25)], A = [], K = [], dual = [], N = new Set(); if (!E.length) return null; if (!E.some((e) => e.ow || e.a.rnd || e.b.rnd || (e.len < 60 && e.a.arms.length > 2 && e.b.arms.length > 2)) && !tram.nearest(cx, cz, 0.1) && !tram.hash.query(cx - D0, cz - D0, cx + D0, cz + D0, () => true)) return null; let dy0 = 0, dn = 0;

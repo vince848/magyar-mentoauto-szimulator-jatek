@@ -66,12 +66,14 @@ export class TramTracks {
   }
   /** A két sínszál a ténylegesen kirajzolt felületre fektetve: top(x, z, y) az úttest, own a szigetek burkolata. */
   _rails(gb, t, i, P, top) {
-    const own = this.top3, len = Math.hypot(t.X[i + 1] - t.X[i], t.Z[i + 1] - t.Z[i]), road = P.some((p) => p.on), N = Math.max(2, Math.ceil(len / (road ? 0.5 : 1.7))), M = P.length - 1, H = 0.022;
+    const own = this.top3, len = Math.hypot(t.X[i + 1] - t.X[i], t.Z[i + 1] - t.Z[i]), road = P.some((p) => p.on), N = Math.max(2, Math.ceil(len / (road ? 0.4 : own ? 0.55 : 1.7))), M = P.length - 1, H = 0.022;
     for (const o of RAILS) {
       const Q = []; for (let k = 0; k <= N; k++) {
         const f = (k / N) * M, j = Math.min(M - 1, Math.floor(f)), g = f - j, a = P[j], b = P[j + 1], x = a.x + (b.x - a.x) * g, z = a.z + (b.z - a.z) * g, y = a.y + (b.y - a.y) * g; let u = a.u + (b.u - a.u) * g, v = a.v + (b.v - a.v) * g; const l = Math.hypot(u, v) || 1; u /= l; v /= l;
-        let h = -1e9; for (const w of road ? [-0.1, 0, 0.1] : [0]) { const px = x - v * (o + w), pz = z + u * (o + w), r = top ? top(px, pz, y) : null, q = own && own(px, pz, y); if (r !== null && r > h) h = r; if (q && q.y > h && q.y < y + 0.7) h = q.y; } Q.push({ x, z, u, v, y: h < y - 0.7 ? y : h });
+        let h = -1e9; for (const w of road ? [-0.1, 0, 0.1] : own ? [-0.08, 0.08] : [0]) { const px = x - v * (o + w), pz = z + u * (o + w), r = top ? top(px, pz, y) : null, q = own && own(px, pz, y); if (r !== null && r > h) h = r; if (q && q.y > h && q.y < y + 0.7) h = q.y; } Q.push({ x, z, u, v, y: h < y - 0.7 ? y : h, t: y });
       }
+      // apró lépcsőnél (két burkolat találkozása) a sín már előtte felemelkedik, így nem tűnik el benne
+      const R = Q.map((q) => q.y - q.t); for (let k = 0; k <= N; k++) for (const j of [k - 1, k + 1]) if (j >= 0 && j <= N) { const d = R[j] - R[k]; if (d > 0.008 && d < 0.11) Q[k].y = Math.max(Q[k].y, Q[k].t + R[j]); }
       const at = (p, l, h) => [p.x - p.v * l, p.y + h, p.z + p.u * l];
       for (let a = 0; a < N;) { // az egyenesbe eső pontok kihagyva
         let b = a + 1; while (b < N) { const c = b + 1; let ok = true; for (let k = a + 1; k < c && ok; k++) { const d = Q[k].y - (Q[a].y + ((Q[c].y - Q[a].y) * (k - a)) / (c - a)); if (d > 0.005 || d < -0.02) ok = false; } if (!ok) break; b = c; }

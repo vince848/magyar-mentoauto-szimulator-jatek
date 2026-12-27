@@ -54,7 +54,7 @@ export class World {
     const geo = (this.geo = BP ? new BpGeo() : new Geography());
     await step(0.25, 'Úthálózat…');
     const net = (this.net = BP ? new BpNet(geo) : new RoadNet(geo)); if (BP) { geo.net = net; for (const e of net.edges) if (e.tunnel) e.f0 = e.flag.slice(); }
-    this.tramLines = resolveTrams(net); if (BP) this.tram = net.tram = new TramTracks(net); if (BP && BpData.islands) { this.islands = new Islands(net.tram, geo); this.tram.flush = true; this.tram.top3 = (x, z, y) => this.islands.at(x, z, y); }
+    this.tramLines = resolveTrams(net); if (BP) this.tram = net.tram = new TramTracks(net); if (BP && BpData.islands) { this.islands = new Islands(net.tram, geo); this.tram.flush = true; this.tram.top3 = (x, z, y) => this.islands.high(x, z, y); }
     const rail = (this.rail = net.rail = new Railway(net, geo));
     this.lots = placeLots(net, geo);
     const plots = this.lots.filter((l) => !l.real), real = this.lots.filter((l) => l.real); net.elevate([...plots.map((l) => ({ e: l.e, s0: l.s - l.w / 2 - 4, s1: l.s + l.w / 2 + 4 })), ...rail.flats()], rail.overs());
