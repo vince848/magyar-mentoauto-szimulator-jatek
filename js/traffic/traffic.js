@@ -467,7 +467,7 @@ export class Traffic {
     if (c.hit > 0) { c.hit -= dt; a = -7; }
     else if (c.delay > 0) { c.delay -= dt; a = -6; if (c.delay <= 0) c.sense = 0; }
     else {
-      const am = c.am, b = 2.4, dv = c.v - lv, shut = c.behind > 0 && c.behind < 46 && this.plStill > 3, s0 = aside ? 0.55 : shut ? 0.8 : 1.7, /* a beszorult mentő előtt a sor összehúzódik */ ss = s0 + c.v * (aside ? 0.4 : 0.95) + (c.v * dv) / (2 * Math.sqrt(am * b));
+      const am = c.am, b = 2.4, dv = c.v - lv, shut = c.behind > 0 && c.behind < 46 && this.plStill > 3, s0 = c.lead === pl && pl.alarm && !c.soft && !(c.behind > 0) ? 5 /* a szirénázó mentő mögött nagyobb távolság */ : aside ? 0.55 : shut ? 0.8 : 1.7, /* a beszorult mentő előtt a sor összehúzódik */ ss = s0 + c.v * (aside ? 0.4 : 0.95) + (c.v * dv) / (2 * Math.sqrt(am * b));
       a = am * (1 - Math.pow(c.v / Math.max(0.5, v0), 4) - Math.pow(Math.max(0, ss) / Math.max(0.35, gap), 2));
       a = clamp(a, -8.5 * this.gripF, am * (c.v < 2 ? 0.75 : 1));
       if (c.back > 0 || c.rev < 0) a = Math.min(a, -1); // tolatás közben nem indul előre
@@ -487,6 +487,10 @@ export class Traffic {
       if (dead && c.wait > 4 && seg.k === 0 && !c.pass && !(byPl && c.soft && !pl.busy && this.plStill < 45)) this._overtake(c, byPl ? pl.obb : c.lead.obb);
       if (byPl && c.soft && c.tdev - c.dev > 0.4 && c.back <= 0 && !c.tr) { if (!(Math.abs(c.dev - c.mark) < 0.12)) { c.mark = c.dev; c.still = 0; } else if ((c.still += dt) > 5) { c.back = 2.8; c.still = -4; } } // orr-orr ellen, ha oldalra nem fér ki: kicsit visszatolat
       if (byPl && c.soft && seg.k === 0 && seg.blk && !c.tr && c.back <= 0 && c.wait > 3 && this.plStill > 4 && !pl.busy) { c.back = 4; c.wait = 1; } // szűkületben szemtől szemben: az autó tolat ki
+      if (byPl && pl.alarm && !pl.busy && c.back <= 0 && this.plStill > 3 && c.wait > 1.5) { // a beszorult mentő mellől-mögül hátrébb tolatnak, hogy legyen helye kikanyarodni
+        const al = Math.sin(pl.h) * Math.sin(c.hd) + Math.cos(pl.h) * Math.cos(c.hd), hatul = (pl.x - c.x) * Math.sin(c.hd) + (pl.z - c.z) * Math.cos(c.hd) > 0;
+        if (hatul && !c.tr && (al > 0.6 ? c.gap < 4 : Math.abs(al) < 0.6 || seg.k === 1 || c.s < 14 || rest < 12)) { c.back = 3.2; c.wait = 0; }
+      }
       if (!dead && c.wait > 3 && stop !== 'yield' && !(c.bold > 0)) { c.bold = 3; c.sense = 0; if (c.wait > 9 && c.back <= 0) { c.back = 2.2; c.wait = 4; } }
     } else if (c.v > 1) c.wait = 0;
     if (c.pass) { const o = c.pass.o, u = (o.x - c.x) * Math.sin(c.hd) + (o.z - c.z) * Math.cos(c.hd); if (u < -o.hl - c.l / 2 - 1 || (c.pass.t -= dt) < 0) { c.pass = null; c.tdev = 0; } else c.tdev = c.pass.dev; }
@@ -497,7 +501,7 @@ export class Traffic {
     c.du += clamp(Math.sign(want) * Math.min(vlat, Math.sqrt(1.3 * al * wa), wa * 2.6) - c.du, -al * dt, al * dt); c.du = clamp(c.du, -vlat, vlat);
     // beszorulva „előre-hátra” állással jut ki, ahogy a szűk helyről szokás; ha már így sem megy, a helyén araszol kijjebb
     c.stuck = aside && (c.v < 0.12 || c.sh) ? c.stuck + dt : Math.max(0, c.stuck - dt * 2);
-    const near = c.pass || seg.work || this.plStill > 0.8; if (aside && near && c.stuck > 0.6 && !c.tr) c.sh ||= gap > 0.75 ? 1 : -1; else c.sh = 0;
+    const near = c.pass || seg.work || this.plStill > 0.8 || (pl.alarm && c.behind > 0 && c.behind < 48); /* az álló sor már a mentő érkezése előtt folyosót nyit */ if (aside && near && c.stuck > 0.6 && !c.tr) c.sh ||= gap > 0.75 ? 1 : -1; else c.sh = 0;
     const jam = this.plStill > 5, slide = c.stuck > (jam ? 1.2 : 3) && near ? Math.sign(want) * Math.min(wa, (jam ? 0.34 : 0.16) * dt) : 0;
     let nd = c.dev + (slide || c.du * dt);
 

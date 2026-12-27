@@ -78,6 +78,10 @@ export class TramTracks {
         const f = (k / N) * M, j = Math.min(M - 1, Math.floor(f)), g = f - j, a = P[j], b = P[j + 1], x = a.x + (b.x - a.x) * g, z = a.z + (b.z - a.z) * g, y = a.y + (b.y - a.y) * g; let u = a.u + (b.u - a.u) * g, v = a.v + (b.v - a.v) * g; const l = Math.hypot(u, v) || 1; u /= l; v /= l;
         let h = -1e9; for (const w of road ? [-0.1, 0, 0.1] : own ? [-0.08, 0.08] : [0]) { const px = x - v * (o + w), pz = z + u * (o + w), r = top ? top(px, pz, y) : null, q = own && own(px, pz, y); if (r !== null && r > h) h = r; if (q && q.y > h && q.y < y + 0.7) h = q.y; } Q.push({ x, z, u, v, y: a.low || (g < 1e-6 && j && P[j - 1].low) ? Math.max(h, y) : h < y - (a.folt && b.folt ? 0.1 : 0.7) ? y : h, t: y });
       }
+      if (road) { // két burkolat közti keskeny résben a sín nem süllyed le: a rés két széle között egyenesen megy tovább
+        const W = 5, G = Q.map((q) => q.y); for (let k = 0; k <= N; k++) { let l = -1, r = -1; for (let j = 1; j <= W && (l < 0 || r < 0); j++) { if (l < 0 && k >= j && G[k - j] - Q[k - j].t > G[k] - Q[k].t + 0.06) l = k - j; if (r < 0 && k + j <= N && G[k + j] - Q[k + j].t > G[k] - Q[k].t + 0.06) r = k + j; }
+          if (l >= 0 && r >= 0 && r - l <= W + 1) Q[k].y = Math.max(G[k], G[l] + ((G[r] - G[l]) * (k - l)) / (r - l)); else if ((l < 0 && r >= 0 && k < r && r <= W) || (r < 0 && l >= 0 && N - l <= W)) { const c = this._on(Q[k].x - Q[k].v * o, Q[k].z + Q[k].u * o, Q[k].t), e = l >= 0 ? l : r; if (c !== null && c > G[k] + 0.06 && Math.abs(c - G[e]) < 0.12) Q[k].y = c; } }
+      }
       // apró lépcsőnél (két burkolat találkozása) a sín már előtte felemelkedik, így nem tűnik el benne
       const R = Q.map((q) => q.y - q.t); for (let k = 0; k <= N; k++) for (const j of [k - 1, k + 1]) if (j >= 0 && j <= N) { const d = R[j] - R[k]; if (d > 0.008 && d < 0.11) Q[k].y = Math.max(Q[k].y, Q[k].t + R[j]); }
       const at = (p, l, h) => [p.x - p.v * l, p.y + h, p.z + p.u * l];

@@ -133,3 +133,7 @@ A legsúlyosabb maradék helyek (méret@x,z, út vagy csomópont száma):
 - Sínek hidak lábánál és kereszteződésekben: a vágány végig az út vagy a saját pályája szintjén marad, a szintkülönbségnél támfal van; a Flórián téri villamoshíd valódi hídként áll.
 - Nagy kereszteződések közepe: a közös burkolat a környező utak szintjét követi, a centis burkolatszilánkok és a lépcsők eltűntek (ezekbe tört bele a sín, és ezeken zökkent az autó).
 - Jelzőlámpák: a kb. 10 700 lámpafej egyikének oszlopa sem áll házfalban; ami oda esne, az út mentén a legközelebbi szabad helyre kerül.
+- Flórián tér: az 1-es villamos a felüljáró alatt, a földön megy át (korábban a felüljáró szintjén keresztezte).
+- Sín az út szélénél: a pálya a kereszteződés előtt fokozatosan éri el az út szintjét; a 40 cm-nél nagyobb hirtelen lépések száma 80-ról 46-ra csökkent. A burkolatok közti keskeny résekben a sín folytonos.
+- Véletlen baleset, útépítés és lerobbant autó csak olyan útra kerül, ahol mellette elfér a mentő (korábban a keskeny szervizutakat teljesen elzárhatta).
+- Forgalom: a sor már a mentő érkezése előtt folyosót nyit; a mögötte jövők távolságot tartanak, és hátratolatnak, ha a mentő beszorult; a villamos távolabb áll meg előtte.

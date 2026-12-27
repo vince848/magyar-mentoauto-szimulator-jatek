@@ -40,13 +40,13 @@ export class Events {
   constructor(world, scene, traffic) { Object.assign(this, { world, scene, traffic }); this.list = []; this.t = 2; this.time = 0; this.n = 0; this.want = WANT; this.onShut = null; this.mat = worksMaterial(); }
 
   /** Alkalmas útszakasz a játékos körül (min..max m), elsősorban az útvonalán. */
-  _find(pl, need, { route = 0.6, full = false } = {}) {
+  _find(pl, need, { route = 0.6, full = false, half = 0 } = {}) {
     const { net } = this.world, R = this.traffic.route, i0 = this.traffic.routeI || 0;
     for (let k = 0; k < 24; k++) {
       let e, s, dir, onR = false;
       if (R && Math.random() < route) { const c = R.pts[i0]; if (!c) continue; const dw = c.d + 330 + Math.random() * 1100; let j = i0; while (j < R.pts.length - 1 && R.pts[j].d < dw) j++; if (j >= R.pts.length - 12) continue; const st = R.steps[R.pts[j].step]; e = st.e; dir = st.dir; onR = true; const q = net.nearest(R.pts[j].x, R.pts[j].z, 15, R.pts[j].y); if (!q || q.e !== e) continue; s = dir === 1 ? q.s : e.len - q.s; }
       else { const a = Math.random() * 6.283, d = 330 + Math.random() * 620, q = net.nearest(pl.x + Math.cos(a) * d, pl.z + Math.sin(a) * d, 90, null, (e) => e.cls !== 'drive' && e.cls !== 'ramp'); if (!q) continue; e = q.e; dir = e.ow || Math.random() < 0.5 ? 1 : -1; s = dir === 1 ? q.s : e.len - q.s; }
-      if (e.works || e.shut || e.event || e.bridge || e.tunnel || e.decked || e.cross?.length || e.cls === 'drive' || e.cls === 'ramp' || e.spec.fast || e.keep?.length || !e.name || e.flag.some((f) => f)) continue; if (full && (e.cls === 'tram' || e.len > 420 || e.len < 60 || ![e.a, e.b].every((n) => n.arms.filter((a) => a.e.cls !== 'drive').length > 2 && !n.rnd))) continue;
+      if (e.works || e.shut || e.event || e.bridge || e.tunnel || e.decked || e.cross?.length || e.cls === 'drive' || e.cls === 'ramp' || e.spec.fast || e.keep?.length || e.spec.half < half /* a mentőnek mindig maradjon mellette átjáró */ || !e.name || e.flag.some((f) => f)) continue; if (full && (e.cls === 'tram' || e.len > 420 || e.len < 60 || ![e.a, e.b].every((n) => n.arms.filter((a) => a.e.cls !== 'drive').length > 2 && !n.rnd))) continue;
       const ta = dir === 1 ? e.ta : e.tb, tb = dir === 1 ? e.tb : e.ta; if (!full) { if (e.len - ta - tb < need + 66) continue; s = Math.min(Math.max(s, ta + 34), e.len - tb - need - 30); }
       const p = net.pose(e, dir, full ? e.len / 2 : s + need / 2, 0), d = Math.hypot(p.x - pl.x, p.z - pl.z); if (d < 270 || d > 1050 || this.list.some((v) => Math.hypot(v.x - p.x, v.z - p.z) < 260)) continue; if (d < 420 && this.traffic._seen(p.x, p.z, pl, 420)) continue;
       const T = pl.target; if (T && (T.e === e || Math.hypot(T.x - p.x, T.z - p.z) < 170)) continue; if (this.world.lots.some((l) => l.e === e || Math.hypot(l.zx - p.x, l.zz - p.z) < 90)) continue; const j = this.avoid && this.avoid(); if (j && Math.hypot(j.x - p.x, j.z - p.z) < 200) continue;
@@ -100,7 +100,7 @@ export class Events {
   spawn(pl) {
     const r = Math.random(), has = (k) => this.list.filter((v) => v.kind === k).length; let k = r < 0.36 ? 'sav' : r < 0.62 ? 'baleset' : r < 0.82 ? 'lezaras' : 'defekt'; if (has(k) > 1) k = 'defekt';
     if (k === 'lezaras') { const q = this._find(pl, 0, { full: true, route: 0.65 }); if (!q) return null; if (q.onR && pl.target) { const T = pl.target, R = this.traffic.route; q.e.shut = q; q.e.known = true; const alt = this.nav && this.nav.plan(pl, { e: T.e, s: T.s }, pl.h); q.e.shut = null; q.e.known = false; const left = R.len - (R.pts[this.traffic.routeI || 0] || R.pts[0]).d; if (!alt || alt.len > left + 700) return null; } return this.lezaras(q); }
-    const len = k === 'sav' ? 28 + Math.random() * 22 : k === 'baleset' ? 24 : 12, q = this._find(pl, len); return q && this[k](q, len);
+    const len = k === 'sav' ? 28 + Math.random() * 22 : k === 'baleset' ? 24 : 12, q = this._find(pl, len, { half: k === 'defekt' ? 3 : 3.6 }); return q && this[k](q, len);
   }
   update(dt, pl) {
     this.time += dt; for (let i = this.list.length - 1; i >= 0; i--) { const v = this.list[i], d = Math.hypot(v.x - pl.x, v.z - pl.z); v.d = d; if (d > LIFE) { this.remove(v); continue; } v.S.g.visible = d < 620; if (d < 320) v.S.update(dt, this.time); }

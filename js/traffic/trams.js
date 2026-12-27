@@ -84,7 +84,7 @@ export class Trams {
       if (t.near) for (let d = 1; d < 34 && d < gap; d += 3) {
         this._at(p, t.d + d, A);
         const hit = (o) => { const dx = A.x - o.x, dz = A.z - o.z, u = dx * o.ux + dz * o.uz, w = -dx * o.uz + dz * o.ux; return Math.abs(u) < o.hl + 0.8 && Math.abs(w) < o.hw + 1.0; };
-        if (hit(pl.obb)) { gap = Math.max(0, d - 2.5); why = 'player'; break; }
+        if (hit(pl.obb)) { gap = Math.max(0, d - 5.5) /* a mentőnek marad helye kikanyarodni */; why = 'player'; break; }
         if (cars.some((c) => Math.abs(c.x - A.x) < 9 && Math.abs(c.z - A.z) < 9 && hit(c.obb))) { gap = Math.max(0, d - 2.5); why = 'car'; break; }
       }
       if ((why === 'player' || why === 'car') && gap < 24) { t.bell -= dt; if (t.bell <= 0) { t.bell = why === 'player' ? 2.4 : 6; if (this.onBell) this.onBell(t.pos[0].x, t.pos[0].z); } }
