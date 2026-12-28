@@ -38,6 +38,13 @@ export function patch(mat, key, { vPars = '', vBegin = '', vMain = '', fPars = '
 
 export const M = {};
 
+// Közvetlen (utófeldolgozás nélküli) rajzolásnál a köd a színleképzés előtt keveredik a képhez: így pontosan olyan színű, mint az ég alja.
+{
+  const C = THREE.ShaderChunk, fog = C.fog_fragment;
+  C.fog_fragment = '#ifndef TONE_MAPPING\n' + fog + '\n#endif\n';
+  C.tonemapping_fragment = '#if defined( TONE_MAPPING ) && defined( USE_FOG )\n' + fog.replace('fogColor, fogFactor', 'sRGBTransferEOTF( vec4( fogColor, 1. ) ).rgb, fogFactor') + '\n#endif\n' + C.tonemapping_fragment;
+}
+
 /** Domború felületek és ablakmélység ki- vagy bekapcsolása (Alacsony minőségnél ki). */
 export function setDetail(on) { const d = M.static.defines; if (!!d.RELIEF === on) return; if (on) d.RELIEF = 1; else delete d.RELIEF; M.static.needsUpdate = true; }
 
@@ -90,7 +97,7 @@ export function initMaterials() {
       gPud = uWet*gGround*smoothstep(.5,.62,n1+(n2-.5)*.18);
       diffuseColor.rgb *= mix(1., .58, uWet*gGround);
       float up = smoothstep(.35,.75,vWN.y);
-      float cover = road>.5 ? smoothstep(.42,.6,n1*.55+n2*.45)*.72+.12 : .94;
+      float cover = road>.5 ? smoothstep(.42,.6,n1*.55+n2*.45)*.72+.12 : abs(gLay-50.)<.5 ? .22 : .94;
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86,.9,.95), uSnow*up*cover);`,
     normal: /* glsl */ `
       #ifdef RELIEF
@@ -117,13 +124,13 @@ export function initMaterials() {
         vec3 c = mix(vec3(1.,.72,.38), vec3(.85,.93,1.), step(.8,h2));
         totalEmissiveRadiance += c*on*gWin*uNight*(shop?.05+tx.rgb*.85:gLay>26.5 ? .12+tx.rgb*1.5 : vec3(.3+.6*h2));
       }
-      if (vSeed>90.) totalEmissiveRadiance += diffuseColor.rgb*(vSeed<100. ? vSeed-90. : (vSeed-100.)*uNight); // 90+: mindig világít, 100+: éjjel`,
+      if (vSeed>90.) totalEmissiveRadiance += diffuseColor.rgb*(vSeed<100. ? vec3(vSeed-90.) : (vSeed<101. ? vec3(1.,.85,.6) : vec3(1.))*(vSeed-100.)*uNight); // 90+: mindig világít, 100+: éjjel`,
   });
 
   // ── terep ──
   M.terrain = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'terrain', {
     vPars: 'attribute vec3 aMask; varying vec3 vM;\n', vMain: 'vM = aMask;\n',
-    fPars: 'varying vec3 vM; uniform sampler2D uGrass, uDirt;\n',
+    fPars: 'varying vec3 vM; uniform sampler2D uGrass, uDirt; uniform mediump sampler2DArray uLayers;\n',
     color: /* glsl */ `
       float n1 = texture2D(uNoise, vWPos.xz*.017).r, n2 = texture2D(uNoise, vWPos.xz*.16).r, n3 = texture2D(uNoise, vWPos.xz*.9).r;
       float dist = length(vWPos-cameraPosition), nr = 1.-smoothstep(18.,120.,dist);
@@ -142,6 +149,9 @@ export function initMaterials() {
       float slope = 1.-vWN.y;
       col = mix(col, vec3(.2,.18,.15)*(.7+.6*n2)*d1, smoothstep(.36,.6,slope));
       col = mix(col, vec3(.24,.215,.155)*(.8+.4*n2)*mix(vec3(1.),d1,nr*.6), vM.y);
+      // kövezett belvárosi tér: kockakő és nagyobb lapok foltokban, helyenként fű nélküli murva
+      float pv = smoothstep(.42,.6,vM.z+(n2-.5)*.22);
+      if (pv>.003) { vec3 p1 = texture(uLayers, vec3(vWPos.xz*.25, 32.)).rgb, p2 = texture(uLayers, vec3(vWPos.xz*.25, 11.)).rgb; vec2 pg = abs(fract(vWPos.xz/9.)-.5); float band = step(.455, max(pg.x,pg.y)); vec3 pc = mix(p1*vec3(.66,.645,.615), p2*vec3(.92,.89,.85), band)*(.84+.18*n1+.16*n2); col = mix(col, pc, pv); }
       col *= mix(1.,.72,uWet);
       col = mix(col, vec3(.86,.9,.95)*(.93+.1*n2), uSnow*(1.-smoothstep(.35,.6,slope))*(.88+.12*n1));
       diffuseColor.rgb = col;`,
@@ -157,6 +167,11 @@ export function initMaterials() {
       float fd = 1.-smoothstep(150.,900.,length(vWPos-cameraPosition))*.8;
       vec3 wn = normalize(vec3((a.xy+b.xy)*.32*fd, 1.));
       normal = normalize((viewMatrix*vec4(wn.x, wn.z, wn.y, 0.)).xyz);`,
+    // éjjel a part fényei függőleges, hullámzó csíkokban tükröződnek; a csillogás a nézett irányhoz tartozik, mert a lámpák messze vannak
+    emissive: /* glsl */ `
+      if (uNight>.01) { vec3 vd = normalize(vWPos-cameraPosition), rf = reflect(vd, normalize(vec3(wn.x*.35, 1., wn.y*.35))); float az = atan(rf.x,rf.z)*38.+wn.x*1.6, id = floor(az), h1 = fract(sin(id*12.9898)*43758.5453), h2 = fract(sin(id*78.233)*12543.123);
+        float lamp = smoothstep(.35,1.,h1)*exp(-pow((fract(az)-.5)*5.5,2.))*smoothstep(mix(.08,.34,h2),0.,rf.y)*(.65+.7*wn.y*step(0.,wn.y));
+        totalEmissiveRadiance += uNight*(vec3(.006,.01,.018)+mix(vec3(1.,.66,.32),vec3(.8,.88,1.),step(.72,h2))*lamp*.34*uCity*(1.-.5*uSnow)); }`,
   });
   U.uWN = { value: wn };
 

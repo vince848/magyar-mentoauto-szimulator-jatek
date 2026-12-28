@@ -31,11 +31,13 @@ export const BP_HOSPITALS = [
 ];
 /** Nevezetességek: [alak, hely, irány (fok, a hossztengely kelethez képest az óramutató szerint), nagyítás, egyéb]. */
 export const BP_LANDMARKS = [
-  ['parliament', at(47.50705, 19.04560), 92, 2.0], ['basilica', at(47.50085, 19.05390), 177, 1.5], ['castle', at(47.49620, 19.03960), 68, 2.3, { hill: true }], ['matyas', at(47.50195, 19.03430), 135, 1.0, { hill: true }],
-  ['citadella', at(47.48720, 19.04740), 155, 2.2, { hill: true }], ['heroes', at(47.51490, 19.07780), -41, 1.2], ['vajda', at(47.51580, 19.08260), 30, 1.4], ['station', at(47.50050, 19.08480), -6, 1.6], ['station', at(47.51100, 19.05800), -62, 1.4, { col: 0xd8b89a }],
-  ['arena', at(47.50220, 19.10640), 10, 1.5], ['tower', at(47.47610, 19.04930), 90, 1.4], ['lookout', at(47.51830, 18.95900), 0, 1, { hill: true }], ['tv', at(47.49150, 18.97870), 0, 1.5, { hill: true }],
+  ['parliament', at(47.50705, 19.04560), 92, 1], ['basilica', at(47.50085, 19.05390), 177, 1], ['castle', at(47.49620, 19.03960), 68, 1, { hill: true }], ['matyas', at(47.50195, 19.03430), 135, 1, { hill: true }], ['halasz', at(47.50215, 19.03495), 61, 1, { hill: true }],
+  ['citadella', at(47.48720, 19.04690), 30, 1, { hill: true }], ['heroes', at(47.51490, 19.07780), -41, 1], ['vajda', at(47.51580, 19.08260), 30, 1.2], ['station', at(47.50050, 19.08480), -6, 1], ['station', at(47.51100, 19.05800), -62, 1, { st: 'nyugati' }],
+  ['arena', at(47.50300, 19.09830), 10, 1], ['tower', at(47.47610, 19.04930), 90, 1], ['lookout', at(47.51830, 18.95900), 0, 1, { hill: true }], ['tv', at(47.49150, 18.97870), 0, 1.5, { hill: true }],
 ];
 export const BP_BRIDGES = [[/lánchíd/i, 'lanchid'], [/^Erzsébet híd/, 'erzsebet'], [/^Szabadság híd/, 'szabadsag'], [/^Margit híd/, 'margit'], [/^Petőfi híd/, 'petofi'], [/^Árpád híd/, 'arpad'], [/^Rákóczi híd/, 'rakoczi']];
+/** Nagy kövezett terek, amelyeket a területadat parknak mutat: [hely, sugár]. */
+export const BP_PLAZAS = [[at(47.51490, 19.07780), 72], [at(47.50690, 19.04730), 60], [at(47.50035, 19.08390), 95], [at(47.51080, 19.05740), 85]];
 /** Városrészek a térkép feliratához: [név, hely, fontosság]. */
 export const BP_PLACES = [
   ['Belváros', 47.4950, 19.0560, 1], ['Lipótváros', 47.5040, 19.0510, 2], ['Terézváros', 47.5060, 19.0640, 2], ['Erzsébetváros', 47.5010, 19.0730, 2], ['Józsefváros', 47.4900, 19.0790, 1], ['Ferencváros', 47.4760, 19.0850, 1], ['Budai Vár', 47.4990, 19.0370, 2], ['Víziváros', 47.5075, 19.0350, 2],

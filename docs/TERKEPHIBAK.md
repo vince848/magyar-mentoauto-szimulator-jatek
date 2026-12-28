@@ -137,3 +137,14 @@ A legsúlyosabb maradék helyek (méret@x,z, út vagy csomópont száma):
 - Sín az út szélénél: a pálya a kereszteződés előtt fokozatosan éri el az út szintjét; a 40 cm-nél nagyobb hirtelen lépések száma 80-ról 46-ra csökkent. A burkolatok közti keskeny résekben a sín folytonos.
 - Véletlen baleset, útépítés és lerobbant autó csak olyan útra kerül, ahol mellette elfér a mentő (korábban a keskeny szervizutakat teljesen elzárhatta).
 - Forgalom: a sor már a mentő érkezése előtt folyosót nyit; a mögötte jövők távolságot tartanak, és hátratolatnak, ha a mentő beszorult; a villamos távolabb áll meg előtte.
+
+### Az egész játék átnézése
+
+- Duna-part: a rakpart fogazott széle helyett sima, valódi partfal (`js/world/rakpart.js`); a Városligeti-tóban van víz.
+- Nevezetességek valódi méretben és helyen, részletesen (`js/world/nevezetes.js`): Parlament, Bazilika, Vár, Mátyás-templom, Halászbástya, Citadella és Szabadság-szobor, Vajdahunyad vára, Hősök tere, Keleti, Nyugati, Puskás Aréna, MOL Campus. Éjjel díszkivilágítást kapnak.
+- Burkolt terek (Hősök tere, Kossuth tér, Keleti, Nyugati), fák nélkül a burkolaton.
+- A Dunán álló hajók hajónak néznek ki (korábban házként úsztak a vízen).
+- Zsákutcák végén az úttestre lógó kisebb házak arrébb kerültek. Néhány nagy belvárosi ház sarka még legfeljebb 2,5 méterre a járda, illetve az út széle fölé ér.
+- Hóban a lombos fák kopaszok, a fű nem lóg ki a hóból, a kék fény nem égeti ki a képet; éjjel a part fényei tükröződnek a Dunán.
+- A járókelők nem mennek át egymáson és a baleseti helyszínen: megállnak nézni vagy visszafordulnak.
+- Köd: a távoli táj színe pontosan az ég aljáéval egyezik.

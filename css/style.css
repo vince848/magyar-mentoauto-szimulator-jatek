@@ -158,6 +158,9 @@ kbd { font: 600 12px/18px var(--f); min-width: 20px; padding: 0 5px; text-align:
 #load.done { opacity: 0; pointer-events: none; } #load h2 { font-size: 32px; font-weight: 800; } #load p { color: var(--dim); min-height: 21px; }
 .bar { width: min(320px, 70vw); height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .14); overflow: hidden; } .bar i { display: block; height: 100%; width: 3%; background: var(--yellow); transition: width .25s; }
 
+/* keskeny ablakban a kapcsolók felirata nem fér ki: marad az ikon és a billentyű */
+@media (max-width: 1240px) { .sw { width: 58px; } .sw > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-height: 860px) and (min-width: 901px) { .sheet { gap: 12px; padding-top: 14px; padding-bottom: 14px; } .sheet h1 { font-size: 36px; } .star { width: 54px; height: 54px; } .opts { gap: 7px; } .seg button { min-height: 36px; } .cta.big { padding: 10px 22px 10px 16px; } .cta.big b { font-size: 22px; } .keys { font-size: 14px; gap: 4px 18px; } }
 @media (pointer: coarse) { #touch { display: flex; } kbd, .keys { display: none !important; } }
 @media (max-width: 900px), (max-height: 520px) {
   #job { width: 200px; padding: 8px 11px; } #job h2 { font-size: 17px; } #job p, #job .row { font-size: 13px; } #job .row { margin-top: 4px; } #job .row b { font-size: 15px; } #job .rk { font-size: 13px; margin-top: 4px; } #job .timer { padding-bottom: 5px; margin-bottom: 5px; } #job .timer span { font-size: 13px; } #job .timer b { font-size: 26px; }

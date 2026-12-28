@@ -48,6 +48,7 @@ export function scatterTrees(world, tile, density) {
   const blocked = (x, z, rad) => { const hit = (o) => (circleOBB(x, z, rad, o) ? true : undefined); return world.solids.query(x - rad, z - rad, x + rad, z + rad, hit) || lots.some((l) => circleOBB(x, z, Math.min(rad, 1.5), l)) || world.padHash.query(x - 1, z - 1, x + 1, z + 1, (o) => (circleOBB(x, z, 0.9, o) ? true : undefined)); };
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = x0 + (i + r()) * C, z = z0 + (j + r()) * C, roll = r();
+    if (geo.plaza && geo.plaza(x, z) > 0.05) continue; // kövezett nagy tér
     let p = geo.forestAt(x, z) * density, kind = -1;
     const urban = world.isCity(x, z) || tile.town;
     let park = geo.parkAt ? geo.parkAt(x, z) : 0;

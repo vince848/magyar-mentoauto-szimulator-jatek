@@ -86,8 +86,8 @@ export class Ambulance {
     // a környezetre vetülő kék fény
     this.pl = [new THREE.PointLight(0x2a62ff, 0, 75, 1.35), new THREE.PointLight(0x2a62ff, 0, 75, 1.35)];
     this.pl[0].position.set(1.6, 4.0, 1.4); this.pl[1].position.set(-1.6, 4.0, 1.4); this.root.add(...this.pl);
-    this.spot = new THREE.SpotLight(0xfff1d8, 0, 110, 0.56, 0.75, 0.4); this.spot.position.set(0, 1.0, 2.9);
-    this.spot.target.position.set(0, -0.9, 22); this.root.add(this.spot, this.spot.target);
+    this.spot = new THREE.SpotLight(0xfff1d8, 0, 110, 0.56, 0.85, 0.95); this.spot.position.set(0, 1.0, 2.9);
+    this.spot.target.position.set(0, -1.6, 22); this.root.add(this.spot, this.spot.target);
     void scene;
   }
 
@@ -146,8 +146,8 @@ export class Ambulance {
     this.flash = on;
     this.blue.set(on[0], on[1], this.beacons ? 0.12 : 0.01);
     for (const h of this.halos) h.m.material.opacity = on[h.grp] * lerp(0.75, 0.62, s.night) * day;
-    for (let i = 0; i < 2; i++) this.pl[i].intensity = on[i] * lerp(9, 110, s.night);
-    this.spot.intensity = this.head ? lerp(5, 46, s.night) : 0;
+    for (let i = 0; i < 2; i++) this.pl[i].intensity = on[i] * lerp(8, 62, s.night) * (1 - 0.6 * U.uSnow.value); // a hó sokkal többet ver vissza
+    this.spot.intensity = this.head ? lerp(12, 112, s.night) : 0;
     for (const h of this.headHalos) h.material.opacity = this.head ? lerp(0.35, 0.8, s.night) : 0;
     this._indicator(dt, s); this.lamps.set(this.head ? 1 : 0, s.brake ? 1 : 0, this.blink && this.ind < 0 ? 1.6 : 0, this.blink && this.ind > 0 ? 1.6 : 0);
     if (this.cockpit) this.inside.update(dt, { steer: s.steer, w: s.w, tunnel: s.tunnel, flash: on[0] + on[1], lamp: s.lamp });

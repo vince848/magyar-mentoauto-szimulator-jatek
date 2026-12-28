@@ -25,6 +25,7 @@ import { Signals } from './signals.js';
 import { TramTracks, Drape } from './villamos.js';
 import { RoadFaults } from './uthiba.js';
 import { Islands } from './sziget.js';
+import { emitQuay } from './rakpart.js';
 import { worksMaterial } from '../traffic/works.js';
 import { RoadSigns } from './signs.js';
 import { M, U } from './materials.js';
@@ -208,6 +209,7 @@ export class World {
     let park = 0; for (const [px, pz, pr] of PARKS) park = Math.max(park, 1 - smoothstep(pr - 4, pr + 10, Math.hypot(x - px, z - pz)));
     if (x > -240 && d < 640 && rd < 200) { r = lerp(0.25, 0.1, park); gg = lerp(0.24, 0.215, park); b = lerp(0.205, 0.05, park); } // belvárosi udvarok, közte zöld parkok
     else if (park) { r = lerp(r, 0.1, park); gg = lerp(gg, 0.215, park); }
+    out[5] = x > -240 && d < 640 && rd < 200 ? 0.95 * (1 - park) : 0;
     out[0] = r; out[1] = gg; out[2] = b;
     let near = 60;
     this._townPts.query(x, z, x, z, (t) => { near = Math.min(near, Math.hypot(x - t.x, z - t.z) - 90); });
@@ -227,7 +229,7 @@ export class World {
       const dx = (H[gj * NX + Math.min(NX - 1, gi + 1)] - H[gj * NX + Math.max(0, gi - 1)]) / (2 * c), dz = (H[Math.min(NZ - 1, gj + 1) * NX + gi] - H[Math.max(0, gj - 1) * NX + gi]) / (2 * c), l = Math.hypot(dx, 1, dz);
       Nn[k * 3] = -dx / l; Nn[k * 3 + 1] = 1 / l; Nn[k * 3 + 2] = -dz / l;
       this._vertexLook(x, z, q, o);
-      C[k * 3] = o[0]; C[k * 3 + 1] = o[1]; C[k * 3 + 2] = o[2]; K[k * 3] = o[3]; K[k * 3 + 1] = o[4];
+      C[k * 3] = o[0]; C[k * 3 + 1] = o[1]; C[k * 3 + 2] = o[2]; K[k * 3] = o[3]; K[k * 3 + 1] = o[4]; K[k * 3 + 2] = o[5] || 0;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(Nn, 3));
@@ -263,7 +265,7 @@ export class World {
   /** Távoli domborzat a valódi térképhez: 160 méteres rács, a közeli csempék alá süllyesztve. */
   _farReal() {
     const g = this.geo, c = 160, nx = Math.floor((WORLD.maxX - WORLD.minX) / c), nz = Math.floor((WORLD.maxZ - WORLD.minZ) / c), P = [], C = [], K = [], I = [], o = [], w = g.tw;
-    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = WORLD.minX + i * c, z = WORLD.minZ + j * c; let m = Infinity; for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) { const p = clamp(i * 4 + a, 0, g.tw - 1), q = clamp(j * 4 + b, 0, g.th - 1); m = Math.min(m, g.T[q * w + p]); } if (m < 2) m = -4; g.look(x, z, -1, o); P.push(x, m - 6, z); C.push(o[0], o[1], o[2]); K.push(o[3], 0, 0); }
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = WORLD.minX + i * c, z = WORLD.minZ + j * c; let m = Infinity; for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) { const p = clamp(i * 4 + a, 0, g.tw - 1), q = clamp(j * 4 + b, 0, g.th - 1); m = Math.min(m, g.T[q * w + p]); } if (m < 2) m = -4; else for (let b = -160; m > 5 && b <= 160; b += 32) for (let a = -160; a <= 160; a += 32) if (g.shoreAt(x + a, z + b) < -6) { m = 5; break; } /* kis tó: a durva domborzat a víz alatt marad */ g.look(x, z, -1, o); P.push(x, m - 6, z); C.push(o[0], o[1], o[2]); K.push(o[3], 0, 0); }
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i; I.push(a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2); }
     const f = new THREE.BufferGeometry(); f.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); f.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); f.setAttribute('aMask', new THREE.Float32BufferAttribute(K, 3)); f.setIndex(new THREE.Uint32BufferAttribute(I, 1)); f.computeVertexNormals(); this.scene.add(new THREE.Mesh(f, M.terrain));
   }
@@ -286,6 +288,7 @@ export class World {
       for (const n of [e.a, e.b]) if (!n.done) { n.done = true; put(n.x, n.z, (q) => q.nodes.push(n)); this.roadSigns.node(n); if (n.signal) LN.push(n); }
       if (++k % 6 === 0) yield;
     }
+    t.items.push((gb) => emitQuay(gb, this, t));
     if (this.islands) { // villamospálya, szigetek; a szélükön bója vagy szalagkorlát: ezeken nem lehet áthajtani
       const T = this.islands.tile(t.ix, t.iz); for (const o of T.polys) t.items.push((gb) => this.islands.emit(gb, o, (x, z) => geo.groundAt(x, z), (x, z) => net.roadClear(x, z, 0.1) && !this.islands.at(x, z))); for (const { k: kind, P } of T.lines) { if (kind) t.items.push((gb) => this.islands.emitRail(gb, P)); for (let i = 0; i < P.length - 1; i++) { const [a, ya, b] = P[i], [c, yc, d] = P[i + 1], l = Math.hypot(c - a, d - b); if (l > 0.05) this.barrier((a + c) / 2, (b + d) / 2, Math.max(0.31, l / 2), 0.07, (c - a) / l, (d - b) / l, (ya + yc) / 2, 'rail'); } } yield;
     }
@@ -376,7 +379,7 @@ export class World {
     let park = !!this.geo.parkAt && this.geo.parkAt(x, z) > 0; for (const [px, pz, pr] of PARKS) if (Math.hypot(x - px, z - pz) < pr) park = true; if (!park && (D < 1720 || t.town) && this.net.isClear(x, z, 9) === false) return false; if (!park && x > -260 && D < 680) return false; // a települések útszéli gyepe nyírott
     const hit = (o) => (circleOBB(x, z, 0.6, o) ? true : undefined); if (this.solids.query(x - 0.6, z - 0.6, x + 0.6, z + 0.6, hit) || this.padHash.query(x - 0.6, z - 0.6, x + 0.6, z + 0.6, hit)) return false;
     for (const o of this.lotAreas) if (Math.abs(o.x - x) < 60 && Math.abs(o.z - z) < 60 && circleOBB(x, z, 0.5, o)) return false;
-    const q = Math.round((z - WORLD.minZ) / WORLD.cell) * NX + Math.round((x - WORLD.minX) / WORLD.cell), o = this._look || (this._look = []); this._vertexLook(x, z, q, o); if (o[3] > 0.55 || o[4] > 0.4) return false;
+    const q = Math.round((z - WORLD.minZ) / WORLD.cell) * NX + Math.round((x - WORLD.minX) / WORLD.cell), o = this._look || (this._look = []); this._vertexLook(x, z, q, o); if (o[3] > 0.55 || o[4] > 0.4 || o[5] > 0.3) return false;
     const urban = D < 1750 || t.town; c.y = y; c.h = urban ? 0.3 + 0.12 * noise2(x / 9, z / 9) : 0.42 + 0.4 * noise2(x / 13, z / 13); c.w = urban ? 0.5 : 0.85; const v = 0.6 + 0.22 * noise2(x / 5 + 9, z / 5); c.c = [(o[0] / 0.078) * v, (o[1] / 0.108) * v, (o[2] / 0.033) * v]; return true;
   }
 
@@ -512,6 +515,7 @@ export class World {
     if (this.tram && out.type !== 'road') { const h = this.tram.top(x, z, y); if (h !== null) { out.y = Math.max(h, t); out.type = 'road'; return out; } }
     // vasúti pályatest: ágyazat, talpfák, hídpálya
     if (rl && Math.abs(rl.y - y) < 3) { out.y = Math.max(t, rl.y - 0.1); return out; }
+    if (geo.quay) { const e = geo.shoreAt(x, z); if (e > -1.1 && e < 13.5 && geo.quay(x, z)) { const h = geo.deckTop(x, z); if (h !== null && h > t && h - y < 1.5) { out.y = h + 0.05; return out; } } }
     if (t < -0.6) { out.type = 'water'; }
     return out;
   }

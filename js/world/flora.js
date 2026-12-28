@@ -48,12 +48,22 @@ export async function loadFlora(base = 'img/') {
 const UNI = { uEye: { value: new THREE.Vector3() }, uR: { value: 70 }, uGR: { value: 30 } };
 const FADE = 'if (uFade>0.) { vec2 fo = cB.xz, fd = uFB-uFA; float ft = clamp(dot(fo-uFA,fd)/max(dot(fd,fd),.01),-.1,.9); shr = smoothstep(1.8,4.4,length(fo-uFA-fd*ft)); }\n';
 const V_PARS = 'uniform float uFade, uR, uGR, uTime; uniform vec2 uFA, uFB; uniform vec3 uEye; varying vec2 vQ; varying float vF; varying vec3 vWN; varying vec3 vTint;\n';
-const F_PARS = 'uniform sampler2D uFlora; uniform float uSnow, uWet; varying vec2 vQ; varying float vF; varying vec3 vWN; varying vec3 vTint;\n';
+const F_PARS = `uniform sampler2D uFlora; uniform float uSnow, uWet, uNight, uCity; varying vec2 vQ; varying float vF; varying vec3 vWN; varying vec3 vTint;
+// Télen a lombos fák kopaszok: közel a levélcsomók helyén gallyak látszanak, távol áttetsző ágkorona; a fenyő, a tuja és a bokor marad.
+float twig(vec2 p) { float s = p.x<.5 ? 0. : .5, x = p.x-.5+.05*sin(p.y*8.+vTint.r*40.), a = abs(x), d = a-.02*(1.2-p.y); d = min(d, max(abs(fract(p.y*4.5-a*4.+s)-.5)/6.-.008*(1.2-a), a-.5*(1.05-p.y))); d = min(d, max(abs(fract(p.y*11.+a*9.+s)-.5)/15.-.0045, a-.44*(1.05-p.y))); return clamp(.5-d/max(fwidth(p.x)+fwidth(p.y),.002),0.,1.); }
+float bare(inout vec4 fl) {
+  if (uSnow<.3) return 0.; vec2 c = floor(vQ*4.), p = fract(vQ*4.); float k = c.x+c.y*4.; p.y = 1.-p.y;
+  if (k<2.5) { fl.a = twig(p); fl.rgb = vec3(.3,.26,.23); return 1.; }
+  if (k<7.5 || k==9. || k==13. || k==15.) return 0.;
+  float m = smoothstep(.2,.36,p.y), l = dot(fl.rgb,vec3(.3,.6,.1)); fl.rgb = mix(fl.rgb, vec3(.2,.18,.165)+l*.45, m); return m;
+}
+`;
 // a kissé elmosott minta nyugodtabb képet ad menet közben, mint a tűéles
-const ALPHA = 'vec4 fl = texture2D(uFlora, vQ, BIAS); float al = fl.a-(1.-vF)*1.02; al = clamp((al-.5)/max(fwidth(al),.002)+.5,0.,1.);\n';
-const LOOK = 'fl.rgb *= vTint; fl.rgb = mix(vec3(dot(fl.rgb,vec3(.3,.6,.1))), fl.rgb, .68)*vec3(1.02,.94,1.); fl.rgb = mix(fl.rgb, vec3(.86,.9,.95), uSnow*smoothstep(-.1,.7,vWN.y)*.8); fl.rgb *= mix(1.,.72,uWet);\n';
+const ALPHA = 'vec4 fl = texture2D(uFlora, vQ, BIAS); float br = bare(fl), al = fl.a-(1.-vF)*1.02; al = clamp((al-.5)/max(fwidth(al),.002)+.5,0.,1.); if (br>0. && vQ.y>=.5) al *= mix(1.,clamp(.2+fl.r*.9,.22,.62),br);\n';
+const LOOK = 'fl.rgb *= vTint; fl.rgb = mix(vec3(dot(fl.rgb,vec3(.3,.6,.1))), fl.rgb, .68)*vec3(1.02,.94,1.); fl.rgb = mix(fl.rgb, vec3(.86,.9,.95), uSnow*smoothstep(-.1,.7,vWN.y)*mix(.8,.34,br)); fl.rgb *= mix(1.,.72,uWet);\n';
 // a lomb áteresztő: a nap felőli és az ellenfényes oldal is világos marad
-const SOFT = '#if NUM_DIR_LIGHTS > 0\n normal = normalize(normal+directionalLights[0].direction*.3); totalEmissiveRadiance += diffuseColor.rgb*directionalLights[0].color*pow(max(dot(normalize(vViewPosition),-directionalLights[0].direction),0.),3.)*.12;\n#endif\n';
+// éjjel a közvilágítás alulról, melegen világítja meg a lombot
+const SOFT = 'totalEmissiveRadiance += diffuseColor.rgb*vec3(1.,.78,.5)*uNight*mix(.05,.42,uCity)*(.75-.35*vWN.y);\n#if NUM_DIR_LIGHTS > 0\n normal = normalize(normal+directionalLights[0].direction*.3); totalEmissiveRadiance += diffuseColor.rgb*directionalLights[0].color*pow(max(dot(normalize(vViewPosition),-directionalLights[0].direction),0.),3.)*.12;\n#endif\n';
 
 function shader(mat, key, vertex, fragment) {
   mat.onBeforeCompile = (s) => { Object.assign(s.uniforms, U, UNI); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + V_PARS); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + F_PARS); vertex(s); fragment(s); };
@@ -64,7 +74,7 @@ const swap = (s, stage, at, text) => { s[stage] = s[stage].replace(`#include <${
 // a lombon belüli árnyékfoltok enyhítve: különben apró, vibráló pettyek lennének
 const SHADE = THREE.ShaderChunk.lights_fragment_begin.replace(/\? (getShadow\( directionalShadowMap.*\)) : 1\.0;/, '? mix(.45, 1., $1) : 1.0;');
 const leafFrag = (bias) => (s) => { swap(s, 'fragmentShader', 'lights_fragment_begin', SHADE); swap(s, 'fragmentShader', 'color_fragment', ALPHA.replace('BIAS', bias) + 'if (al<.03) discard;\n' + LOOK + 'diffuseColor = vec4(fl.rgb, al);\n'); put(s, 'fragmentShader', 'normal_fragment_begin', 'normal = normalize(vNormal);\n' + SOFT); };
-const depthFrag = (s) => put(s, 'fragmentShader', 'map_fragment', 'diffuseColor.a = texture2D(uFlora, vQ).a; if (vF<.02) discard;\n');
+const depthFrag = (s) => put(s, 'fragmentShader', 'map_fragment', 'vec4 fd = texture2D(uFlora, vQ); float bd = bare(fd); if (vF<.02) discard; if (bd>.5 && vQ.y>=.5 && fract(dot(floor(gl_FragCoord.xy),vec2(.5,.25)))>.45) discard; diffuseColor.a = fd.a;\n');
 
 /** Részletes fa: összehúzódik, ha a kamera és a kocsi közé esne; a koronája alig láthatóan ring. */
 const nearVert = (depth) => (s) => {
@@ -113,7 +123,7 @@ export class Flora {
       for (const t of this.world.tilesNear(x, z, R)) for (const w of t.list || []) { const dx = w.x - x, dz = w.z - z; if (dx * dx + dz * dz > R * R) continue; const m = this.near[w.k], i = n[w.k]; if (i >= m.instanceMatrix.count) continue; n[w.k]++; o.position.set(w.x, w.y, w.z); o.rotation.set(0, w.r, 0); o.scale.set(w.s, w.s * w.hk, w.s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, Flora.tint(w, this.col)); }
       this.near.forEach((m, k) => { m.count = n[k]; m.visible = n[k] > 0; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; m.updateMatrixWorld(); });
     }
-    if (this.grassOn) this._grassUpdate(x, z);
+    if (this.grassOn && U.uSnow.value < 0.5) this._grassUpdate(x, z); else if (this.gm) { this.gm.visible = false; this.gAt = null; } // a füvet betakarja a hó
   }
 
   // ───────── fűcsomók a kamera körül ─────────

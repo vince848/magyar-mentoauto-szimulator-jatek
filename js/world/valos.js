@@ -57,7 +57,7 @@ export class RealHouses {
     const k = (iz - c.j) * CHUNK + ix - c.i, ox = WORLD.minX + ix * TILE, oz = WORLD.minZ + iz * TILE; for (let b = c.first[k]; b < c.first[k + 1]; b++) { const h = this._make(c, b, ox, oz); if (!h) continue; out.push(h); if (!h.off) this.world.solids.insert(h, h.x - h.r, h.z - h.r, h.x + h.r, h.z + h.r); } return out;
   }
   _make(c, i, ox, oz) {
-    const [R, F] = c.rings(i, ox, oz), P = c.P, kind = P.k[i] & 15, o = R[0]; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const p of o) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+    const [R, F] = c.rings(i, ox, oz), P = c.P, kind = P.k[i] & 15, o = R[0]; if (!P.m[i] && kind !== CANOPY) this._offRoad(R, F[0].includes(PARTY) ? 420 : 1600); let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const p of o) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
     const hit = (q) => { if (x1 < q.x - q.r || x0 > q.x + q.r || z1 < q.z - q.r || z0 > q.z + q.r) return false; const ins = (x, z) => { const dx = x - q.x, dz = z - q.z; return Math.abs(dx * q.ux + dz * q.uz) < q.hl - 0.5 && Math.abs(-dx * q.uz + dz * q.ux) < q.hw - 0.5; }; for (let a = 0; a < o.length; a++) { const p = o[a], w = o[(a + 1) % o.length], n = Math.ceil(Math.hypot(w[0] - p[0], w[1] - p[1]) / 3); for (let t = 0; t < n; t++) if (ins(lerp(p[0], w[0], t / n), lerp(p[1], w[1], t / n))) return true; } return !!circlePoly(q.x, q.z, 0.1, [o]); };
     if (this.reserved.some(hit)) return null;
     const tram = this.world.net.tram; if (tram && areaR(o) < 700) for (let a = 0; a < o.length; a++) { const p = o[a], w = o[(a + 1) % o.length], n = Math.ceil(Math.hypot(w[0] - p[0], w[1] - p[1]) / 2.5) || 1; for (let j = 0; j < n; j++) if (tram.nearest(lerp(p[0], w[0], j / n), lerp(p[1], w[1], j / n), 0.95)) return null; } // a sínen álló bódé, tető elmarad
@@ -68,9 +68,20 @@ export class RealHouses {
     Object.assign(h, { t: 'valos', R, F, kind, roof: P.k[i] >> 4, fl: f & 63, brick: !!(f & 64), part: !!(f & 128), H: P.h[i] / 2, m, rh: P.r[i] / 4, wc: P.w[i], tc: P.c[i], area, seed: sd * 50, sd }); if (m > 2.5 || kind === CANOPY) h.off = true; // áthajtható, alatta el lehet férni
     return h;
   }
+  /** A kisebb ház, amelynek a sarka az úttestre lógna (többnyire zsákutca végén), arrébb kerül annyival, hogy a járda is elférjen. */
+  _offRoad(R, max) {
+    const o = R[0], hash = this.world.net.hash; if (Math.abs(areaR(o)) > max) return; let mx = 0, mz = 0;
+    for (let round = 0; round < 3; round++) {
+      let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, deep = 0.15, nx = 0, nz = 0; for (const p of o) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+      const S = new Set(); hash.query(x0, z0, x1, z1, (q) => { const { e, i } = q; if (!e.flag[i] && !e.flag[i + 1] && !e.tunnel && !e.bridge && Math.max(e.X[i], e.X[i + 1]) + e.spec.half > x0 && Math.min(e.X[i], e.X[i + 1]) - e.spec.half < x1 && Math.max(e.Z[i], e.Z[i + 1]) + e.spec.half > z0 && Math.min(e.Z[i], e.Z[i + 1]) - e.spec.half < z1) S.add(q); }); if (!S.size) return;
+      for (let a = 0; a < o.length; a++) { const p = o[a], w = o[(a + 1) % o.length], n = Math.max(1, Math.ceil(Math.hypot(w[0] - p[0], w[1] - p[1]) / 1.5)); for (let k = 0; k < n; k++) { const x = lerp(p[0], w[0], k / n), z = lerp(p[1], w[1], k / n); for (const { e, i } of S) { const ax = e.X[i], az = e.Z[i], dx = e.X[i + 1] - ax, dz = e.Z[i + 1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), qx = x - ax - dx * t, qz = z - az - dz * t, d = Math.hypot(qx, qz), g = e.spec.half - d; if (g > deep && d > 0.05) { deep = g; nx = qx / d; nz = qz / d; } } } }
+      if (!nx && !nz) return; const m = deep + (round ? 0.1 : 1.3); mx += nx * m; mz += nz * m; if (Math.hypot(mx, mz) > 5.5) return; for (const r of R) for (const p of r) { p[0] += nx * m; p[1] += nz * m; }
+    }
+  }
   /** Padlószint és udvar: a terep elkészülte után, egyszer. */
   plan(b) {
     const { geo, net } = this.world; let lo = 1e9, hi = -1e9, front = null, fl = 0; b.R[0].forEach((p, i) => { const q = b.R[0][(i + 1) % b.R[0].length], l = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.round(l / 12)); for (let k = 0; k < n; k++) { const h = geo.groundAt(lerp(p[0], q[0], k / n), lerp(p[1], q[1], k / n)); lo = Math.min(lo, h); hi = Math.max(hi, h); } if (b.F[0][i] === STREET && l > fl) { fl = l; front = i; } });
+    if (b.area > 90 && geo.quay && geo.quay(b.x, b.z) && geo.shoreAt(b.x, b.z) < -4 && geo.groundAt(b.x, b.z) < -1) { b.ship = true; b.y = b.lo = 0; b.front = null; return; } // állóhajó a Dunán
     const small = b.kind === HOUSE || b.kind === SHED || (b.kind === FLATS && b.fl < 4); let at = -1e9; if (front !== null) { const p = b.R[0][front], q = b.R[0][(front + 1) % b.R[0].length]; for (const k of [0.1, 0.5, 0.9]) at = Math.max(at, geo.groundAt(lerp(p[0], q[0], k), lerp(p[1], q[1], k))); }
     b.lo = lo - 0.8; b.low = b.R.map((r) => r.map((p, i) => { const q = r[(i + 1) % r.length]; return Math.min(geo.groundAt(p[0], p[1]), geo.groundAt(q[0], q[1])); })); b.y = small ? Math.max(front !== null ? hi - 1.5 : hi - 0.9, at + 0.12, lo + (b.kind === SHED ? 0.08 : 0.3)) : front !== null ? clamp(at + 0.06, hi - 3.2, hi + 0.05) : Math.min(hi + 0.05, lo + 2.4); b.front = front; if (b.kind === SHED || b.kind === HALL || b.kind === CANOPY) b.y = Math.max(lo + 0.08, Math.min(b.y, hi + 0.05)); if (front === null || (b.kind !== HOUSE && !(b.kind === FLATS && b.fl < 4)) || b.area > 420) return;
     // udvar az utca felé: kerítés a telek széléig, járda, kocsibeálló
@@ -141,7 +152,7 @@ function stack(gb, x, z, y0, y1, ux, uz, w = 0.5, d = 0.35, lay = L.BRICKS, col 
 
 /** Egy valódi ház. gb: mindig látható rész (a finom menetben elnyelő), fine: közeli részletek. */
 export function emitReal(gb, fine, b) {
-  const far = typeof gb.count === 'number', k = b.kind; if (b.yard) emitYard(gb, fine, b.yard); if (k === CANOPY) return far && canopy(gb, b); if (k === TOWER && b.m === 0 && b.area < 400) return far && tower(gb, b);
+  const far = typeof gb.count === 'number', k = b.kind; if (b.ship) return far && ship(gb, b); if (b.yard) emitYard(gb, fine, b.yard); if (k === CANOPY) return far && canopy(gb, b); if (k === TOWER && b.m === 0 && b.area < 400) return far && tower(gb, b);
   const p = new Pen(gb, b.x, b.z, b.y, 0, 1, b.seed), q = new Pen(fine, b.x, b.z, b.y, 0, 1, b.seed), hex = wallHex(b), col = C(hex), one = (ri, i) => { const r = b.R[ri], a = r[i], c = r[(i + 1) % r.length]; return [[a[0] - b.x, a[1] - b.z], [c[0] - b.x, c[1] - b.z], Math.hypot(c[0] - a[0], c[1] - a[1])]; };
   // szerkezet: földszint (g), emeletmagasság (fh), homlokzat módja
   const flatR = b.roof === FLAT, small = k === HOUSE || k === SHED || (k === FLATS && b.fl < 4 && b.area < 900); let g, fh, up = b.fl - 1, lay, mode = 'kep'; const r1 = (b.sd * 13.7) % 1, r2 = (b.sd * 57.3) % 1;
@@ -197,6 +208,20 @@ function hallWall(b, p, q, A, B, len, F, main, top, col, far, r1) {
 function canopy(gb, b) {
   const h = b.H || clamp(2.6 + Math.sqrt(b.area) * 0.13, 2.7, 5.4), y = b.y + h, col = C(wallHex(b)); if (b.area < 6) return; b.R.forEach((r) => r.forEach((a, i) => { const c = r[(i + 1) % r.length]; gb.quad([a[0], y - 0.35, a[1]], [c[0], y - 0.35, c[1]], [c[0], y, c[1]], [a[0], y, a[1]], L.PLAIN, col); })); flatRoof(gb, b.R, y, L.GRAVEL, C(0xc9c9c6)); flatRoof({ tri: (a, c, d, l, k, u) => gb.tri(a, d, c, l, k, [u[0], u[2], u[1]], 0, [0, -1, 0]) }, b.R, y - 0.35, L.PLAIN, C(0xe4e4e0));
   const n = Math.max(1, Math.round(b.hl / 5)); for (let k = 0; k <= n; k++) for (const s of b.hw > 2.2 ? [-1, 1] : [0]) { const u = lerp(-b.hl + 0.5, b.hl - 0.5, k / n), v = s * (b.hw - 0.6), x = b.x + b.ux * u - b.uz * v, z = b.z + b.uz * u + b.ux * v; if (circlePoly(x, z, 0.01, b.R)) gb.box(x, b.lo, z, 0.1, 0.1, y - 0.3, b.ux, b.uz, L.PLAIN, C(0x9aa1a5)); }
+}
+/** Állóhajó (étterem-, szálló- és rendezvényhajó): sötét hajótest, fehér fedélzetek, végigfutó ablaksor, korlát. A kontúr a valódi alaprajz. */
+function ship(gb, b) {
+  const hull = C(pick([0x1f2f45, 0x23282d, 0x2f4a3c, 0x5a2326], b.sd * 7.7)), white = C(0xf3f1ea), n = clamp(Math.round((b.H || b.fl * 3) / 3), 1, 3);
+  // a fedélzetek a hossztengely mentén és keresztben is beljebb húzódnak
+  const at = (v, du, dv) => { const x = v[0] - b.x, z = v[1] - b.z, s = x * b.ux + z * b.uz, t = -x * b.uz + z * b.ux, S = s * Math.max(0.2, 1 - du / b.hl), T = t * Math.max(0.2, 1 - dv / b.hw); return [b.x + S * b.ux - T * b.uz, b.z + S * b.uz + T * b.ux]; }, ring = (du, dv) => b.R[0].map((v) => at(v, du, dv));
+  const band = (r0, r1, y0, y1, lay, col, win) => r0.forEach((a, i) => { const j = (i + 1) % r0.length, c = r0[j], d = r1[j], e = r1[i], l = Math.hypot(c[0] - a[0], c[1] - a[1]); if (l < 0.02) return; const m = win ? Math.max(1, Math.round(l / 3.2)) / 4 : l / 4; gb.quad([a[0], y0, a[1]], [c[0], y0, c[1]], [d[0], y1, d[1]], [e[0], y1, e[1]], lay, col, [0, win ? 0.02 : 0, m, win ? 0.23 : (y1 - y0) / 4], win ? b.seed : 0); });
+  const O = ring(0, 0), lap = (r, y, lay, col) => flatRoof(gb, [r], y, lay, col);
+  band(ring(1.1, 0.5), O, -0.6, 1.25, L.PLAIN, hull); band(O, O, 1.25, 1.5, L.PLAIN, white); lap(O, 1.5, L.WOOD, C(0xb99a74));
+  let y = 1.5; for (let k = 0; k < n; k++) { const du = 2.4 + k * 4.5, dv = 0.7 + k * 0.7, W = ring(du, dv), P = ring(du - 0.9, dv - 0.5); band(W, W, y, y + 0.55, L.PLAIN, white); band(W, W, y + 0.55, y + 2.15, L.GLASS, WHITE, true); band(W, W, y + 2.15, y + 2.6, L.PLAIN, white); band(P, P, y + 2.6, y + 2.78, L.PLAIN, white); lap(P, y + 2.78, L.PLAIN, C(0xdfe0dc)); y += 2.78; }
+  const rail = (r, y0) => r.forEach((a, i) => { const c = r[(i + 1) % r.length], l = Math.hypot(c[0] - a[0], c[1] - a[1]), m = Math.max(1, Math.round(l / 2.2)); if (l < 0.3) return; for (const h of [0.55, 1.05]) gb.beam([a[0], y0 + h, a[1]], [c[0], y0 + h, c[1]], 0.025, white); for (let j = 0; j < m; j++) gb.beam([lerp(a[0], c[0], j / m), y0, lerp(a[1], c[1], j / m)], [lerp(a[0], c[0], j / m), y0 + 1.05, lerp(a[1], c[1], j / m)], 0.03, white); });
+  rail(ring(0.25, 0.15), 1.5); rail(ring(2.4 + (n - 1) * 4.5 - 0.6, 0.7 + (n - 1) * 0.7 - 0.3), y);
+  // kormányállás és árboc
+  const w = b.hl * 0.45, x = b.x + b.ux * w, z = b.z + b.uz * w, hw = Math.min(1.9, b.hw * 0.4); gb.box(x, y, z, 1.7, hw, y + 0.9, b.ux, b.uz, L.PLAIN, white); gb.box(x, y + 0.9, z, 1.65, hw - 0.05, y + 1.85, b.ux, b.uz, L.PLAIN, C(0x1b2329)); gb.box(x, y + 1.85, z, 2, hw + 0.25, y + 2.05, b.ux, b.uz, L.PLAIN, white); gb.cyl(x, y + 2.05, z, 0.06, 0.04, y + 5.2, 6, L.PLAIN, white);
 }
 /** Víztorony, siló, kémény, torony. */
 function tower(gb, b) {

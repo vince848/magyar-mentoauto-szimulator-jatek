@@ -120,7 +120,7 @@ class Game {
   setOption(k, v) {
     this.opt[k] = v; this.audio.click(); try { localStorage.setItem(STORE, JSON.stringify(this.opt)); } catch { /* nincs tárhely */ }
     if (k === 'quality') { this.applyQuality(); this.resize(); }
-    if (k === 'time' || k === 'weather') { this.weather.set(this.opt.time, this.opt.weather); if (k === 'time') this.autoLights(); if (this.state === 'play' && k === 'weather' && v === 'eso' && !this.amb.wiper) this.hud.toast('Kapcsold be az ablaktörlőt (R)'); }
+    if (k === 'time' || k === 'weather') { this.weather.set(this.opt.time, this.opt.weather); if (k === 'time') this.autoLights(); if (this.state === 'play' && k === 'weather' && (v === 'eso' || v === 'ho') && !this.amb.wiper) this.hud.toast('Kapcsold be az ablaktörlőt (R)'); }
     if (k === 'scope') { if ((v === 'budapest') !== BP) { this.hud.toast('Másik térkép betöltése…'); chooseMap(v === 'budapest' ? 'budapest' : 'orszag'); return; } this.missions.scope = v; }
     this.hud.syncOptions(this.opt);
   }
@@ -182,7 +182,7 @@ class Game {
     switch (a) {
       case 'garage': return this.openGarage(!this.garage);
       case 'enter': if (play && m.state === 'done') { this.action('toBase'); return true; } return false;
-      case 'start': audio.start(); audio.pause(false); if (audio.ctx) this.voice.attach(audio.ctx, audio.master); if (!this.playing) { this.playing = true; this.rig.snap(this.drive); if (this.opt.weather === 'eso') amb.wiper = 1; } this.to('play'); return true;
+      case 'start': audio.start(); audio.pause(false); if (audio.ctx) this.voice.attach(audio.ctx, audio.master); if (!this.playing) { this.playing = true; this.rig.snap(this.drive); if (this.opt.weather === 'eso' || this.opt.weather === 'ho') amb.wiper = 1; } this.to('play'); return true;
       case 'menu': if (!this.playing) return false; this.to(this.state === 'pause' || this.state === 'map' ? 'play' : 'pause'); return true;
       case 'map': if (!this.playing) return false; this.to(this.state === 'map' ? 'play' : 'map'); return true;
       case 'mute': audio.mute(!audio.muted); this.nav.muted = audio.muted; return true;
@@ -312,7 +312,7 @@ class Game {
   _street(dt) {
     const d = this.drive, w = this.weather.cur, j = this.missions.job, Z = (this._clearZ ||= []); Z.length = 0; if (j && j.x !== undefined) Z.push({ x: j.x, z: j.z, r: 34 }, { x: j.px ?? j.x, z: j.pz ?? j.z, r: 30 });
     const A = this.missions.actors; if (A) Z.push({ x: A.x, z: A.z, r: 34 }); for (const v of this.traffic.events.list) Z.push({ x: v.x, z: v.z, r: 30 });
-    this.parked.update(dt, d.x, d.z, Z, this.q.parked); this.walkers.update(dt, d, this.weather.night, Math.max(w.rain, w.flakes * 0.6));
+    this.parked.update(dt, d.x, d.z, Z, this.q.parked); this.walkers.update(dt, d, this.weather.night, Math.max(w.rain, w.flakes * 0.6), A || (j && j.sited !== undefined && j.px !== undefined ? { x: j.px, z: j.pz } : null));
   }
   _visual(dt) {
     const { drive: d, amb, weather: w } = this, c = w.cur; U.uTime.value += dt; U.uFade.value = this.cockpit ? 0 : 1; U.uFA.value.set(this.camera.position.x, this.camera.position.z); U.uFB.value.set(d.x, d.z);

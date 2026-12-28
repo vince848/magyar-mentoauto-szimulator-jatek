@@ -2,7 +2,7 @@
 import { TILE } from '../config.js';
 import { WORLD } from './mapdata.js';
 import { NX, NZ, segDist } from './geography.js';
-import { BpData, words } from './bpadat.js';
+import { BpData, BP_PLAZAS, words } from './bpadat.js';
 import { SpatialHash, clamp, lerp, smoothstep, noise2 } from '../core/utils.js';
 
 const { minX, minZ, maxX, maxZ, cell } = WORLD, TC = TILE / cell, BX = Math.ceil((NX - 1) / TC), BZ = Math.ceil((NZ - 1) / TC);
@@ -15,7 +15,7 @@ export class BpGeo {
     const d = words(P.h), T = (this.T = new Float32Array(d.length)), w = this.tw, R = new Int32Array(w); for (let j = 0; j < this.th; j++) for (let i = 0, x = 0; i < w; i++) { R[i] += d[j * w + i]; x += R[i]; T[j * w + i] = x / 10; }
     this.S = new Int8Array(P.shore.buffer); this.land = P.land; this.kind = this._smooth(P.kind); this.fuel = meta.fuel;
     this.height = new Float32Array(NX * NZ); this.road = new Uint8Array(NX * NZ); this.ready = new Uint8Array(BX * BZ); this.extra = new SpatialHash(80); this.net = null; this.stamp = 0; this.bx = BX; this.water = -0.6;
-    this._W = new Float32Array(TC * TC); this._Y = new Float32Array(TC * TC); this._E = new Float32Array(TC * TC); this._C = new Float32Array(TC * TC);
+    this._W = new Float32Array(TC * TC); this._Y = new Float32Array(TC * TC); this._E = new Float32Array(TC * TC); this._C = new Float32Array(TC * TC); this._D = new Float32Array(TC * TC);
   }
   /** A sűrű belváros szélén (rakpart, terek mellett) a kilógó mezők a szomszédos beépítést követik. */
   _smooth(K) {
@@ -27,13 +27,21 @@ export class BpGeo {
   /** Előjeles távolság a vízparttól (legfeljebb 63 m-ig pontos). */
   shoreAt(x, z) { const s = this._bil(this.S, this.sw, this.sh, 20, x, z) / 2; return s > 58 ? 400 : s; }
   /** A természetes felszín: a vízpart mellett a mederbe hajlik. */
-  naturalAt(x, z) { const h = Math.max(5.9, this._bil(this.T, this.tw, this.th, 40, x, z)), e = this.shoreAt(x, z); return e >= 15 ? h : lerp(-7, h, smoothstep(-26, 15, e)); }
+  naturalAt(x, z) { const h = Math.max(5.9, this._bil(this.T, this.tw, this.th, 40, x, z)), e = this.shoreAt(x, z); return e >= 15 ? h : this.quay(x, z) ? lerp(-7, h, smoothstep(1, 5, e)) : lerp(-7, h, smoothstep(-26, 15, e)); }
+  /** Kiépített, köves rakpart van-e itt? A belső Duna-szakasz mindkét partja és a Margit-sziget ilyen. */
+quay(x, z) { return z > -4700 && z < 4200 && x > -2000 && x < 2700 && !(x > 1500 && z < 1000); }
+  /** Kövezett nagy tér (Hősök tere, Kossuth tér): 0..1. */
+  plaza(x, z) { let m = 0; for (const [[a, b], r] of BP_PLAZAS) { const d = Math.hypot(x - a, z - b); if (d < r) m = Math.max(m, 1 - smoothstep(r - 10, r, d)); } return m; }
+  /** A víztől a szárazföld felé mutató egységvektor. */
+  shoreDir(x, z) { const a = this._bil(this.S, this.sw, this.sh, 20, x + 9, z) - this._bil(this.S, this.sw, this.sh, 20, x - 9, z), b = this._bil(this.S, this.sw, this.sh, 20, x, z + 9) - this._bil(this.S, this.sw, this.sh, 20, x, z - 9), l = Math.hypot(a, b); return l > 1 ? [a / l, b / l] : null; }
+  /** A rakpart kövezett sávjának magassága a part menti pontnál, vagy null. */
+  deckTop(x, z) { const e = this.shoreAt(x, z), g = this.shoreDir(x, z); if (!g || e > 30) return null; const d = Math.max(0, 13.5 - e); return this.heightAt(x + g[0] * d, z + g[1] * d); }
   landAt(x, z) { const i = clamp(Math.round((x - minX) / 40), 0, this.lw - 1), j = clamp(Math.round((z - minZ) / 40), 0, this.lh - 1); return this.land[j * this.lw + i]; }
   /** A területfajta aránya a pont körül (0..1), sima átmenettel. */
   share(k, x, z) { const fx = clamp((x - minX) / 40, 0, this.lw - 1.001), fz = clamp((z - minZ) / 40, 0, this.lh - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, q = j * this.lw + i, L = this.land, w = this.lw; return ((L[q] === k ? 1 - u : 0) + (L[q + 1] === k ? u : 0)) * (1 - v) + ((L[q + w] === k ? 1 - u : 0) + (L[q + w + 1] === k ? u : 0)) * v; }
   kindAt(x, z) { const i = clamp(Math.floor((x - minX) / 80), 0, this.kw - 1), j = clamp(Math.floor((z - minZ) / 80), 0, this.kh - 1); return this.kind[j * this.kw + i]; }
-  forestAt(x, z) { return this.shoreAt(x, z) < 12 ? 0 : 0.72 * this.share(2, x, z); }
-  parkAt(x, z) { return this.landAt(x, z) === 3 ? 0.75 : 0; }
+  forestAt(x, z) { return this.shoreAt(x, z) < 12 || this.plaza(x, z) ? 0 : 0.72 * this.share(2, x, z); }
+  parkAt(x, z) { return this.plaza(x, z) ? 0 : this.landAt(x, z) === 3 ? 0.75 : 0; }
   borderDist(x, z) { return Math.min(x - minX, maxX - x, z - minZ, maxZ - z) - 90; }
 
   /** A pont körüli rácscella csúcsainak elkészítése. */
@@ -47,13 +55,13 @@ export class BpGeo {
 
   /** Egy csempe magasságai: a természetes felszín hozzáigazítása az utakhoz, csomópontokhoz és telkekhez. */
   _make(a, b) {
-    this.ready[b * BX + a] = 1; const net = this.net, i0 = a * TC, j0 = b * TC, ni = a === BX - 1 ? NX - i0 : TC, nj = b === BZ - 1 ? NZ - j0 : TC, N = TC, { _W: W, _Y: Y, _E: E, _C: C } = this; if (ni > N || nj > N) { this._edge(i0, j0, ni, nj); }
-    W.fill(0); Y.fill(0); E.fill(1e9); C.fill(1e9); const x0 = minX + i0 * cell, z0 = minZ + j0 * cell, x1 = x0 + (N - 1) * cell, z1 = z0 + (N - 1) * cell, s0 = ++this.stamp;
+    this.ready[b * BX + a] = 1; const net = this.net, i0 = a * TC, j0 = b * TC, ni = a === BX - 1 ? NX - i0 : TC, nj = b === BZ - 1 ? NZ - j0 : TC, N = TC, { _W: W, _Y: Y, _E: E, _C: C, _D: O } = this; if (ni > N || nj > N) { this._edge(i0, j0, ni, nj); }
+    W.fill(0); Y.fill(0); E.fill(1e9); C.fill(1e9); O.fill(1e9); const x0 = minX + i0 * cell, z0 = minZ + j0 * cell, x1 = x0 + (N - 1) * cell, z1 = z0 + (N - 1) * cell, s0 = ++this.stamp;
     const strip = (ax, az, ay, bx, bz, by, flat, core, deck = false) => { // deck: hídpálya; a terepet nem emeli meg, csak nem engedi a pálya fölé nőni
       const m = flat + REACH, p0 = Math.max(0, Math.ceil((Math.min(ax, bx) - m - x0) / cell)), p1 = Math.min(N - 1, Math.floor((Math.max(ax, bx) + m - x0) / cell)), q0 = Math.max(0, Math.ceil((Math.min(az, bz) - m - z0) / cell)), q1 = Math.min(N - 1, Math.floor((Math.max(az, bz) + m - z0) / cell)), dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
       for (let j = q0; j <= q1; j++) for (let i = p0; i <= p1; i++) {
         const px = x0 + i * cell - ax, pz = z0 + j * cell - az; let t = (px * dx + pz * dz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = px - dx * t, ez = pz - dz * t, d = Math.sqrt(ex * ex + ez * ez), e = d - flat; if (e > REACH) continue;
-        const k = j * N + i, w0 = 1 / ((d + 1.5) * (d + 1.5)), w = w0 * w0, y = ay + (by - ay) * t; if (!deck) { W[k] += w; Y[k] += w * y; if (e < E[k]) E[k] = e; } const D = Math.max(0, d - core); if (D < 13.4) { const c = y - 0.57 + 0.25 / (1 - D / 14.2); if (c < C[k]) C[k] = c; }
+        const k = j * N + i, w0 = 1 / ((d + 1.5) * (d + 1.5)), w = w0 * w0, y = ay + (by - ay) * t; if (!deck) { W[k] += w; Y[k] += w * y; if (e < E[k]) E[k] = e; } const D = Math.max(0, d - core); if (!deck && D < O[k]) O[k] = D; if (D < 13.4) { const c = y - 0.57 + 0.25 / (1 - D / 14.2); if (c < C[k]) C[k] = c; }
       }
     };
     net.hash.query(x0 - 95, z0 - 95, x1 + 95, z1 + 95, (o) => {
@@ -63,7 +71,7 @@ export class BpGeo {
     this.extra.query(x0 - 95, z0 - 95, x1 + 95, z1 + 95, (o) => { if (o.st === s0) return; o.st = s0; strip(o.ax, o.az, o.ay, o.bx, o.bz, o.by, o.flat, o.core); });
     for (let j = 0; j < Math.min(N, nj); j++) for (let i = 0; i < Math.min(N, ni); i++) {
       const k = j * N + i, q = (j0 + j) * NX + i0 + i, h = this.naturalAt(x0 + i * cell, z0 + j * cell), e = E[k]; this.road[q] = e > 250 ? 250 : Math.max(0, e); let y = h;
-      if (e < REACH) { const g = Y[k] / W[k] - 0.32; y = e <= 0 ? g : lerp(g, h, smoothstep(0, clamp(Math.abs(h - g) * 1.9, 12, REACH), e)); } if (C[k] < y) y = C[k]; this.height[q] = y;
+      if (e < REACH) { const g = Y[k] / W[k] - 0.32; y = e <= 0 ? g : lerp(g, h, smoothstep(0, clamp(Math.abs(h - g) * 1.9, 12, REACH), e)); } if (h < 5 && y > h && (O[k] > 3.5 || this.shoreAt(x0 + i * cell, z0 + j * cell) < 3.5) && this.quay(x0 + i * cell, z0 + j * cell)) y = h; if (C[k] < y) y = C[k]; this.height[q] = y; // a kiépített partnál az út nem tölti fel a medret
     }
   }
   /** A világ legszélső rácssora. */
@@ -75,8 +83,10 @@ export class BpGeo {
   look(x, z, q, out) {
     const n = noise2(x / 60, z / 60), sh = this.shoreAt(x, z), fo = this.share(2, x, z), gr = this.share(3, x, z), cr = this.share(4, x, z), k = this.kindAt(x, z), T = (r, g, b, t) => { out[0] = lerp(out[0], r, t); out[1] = lerp(out[1], g, t); out[2] = lerp(out[2], b, t); };
     out[0] = 0.125 + n * 0.06; out[1] = 0.2 + n * 0.05; out[2] = 0.055;
-    if (k === KIND.INNER || k === KIND.CITY || k === KIND.WORKS) T(0.25, 0.24, 0.205, k === KIND.CITY ? 0.55 : k === KIND.WORKS ? 0.4 : 0.85); T(0.1, 0.215, 0.05, gr); T(0.085, 0.125, 0.04, smoothstep(0.3, 0.8, fo));
-    out[3] = smoothstep(0.55, 0.95, cr) * smoothstep(20, 50, sh) * smoothstep(8, 22, q >= 0 ? this.road[q] : 250); out[4] = 1 - smoothstep(2, 16, sh); if (out[4] > 0 && (k || this._quay(x, z))) { T(0.3, 0.285, 0.25, out[4]); out[4] = 0; } // kőpartok a városban
+    if (k === KIND.INNER || k === KIND.CITY || k === KIND.WORKS) T(0.25, 0.24, 0.205, k === KIND.CITY ? 0.55 : k === KIND.WORKS ? 0.4 : 0.85); out[5] = (k === KIND.INNER ? 1 : 0) * (1 - Math.min(1, gr * 1.6)) * (1 - Math.min(1, fo * 1.6)); // a belvárosi terek és udvarok kövezettek
+    T(0.1, 0.215, 0.05, gr); T(0.085, 0.125, 0.04, smoothstep(0.3, 0.8, fo));
+    out[3] = smoothstep(0.55, 0.95, cr) * smoothstep(20, 50, sh) * smoothstep(8, 22, q >= 0 ? this.road[q] : 250); out[4] = 1 - smoothstep(2, 16, sh); if (out[4] > 0 && (k || this._quay(x, z))) { if (!this.quay(x, z)) out[4] = 1 - smoothstep(-6, 0, sh); T(0.3, 0.285, 0.25, out[4]); if (this.quay(x, z)) out[5] = Math.max(out[5], out[4]); out[4] = 0; } // kőpartok a városban
+    const pz = this.plaza(x, z); if (pz) { out[3] = 0; out[5] = Math.max(out[5], pz); }
   }
 }
 export { segDist };

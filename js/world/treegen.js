@@ -45,7 +45,7 @@ class Plant {
     let [nx, ny, nz] = nr; let l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; const k = up[0] * nx + up[1] * ny + up[2] * nz; let ax = up[0] - nx * k, ay = up[1] - ny * k, az = up[2] - nz * k; l = Math.hypot(ax, ay, az); if (l < 1e-3) { ax = 1; ay = az = 0; l = 1; } ax /= l; ay /= l; az /= l;
     const sx = ay * nz - az * ny, sy = az * nx - ax * nz, sz = ax * ny - ay * nx, q = [];
     for (const [a, b] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) {
-      const x = p[0] + (sx * a + ax * b) * size, y = p[1] + (sy * a + ay * b) * size, z = p[2] + (sz * a + az * b) * size; let vx = (x - m[0]) * 0.8 + (x - c[0]) * 0.45, vy = (y - m[1]) * 0.8 + (y - c[1]) * 0.35 + lit, vz = (z - m[2]) * 0.8 + (z - c[2]) * 0.45; const vl = Math.hypot(vx, vy, vz) || 1;
+      const x = p[0] + (sx * a + ax * b) * size, y = p[1] + (sy * a + ay * b) * size, z = p[2] + (sz * a + az * b) * size; let vx = (x - m[0]) * 0.55 + (x - c[0]) * 0.5, vy = (y - m[1]) * 0.55 + (y - c[1]) * 0.42 + lit, vz = (z - m[2]) * 0.55 + (z - c[2]) * 0.5; const vl = Math.hypot(vx, vy, vz) || 1;
       const g = 1 + 0.12 * b; q.push(this.vert(x, y, z, vx / vl, vy / vl, vz / vl, cell, a + 0.5, b + 0.5, [tint[0] * g, tint[1] * g, tint[2] * g]));
     }
     this.i.push(q[0], q[1], q[2], q[0], q[2], q[3]);
@@ -96,7 +96,7 @@ export function growTree(sp) {
       // a lapok a lombgömb héján ülnek; egy részük kifelé néz (zárt felület), a többi keresztben áll (tagolt szél)
       const u = 1 - (2 * (i + 0.5)) / sp.cards, w = Math.sqrt(1 - u * u), b = i * G + o.a, v = [w * Math.cos(b) * 0.8 + (od[0] / ol) * 0.5, u * 0.8 + (od[1] / ol) * 0.4 + 0.1, w * Math.sin(b) * 0.8 + (od[2] / ol) * 0.5], size = sp.card * (lr / sp.lr) * R(0.8, 1.15), p = [m[0] + v[0] * lr * 0.62, m[1] + v[1] * lr * 0.62 - (sp.droop || 0) * 0.35, m[2] + v[2] * lr * 0.62];
       const nr = i % 5 < 3 ? [v[0] + R(-0.45, 0.45), v[1] + R(-0.45, 0.45) + 0.12, v[2] + R(-0.45, 0.45)] : [R(-1, 1), R(-0.45, 0.45), R(-1, 1)], up = [v[0] * 0.5 + R(-0.5, 0.5), (sp.droop ? -0.5 : 0.75) + R(-0.3, 0.3), v[2] * 0.5 + R(-0.5, 0.5)];
-      const ex = [(p[0] - cx) / rh, (p[1] - cy) / rv, (p[2] - cz) / rh], out = clamp(Math.hypot(...ex), 0, 1.15), ao = clamp(0.47 + 0.34 * out * out + 0.25 * v[1] + 0.12 * ex[1] + (i % 5 < 3 ? 0 : -0.07), 0.2, 1.3) * o.g * R(0.9, 1.1), warm = 1 + 0.16 * clamp(v[1] + ex[1] * 0.4, -0.5, 1);
+      const ex = [(p[0] - cx) / rh, (p[1] - cy) / rv, (p[2] - cz) / rh], out = clamp(Math.hypot(...ex), 0, 1.15), ao = clamp(0.56 + 0.34 * out * out + 0.16 * v[1] + 0.16 * ex[1] + (i % 5 < 3 ? 0 : -0.07), 0.2, 1.3) * o.g * R(0.9, 1.1), warm = 1 + 0.16 * clamp(v[1] + ex[1] * 0.4, -0.5, 1);
       T.leaf(p, nr, up, size, sp.leaf, [sp.tint[0] * ao * warm * R(0.96, 1.06), sp.tint[1] * ao, sp.tint[2] * ao * R(0.9, 1.02) / warm], m, [cx, cy, cz]);
     }
   }

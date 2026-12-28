@@ -45,7 +45,7 @@ export class Walkers {
   }
   /** Hányan legyenek kint; k: 0..1 napszak és időjárás szerint. */
   set(max) { this.max = max; }
-  _lat(w) { const W = walkOn(w.e.spec, w.side); return w.e.spec.half + (W > 3.8 ? 2.45 : W > 3 ? 2.62 : 2.42) + (w.dir > 0 ? 0.32 : 0) * (W > 3 ? 1 : 0.2) + w.dl; }
+  _lat(w) { const W = walkOn(w.e.spec, w.side); return w.e.spec.half + (W > 3.8 ? 2.45 : W > 3 ? 2.62 : 2.42) + (w.dir > 0 ? 0.62 : 0) * (W > 3 ? 1 : 0.35) + w.dl; }
   _spawn(px, pz, near) {
     const { net } = this.world;
     for (let k = 0; k < 6; k++) {
@@ -53,14 +53,15 @@ export class Walkers {
       const q = net.nearest(x, z, 26, null, (e) => e.spec.walk > 2 && !e.tunnel); if (!q || q.flag || q.s < q.e.ta + 4 || q.s > q.e.len - q.e.tb - 4) continue;
       const out = this.world.geo.kindAt ? this.world.geo.kindAt(q.x ?? x, q.z ?? z) : 2; if (out > 2 && Math.random() < 0.6) continue; // kertvárosban kevesebben járnak
       const v = Math.floor(Math.random() * WHO.length), W = WHO[v], w = { v, e: q.e, s: q.s, side: q.e.spec.wl > 2 && Math.random() < 0.5 ? -1 : 1, dir: Math.random() < 0.5 ? 1 : -1, dl: (Math.random() - 0.5) * 0.12, sp: W.old ? 0.8 + Math.random() * 0.2 : 1.1 + Math.random() * 0.45, stand: Math.random() < (W.pose ? 0.45 : 0.1) ? 4 + Math.random() * 14 : 0, ph: Math.random() * 6.28, am: 0, top: TC[Math.floor(Math.random() * TC.length)], pant: PC[Math.floor(Math.random() * PC.length)], k: (W.female ? 0.94 : 1) * (0.95 + Math.random() * 0.09), hd: 0, off: 0, x: 0, y: 0, z: 0 };
-      this._at(w); if (near ? false : Math.hypot(w.x - px, w.z - pz) < 85) continue; if (this._hit(w) || net.onRoad(w.x, w.z, w.y, 0.25)) continue; w.hd = this._head(w); this.list.push(w); return true;
+      this._at(w); if (near ? false : Math.hypot(w.x - px, w.z - pz) < 85) continue; if (this._hit(w) || net.onRoad(w.x, w.z, w.y, 0.25) || this.list.some((o) => Math.hypot(o.x - w.x, o.z - w.z) < 2.6)) continue; w.hd = this._head(w); this.list.push(w); return true;
     }
     return false;
   }
   _hit(w) { const hit = (o) => (!o.off && circleOBB(w.x, w.z, 0.22, o) ? true : undefined), f = (g) => g.query(w.x - 0.3, w.z - 0.3, w.x + 0.3, w.z + 0.3, hit); return f(this.world.solids) || f(this.world.treeSolids) || f(this.world.barriers); }
   _at(w) { const p = this.world.net.pose(w.e, 1, w.s, w.side * (this._lat(w) + w.off), this.p); w.x = p.x; w.z = p.z; w.y = p.y + (this.world.inGap(w.e, w.s, w.side) ? 0.02 : 0.165); w.tx = p.tx; w.tz = p.tz; }
   _head(w) { return Math.atan2(w.tx * w.dir, w.tz * w.dir); }
-  update(dt, pl, night, rain) {
+  /** scene: a sérült helye, ahol senki sem sétál át; a járókelők megállnak nézni, vagy visszafordulnak. */
+  update(dt, pl, night, rain, scene = null) {
     this.busy = clamp((1 - night * 0.72) * (1 - rain * 0.55), 0.1, 1); const want = Math.round(this.max * this.busy), L = this.list;
     if (Math.hypot(pl.x - (this.lx ?? 1e9), pl.z - (this.lz ?? 0)) > 120) { this.primed = false; L.length = 0; } this.lx = pl.x; this.lz = pl.z;
     if (!this.primed && want) { this.primed = true; for (let i = 0; i < want * 2 && L.length < want; i++) this._spawn(pl.x, pl.z, true); }
@@ -69,11 +70,19 @@ export class Walkers {
     for (let i = L.length - 1; i >= 0; i--) {
       const w = L[i], dx = w.x - pl.x, dz = w.z - pl.z, d = Math.hypot(dx, dz); if (d > FAR) { L.splice(i, 1); continue; }
       const fw = dx * sh + dz * ch, lt = dx * ch - dz * sh, danger = d < 26 && fw > -3.6 && fw < 4 + v * 1.1 && Math.abs(lt) < 1.9 && v > 1.5; let sp = w.stand > 0 ? 0 : w.sp;
+      let watch = false; if (scene) { // bámészkodók a helyszín szélén
+        const gx = scene.x - w.x, gz = scene.z - w.z, g = Math.hypot(gx, gz); if (g < 6.5 && d > 45) { L.splice(i, 1); continue; }
+        if (g < 9) { if (gx * w.tx * w.dir + gz * w.tz * w.dir > 0) { if (!w.seen) { w.seen = true; if (Math.random() < 0.55) w.stand = 10 + Math.random() * 25; } if (w.stand <= 0) w.dir = -w.dir; } watch = w.stand > 0; } else if (g > 20) w.seen = false;
+      }
       if (w.stand > 0) w.stand -= dt; if (danger) { w.flee = 0.9; w.fd = lt > 0 === w.tx * ch - w.tz * sh > 0 ? 1 : -1; }
-      if (w.flee > 0) { w.flee -= dt; sp = 2.6; w.off = damp(w.off, 0.45, 5, dt); if (w.fd) w.dir = w.dir; } else w.off = damp(w.off, 0, 1.2, dt);
+      if (w.flee > 0) { w.flee -= dt; sp = 2.6; w.off = damp(w.off, 0.45, 5, dt); if (w.fd) w.dir = w.dir; } else {
+        // senki sem megy át a másikon: a lassabb mögött felzárkózva jön, a szembejövőt kikerüli
+        let to = 0; for (const o of L) { if (o === w || o.e !== w.e || o.side !== w.side) continue; const g = (o.s - w.s) * w.dir; if (g < -0.6 || g > 2.4) continue; const la = this._lat(o) + o.off - this._lat(w) - w.off; if (Math.abs(la) > 0.62) continue; if (o.dir === w.dir && o.stand <= 0) { if (g > 0 && g < 1.5) sp = Math.min(sp, o.sp * (g < 0.9 ? 0.55 : 0.95)); } else if (sp > 0) to = la > 0 || (la === 0 && w.dir < 0) ? -0.5 : 0.4; }
+        w.off = damp(w.off, to, to ? 4 : 1.2, dt);
+      }
       w.s += w.dir * sp * dt; const lo = w.e.ta + 1.5, hi = w.e.len - w.e.tb - 1.5; if (w.s < lo) { w.s = lo; w.dir = 1; } if (w.s > hi) { w.s = hi; w.dir = -1; }
       this._at(w); if (sp > 0 && this.world.net.onRoad(w.x, w.z, w.y, 0.2)) { w.s -= w.dir * sp * dt; if (w.flee > 0) w.stand = 0.3; else w.dir = -w.dir; this._at(w); } const k = d < 7 ? circleOBB(w.x, w.z, 0.4, pl.obb) : null; if (k) { w.x += k.nx * k.depth; w.z += k.nz * k.depth; }
-      let hd = this._head(w); if (w.stand > 0) hd += w.side * -1.2; w.hd += clamp(wrapAngle(hd - w.hd), -4.2 * dt, 4.2 * dt); w.am = damp(w.am, sp > 0 ? 0.62 + sp * 0.24 : 0, 6, dt); w.ph = (w.ph + (sp * dt * 6.283) / (1.16 + sp * 0.2)) % 6.2832;
+      let hd = this._head(w); if (watch) hd = Math.atan2(scene.x - w.x, scene.z - w.z); else if (w.stand > 0) hd += w.side * -1.2; w.hd += clamp(wrapAngle(hd - w.hd), -4.2 * dt, 4.2 * dt); w.am = damp(w.am, sp > 0 ? 0.62 + sp * 0.24 : 0, 6, dt); w.ph = (w.ph + (sp * dt * 6.283) / (1.16 + sp * 0.2)) % 6.2832;
     }
   }
   draw(cam, all) {
