@@ -13,11 +13,11 @@ export const L = {
   ECL_A: 12, ECL_B: 13, BRICK: 14, MODERN: 15, PANEL: 16, GLASS: 17, HOUSE: 18, SHOP_A: 19, SHOP_B: 20, HOSPITAL: 21, GARAGE: 22,
   TILE: 23, SLATE: 24, GRAVEL: 25, PLAIN: 26,
   WIN: 27, PLASTER: 28, ROCK: 29, WOOD: 30, BRICKS: 31, PAVER: 32, TILEG: 33, SOLAR: 34, HEDGE: 35, POOL: 36, LOUVER: 37, ONE: 38, ONE2: 39, RAMP: 40, HALF: 41,
-  SHOP_X: 42, SIGN: 48, UTCA: 50, ONE3: 51, HALF3: 52, RAMP2: 53, AVENUE6: 54, HIBA: 55, // SHOP_X: hat további üzletréteg, SIGN: két cégtáblaréteg
+  SHOP_X: 42, SIGN: 48, UTCA: 50, ONE3: 51, HALF3: 52, RAMP2: 53, AVENUE6: 54, HIBA: 55, SIN: 56, // SHOP_X: hat további üzletréteg, SIGN: két cégtáblaréteg
 };
 /** Az i. üzletmező rétege; rétegenként kettő van egymás mellett. */
 export const shopLayer = (i) => (i < 4 ? L.SHOP_A + (i >> 1) : L.SHOP_X + (i >> 1) - 2);
-const SIZE = 512, COUNT = 56;
+const SIZE = 512, COUNT = 57;
 /** A WIN réteg 4×4 mezője: nyílászárók. */
 export const W = { DOUBLE: 0, SINGLE: 1, FRENCH: 2, PANO: 3, DARK: 4, DOOR: 5, DOORM: 6, GARAGE: 7, GARAGED: 8, CHURCH: 9, ROSE: 10, BROWN: 11, TALL: 12, CLOCK: 13, SLIDE: 14, GATE: 15 };
 
@@ -283,6 +283,13 @@ export function buildLayers() {
   put(L.GRAVEL, (g, r) => { g.fillStyle = '#8e8c87'; g.fillRect(0, 0, SIZE, SIZE); speckle(g, r, 12000, 0.3, 60, 200, 4); });
   put(L.PLAIN, (g, r) => { g.fillStyle = '#f2f2f2'; g.fillRect(0, 0, SIZE, SIZE); speckle(g, r, 2500, 0.05, 60, 255, 4); });
 
+  // vasúti pálya felülnézete: 3,5 m széles, 3,6 m hosszú; zúzottkő, hat betonalj, két sínszál
+  put(L.SIN, (g, r) => {
+    const X = SIZE / 3.5, Y = SIZE / 3.6; g.fillStyle = '#857d72'; g.fillRect(0, 0, SIZE, SIZE); for (let i = 0; i < 16000; i++) { const v = r.int(-46, 44), a = r() * SIZE, b = r() * SIZE, q = r.range(3, 9); g.fillStyle = `rgb(${128 + v},${119 + v},${108 + v})`; g.beginPath(); g.ellipse(a, b, q * 0.6, q * 0.42, r() * 3.1, 0, 7); g.fill(); }
+    for (let k = 0; k < 6; k++) { const y = (k + 0.5) * 0.6 * Y, h = 0.26 * Y, x = 0.45 * X, w = 2.6 * X; g.fillStyle = 'rgba(20,16,12,.55)'; g.fillRect(x - 3, y - h / 2 - 3, w + 6, h + 6); g.fillStyle = '#a19b8f'; g.fillRect(x, y - h / 2, w, h); g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x, y - h / 2, w, 3); for (const s of [1.0025, 2.4975]) { g.fillStyle = '#4d3b2f'; g.fillRect((s - 0.19) * X, y - h * 0.34, 0.38 * X, h * 0.68); } }
+    for (const s of [1.0025, 2.4975]) { g.fillStyle = 'rgba(74,48,32,.28)'; g.fillRect((s - 0.3) * X, 0, 0.6 * X, SIZE); g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect((s + 0.05) * X, 0, 0.06 * X, SIZE); g.fillStyle = '#5b4536'; g.fillRect((s - 0.075) * X, 0, 0.15 * X, SIZE); g.fillStyle = '#c3c7c9'; g.fillRect((s - 0.036) * X, 0, 0.072 * X, SIZE); }
+    speckle(g, r, 5000, 0.12, 30, 220, 3);
+  });
   if (PHOTO[0]) for (const [l, [i, rep, mean, grey]] of Object.entries(SURF)) put(+l, (g) => { const c = toned(i, mean, grey), w = SIZE / rep; for (let y = 0; y < rep; y++) for (let x = 0; x < rep; x++) g.drawImage(c, x * w, y * w, w, w); });
   FACES.data = data;
   const t = new THREE.DataArrayTexture(data, SIZE, SIZE, COUNT);
@@ -299,7 +306,7 @@ export function buildRelief() {
   for (let l = 0; l < COUNT; l++) {
     const o = l * N * N * 4, S = SURF[l], P = S && PHOTO[S[0]];
     if (P) { const rep = S[1]; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const X = (x * k * rep) % SIZE, Y = ((N - 1 - y) * k * rep) % SIZE; let a = 0, b = 0, c = 0; const n = k * rep; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = (((Y + j) % SIZE) * SIZE + ((X + i) % SIZE)) * 4; a += P.n[q]; b += P.n[q + 1]; c += P.n[q + 2]; } const d = o + (y * N + x) * 4, m = n * n; out[d] = a / m; out[d + 1] = b / m; out[d + 2] = c / m; out[d + 3] = 255; } continue; }
-    const s0 = l * SIZE * SIZE * 4, face = (l >= L.ECL_A && l <= L.GARAGE) || l === L.WIN || (l >= L.SHOP_X && l < L.SIGN), road = l <= L.STOP || (l >= L.ONE && l <= L.HALF) || l >= L.ONE3, amp = face ? 5 : road ? 0.7 : 2.2;
+    const s0 = l * SIZE * SIZE * 4, face = (l >= L.ECL_A && l <= L.GARAGE) || l === L.WIN || (l >= L.SHOP_X && l < L.SIGN), road = l <= L.STOP || (l >= L.ONE && l <= L.HALF) || (l >= L.ONE3 && l <= L.HIBA), amp = face ? 5 : road ? 0.7 : 2.2;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const q = s0 + (y * k * SIZE + x * k) * 4; H[y * N + x] = ((src[q] + src[q + 1] + src[q + 2]) / 765) * (face ? 0.35 : 1) + (face ? src[q + 3] / 255 : 0); }
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const at = (i, j) => H[((y + j + N) % N) * N + ((x + i + N) % N)], dx = (at(-1, 0) - at(1, 0)) * amp, dy = (at(0, -1) - at(0, 1)) * amp, i = 1 / Math.hypot(dx, dy, 1), d = o + (y * N + x) * 4; out[d] = 127.5 + dx * i * 127; out[d + 1] = 127.5 + dy * i * 127; out[d + 2] = 215; out[d + 3] = 255;

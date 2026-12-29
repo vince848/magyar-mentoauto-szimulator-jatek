@@ -68,7 +68,7 @@ quay(x, z) { return z > -4700 && z < 4200 && x > -2000 && x < 2700 && !(x > 1500
       if (o.st === s0) return; o.st = s0; const { e, i } = o, sp = e.spec, F = e.f0 || e.flag; for (const n of [e.a, e.b]) if (n.st !== s0) { n.st = s0; if (n.arms.every((q) => (q.e.f0 || q.e.flag)[q.dir === 1 ? 0 : q.e.n] === 1)) continue; strip(n.x, n.z, n.y, n.x + 0.1, n.z, n.y, n.maxHalf + 14, n.maxHalf + (n.fast ? 0 : 3.2)); }
       if (F[i] === 2 || F[i + 1] === 2) return; const w = sp.half + Math.max(sp.walk, sp.wl); strip(e.X[i], e.Z[i], e.Y[i], e.X[i + 1], e.Z[i + 1], e.Y[i + 1], w + sp.carve, w, !!(F[i] || F[i + 1]));
     });
-    this.extra.query(x0 - 95, z0 - 95, x1 + 95, z1 + 95, (o) => { if (o.st === s0) return; o.st = s0; strip(o.ax, o.az, o.ay, o.bx, o.bz, o.by, o.flat, o.core); });
+    this.extra.query(x0 - 95, z0 - 95, x1 + 95, z1 + 95, (o) => { if (o.st === s0) return; o.st = s0; strip(o.ax, o.az, o.ay, o.bx, o.bz, o.by, o.flat, o.core, !!o.deck); });
     for (let j = 0; j < Math.min(N, nj); j++) for (let i = 0; i < Math.min(N, ni); i++) {
       const k = j * N + i, q = (j0 + j) * NX + i0 + i, h = this.naturalAt(x0 + i * cell, z0 + j * cell), e = E[k]; this.road[q] = e > 250 ? 250 : Math.max(0, e); let y = h;
       if (e < REACH) { const g = Y[k] / W[k] - 0.32; y = e <= 0 ? g : lerp(g, h, smoothstep(0, clamp(Math.abs(h - g) * 1.9, 12, REACH), e)); } if (h < 5 && y > h && (O[k] > 3.5 || this.shoreAt(x0 + i * cell, z0 + j * cell) < 3.5) && this.quay(x0 + i * cell, z0 + j * cell)) y = h; if (C[k] < y) y = C[k]; this.height[q] = y; // a kiépített partnál az út nem tölti fel a medret

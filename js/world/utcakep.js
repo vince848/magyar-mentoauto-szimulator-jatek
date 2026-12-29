@@ -8,11 +8,11 @@ import { KIND } from './bpfold.js';
 import { rng, hash2, circleOBB, makeOBB, clamp } from '../core/utils.js';
 
 const WHITE = [1, 1, 1], STEEL = rgb(0x8d9498), DARK = rgb(0x24282b), GREEN = rgb(0x1f3d30), CAST = rgb(0x33373a);
-const cell = (k) => [(k % 4) / 4 + 0.003, 1 - ((k >> 2) + 1) / 4 + 0.003, (k % 4) / 4 + 0.247, 1 - (k >> 2) / 4 - 0.003];
-const KINDS = [['sedan', 22], ['hatch', 27], ['estate', 17], ['suv', 18], ['city', 14], ['van', 5], ['coupe', 2]];
-const COLORS = [[0xe9ebeb, 20], [0xcfd3d4, 6], [0xaeb4b8, 14, 1], [0x7b8186, 13, 1], [0x53595f, 13, 1], [0x1a1d21, 12, 1], [0x24477a, 8, 1], [0x4a7ba5, 4, 1], [0x8a1a20, 5, 1], [0xb3202a, 3], [0x4a5f50, 3, 1], [0x9c9280, 3, 1], [0x6a4932, 2, 1]];
-const pickW = (r, A) => { let q = r() * A.reduce((a, c) => a + c[1], 0); for (const c of A) if ((q -= c[1]) <= 0) return c; return A[0]; };
-const RIM = [0xb9bec2, 0xb9bec2, 0xa4aaae, 0x6a7075, 0x2a2d30];
+export const cell = (k) => [(k % 4) / 4 + 0.003, 1 - ((k >> 2) + 1) / 4 + 0.003, (k % 4) / 4 + 0.247, 1 - (k >> 2) / 4 - 0.003];
+export const KINDS = [['sedan', 22], ['hatch', 27], ['estate', 17], ['suv', 18], ['city', 14], ['van', 5], ['coupe', 2]];
+export const COLORS = [[0xe9ebeb, 20], [0xcfd3d4, 6], [0xaeb4b8, 14, 1], [0x7b8186, 13, 1], [0x53595f, 13, 1], [0x1a1d21, 12, 1], [0x24477a, 8, 1], [0x4a7ba5, 4, 1], [0x8a1a20, 5, 1], [0xb3202a, 3], [0x4a5f50, 3, 1], [0x9c9280, 3, 1], [0x6a4932, 2, 1]];
+export const pickW = (r, A) => { let q = r() * A.reduce((a, c) => a + c[1], 0); for (const c of A) if ((q -= c[1]) <= 0) return c; return A[0]; };
+export const RIM = [0xb9bec2, 0xb9bec2, 0xa4aaae, 0x6a7075, 0x2a2d30];
 
 /** Mekkora valószínűséggel áll autó egy parkolóhelyen, és mennyire sűrű az utcabútor. */
 const LOAD = { [KIND.INNER]: [0.7, 1], [KIND.CITY]: [0.66, 0.8], [KIND.HOUSES]: [0.24, 0.15], [KIND.BLOCKS]: [0.55, 0.45], [KIND.WORKS]: [0.2, 0.15], [KIND.VILLA]: [0.26, 0.12] };
@@ -42,12 +42,12 @@ export function planStreet(world, t, types) {
         const s = n * 5.7 + (hash2(key, n) - 0.5) * 0.5, block = hash2(key * 3 + 1, Math.floor(n / 7)), q = hash2(key + 11, n * 3); if (s < e.ta + 9.5 || s > e.len - e.tb - 9.5) continue; if (q > W[0] * (0.45 + block * 0.95) * (e.cls === 'tram' ? 0.5 : e.cls === 'avenue' ? 0.75 : 1)) continue;
         if ((e.cross || []).some((c) => !c.over && Math.abs(c.s - s) < 24) || world.inGap(e, s, sd, 6)) continue;
         const k = pickW(r, KINDS)[0], T = types[k], cc = pickW(r, COLORS), lat = sp.half + 0.3 + T.w / 2 + r() * 0.08, a = net.pose(e, 1, s, sd * lat), a0 = { x: a.x, y: a.y, z: a.z, tx: a.tx, tz: a.tz }, f = net.pose(e, 1, s + 1.35, sd * lat), fy = f.y, b = net.pose(e, 1, s - 1.35, sd * lat), by = b.y; if (e.flag[Math.round(clamp((s + 6) / e.ds, 0, e.n))] || e.flag[Math.round(clamp((s - 6) / e.ds, 0, e.n))]) continue;
-        const dir = (hash2(n, key) < 0.86 ? sd : -sd), tx = a0.tx * dir, tz = a0.tz * dir; let bad = lot(a0.x, a0.z); for (const m of [-0.4, 0, 0.4]) { const x = a0.x + tx * T.l * m, z = a0.z + tz * T.l * m; if (bad || over(x, z, a0.y, e, T.w / 2 + 0.25, s0) || fence(x, z) || hit(x, z, T.w / 2 + 0.05) || pad(x, z, T.w / 2)) { bad = true; break; } } if (bad) continue;
+        const dir = (hash2(n, key) < 0.86 ? sd : -sd), tx = a0.tx * dir, tz = a0.tz * dir; let bad = lot(a0.x, a0.z) || !!(world.rails && (world.rails.near(a0.x, a0.z, 3.4, a0.y) || world.rails.platAt(a0.x, a0.z, a0.y) !== null)); for (const m of [-0.4, 0, 0.4]) { const x = a0.x + tx * T.l * m, z = a0.z + tz * T.l * m; if (bad || over(x, z, a0.y, e, T.w / 2 + 0.25, s0) || fence(x, z) || hit(x, z, T.w / 2 + 0.05) || pad(x, z, T.w / 2)) { bad = true; break; } } if (bad) continue;
         const o = makeOBB(a0.x, a0.z, T.l / 2, T.w / 2, tx, tz); o.y = a0.y; o.kind = 'car'; o.off = false; world.barriers.insert(o, o.x - o.r, o.z - o.r, o.x + o.r, o.z + o.r);
         cars.push({ type: k, x: a0.x, y: a0.y + WALK_H + 0.005, z: a0.z, hd: Math.atan2(tx, tz) + (r() - 0.5) * 0.03, pitch: Math.atan2((fy - by) * dir, 2.7), color: cc[0], look: r() * 0.9 + (cc[2] ? 1 : 0), rimc: k === 'van' || k === 'city' ? 0xa4aaae : r.pick(RIM), steer: r() < 0.3 ? (r() - 0.5) * 0.7 : 0, spin: r() * 6, obb: o });
       }
       // utcabútor a szegély melletti sávban
-      if (s0 < e.ta + 5 || s0 > e.len - e.tb - 5 || world.inGap(e, s0, sd, 3)) continue; const h = hash2(e.id * 17 + i, sd * 7 + 9); if (h > W[1] * 0.42) continue; if (i - (last.get(key) ?? -9) < 2) continue;
+      if (world.city || s0 < e.ta + 5 || s0 > e.len - e.tb - 5 || world.inGap(e, s0, sd, 3)) continue; /* a valódi várost a felmért tárgyak rendezik be */ const h = hash2(e.id * 17 + i, sd * 7 + 9); if (h > W[1] * 0.42) continue; if (i - (last.get(key) ?? -9) < 2) continue;
       const wide = foot > 3.8, s = s0 + 1.1, l = sp.half + (wide ? 0.85 : 0.6), p = { ...net.pose(e, 1, s, sd * l) }, k = hash2(i * 3 + 1, e.id * 7 + sd), y = p.y + WALK_H, ax = p.tx, az = p.tz, ix = p.tz * sd, iz = -p.tx * sd; // (ix, iz): az úttest felé
       const kind = k < 0.2 ? 'kuka' : k < 0.36 && wide ? 'oszlop' : k < 0.52 && wide ? 'pad' : k < 0.66 ? 'lada' : k < 0.78 ? 'ora' : k < 0.9 ? 'bringa' : 'szekreny', R = { kuka: 0.3, oszlop: 0.75, pad: 0.95, lada: 0.85, ora: 0.25, bringa: 1.0, szekreny: 0.6 }[kind]; if (over(p.x, p.z, p.y, e, R + 0.2, s0) || hit(p.x, p.z, R) || world.treeSolids.query(p.x - 2, p.z - 2, p.x + 2, p.z + 2, (o) => (Math.hypot(o.x - p.x, o.z - p.z) < R + 0.85 ? true : undefined)) || pad(p.x, p.z, R) || lot(p.x, p.z)) continue; last.set(key, i);
       if (kind !== 'bringa') { const o = makeOBB(p.x, p.z, kind === 'pad' || kind === 'lada' ? 0.8 : kind === 'oszlop' ? 0.62 : kind === 'szekreny' ? 0.5 : 0.12, kind === 'oszlop' ? 0.62 : 0.25, ax, az); o.y = p.y; o.kind = 'pole'; world.barriers.insert(o, o.x - o.r, o.z - o.r, o.x + o.r, o.z + o.r); }
@@ -60,7 +60,7 @@ export function planStreet(world, t, types) {
 }
 
 const segNear = (o, x, z) => { const dx = x - o.x, dz = z - o.z, t = clamp(dx * o.ux + dz * o.uz, -o.hl, o.hl); return Math.hypot(dx - o.ux * t, dz - o.uz * t); };
-const FURN = {
+export const FURN = {
   kuka(g, x, y, z) { g.cyl(x, y, z, 0.05, 0.05, y + 0.22, 6, L.PLAIN, DARK); g.cyl(x, y + 0.2, z, 0.2, 0.24, y + 0.86, 12, L.PLAIN, GREEN); g.cyl(x, y + 0.86, z, 0.26, 0.26, y + 0.92, 12, L.PLAIN, STEEL, { cap: true }); g.cyl(x, y + 1.0, z, 0.25, 0.12, y + 1.1, 12, L.PLAIN, GREEN, { cap: true }); for (const s of [-1, 1]) g.beam([x + s * 0.2, y + 0.9, z], [x + s * 0.2, y + 1.02, z], 0.012, STEEL); },
   oszlop(g, x, y, z, ax, az, ix, iz, n) {
     g.cyl(x, y, z, 0.68, 0.66, y + 0.42, 20, L.STONE, rgb(0xb7afa2), { ur: 1 }); const C = [UT.POSTER1, UT.POSTER2, UT.POSTER3, UT.POSTER4], N = 16, R = 0.6; g.cyl(x, y + 0.42, z, 0.58, 0.58, y + 2.9, N, L.PLASTER, rgb(0xcfc9ba));

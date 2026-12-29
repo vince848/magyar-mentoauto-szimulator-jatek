@@ -109,7 +109,7 @@ class Game {
     }, 1000);
   }
   _recover() {
-    clearInterval(this.lostT); this.lost = false; const k = this.opt.quality, next = { high: 'medium', medium: 'low', low: 'low' }[k];
+    clearInterval(this.lostT); this.lost = false; const k = this.opt.quality, next = { ultra: 'high', high: 'medium', medium: 'low', low: 'low' }[k];
     this.opt.quality = next; try { localStorage.setItem(STORE, JSON.stringify(this.opt)); } catch { /* nincs tárhely */ }
     this.hud.syncOptions(this.opt); this.weather.rebuild(this.renderer); this.sizeKey = ''; this.applyQuality(); if (next === k) { this.res = 4; this.vk = 2; this._scale(); } this.resize(); this.weather.refreshEnv(); this.last = performance.now();
     this.renderer.setAnimationLoop((t) => this.loop(t)); this.hud.show('lost', false); this.hud.show('lostBtn', false); this.audio.pause(document.hidden || this.state === 'pause');

@@ -82,6 +82,9 @@ js/world/             térképadatok, domborzat, úthálózat, vasút, épülete
                       utcakep.js: parkoló autók és utcabútorok, jarokelok.js: járókelők)
 js/world/csomopont.js  kereszteződések, egymásba érő utak és járdák felülete (terulet.js: síkbeli területszámítás)
 js/world/sziget.js     villamospálya, elválasztó sávok, terelőszigetek, bójasorok és korlátok
+js/world/varos.js      felmért városi tárgyak: fák, lámpák, padok, megállók, kerítések (darab.js: csempénkénti adatbetöltés)
+js/world/talaj.js, palyak.js   parkok, gyalogutak, burkolatok; sportpályák, játszóterek, lépcsők, parkolóhelyek
+js/world/vasut.js      MÁV- és HÉV-vágányok, átjárók, vasúti hidak, peronok
 js/world/valos.js, teto.js   valódi alaprajzú épületek és tetőik
 js/world/uthiba.js     kátyúk és fekvőrendőrök
 js/lib/clipper.js     sokszögek egyesítése és kivonása
@@ -136,3 +139,9 @@ Ha akadozik, válaszd a menüben az „Alacsony” grafikát.
 ## Térképadatok
 
 Budapest úthálózata és épületei: © OpenStreetMap közreműködők (ODbL), Overture Maps Foundation. Domborzat: Terrain Tiles.
+
+A fák helye és magassága: Meta és World Resources Institute, [Canopy Height Map v2](https://source.coop/), a Taylor Geospatial Engine Labs kiadásában, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Változtatás: a lombmagasság-képből koronánként egy-egy pontot számoltunk, az épületekre eső pontokat kihagytuk, és az OpenStreetMap felmért fáival egyesítettük.
+
+Grafikai fokozatok: Alacsony, Közepes, Magas, Ultra. Az Ultra erős, külön videokártyához való.
+
+Valódi adat: utak, épületek alaprajza, vágányok, peronok, parkok, gyalogutak, lépcsők, pályák, játszóterek, fák, kerítések, lámpák, padok, kukák, tűzcsapok, megállók, szobrok, szökőkutak, STOP-táblák. Számított, ahol a felmérésből hiányzik: a házak magassága és homlokzata, közvilágítási oszlopok, parkolóhelyek beosztása, vasúti felsővezeték-oszlopok, játszótéri játékok.

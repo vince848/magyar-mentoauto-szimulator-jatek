@@ -12,9 +12,13 @@
 | Vízfelületek | Overture Maps | Duna, szigetek, tavak |
 | Domborzat | Terrain Tiles (AWS nyílt adat) | terepmagasság |
 | Városhatár, kerületek, parkok, kórházak | Overture Maps | zónák, küldetések |
+| Vasút, HÉV, peronok, kerítések, lámpák, padok, megállók, szobrok, parkok, gyalogutak, lépcsők, pályák | Overture Maps (OpenStreetMap) | `data/bp-vasut.js`, `data/var`, `data/talaj` |
+| Fák helye és magassága | Meta/WRI Canopy Height Map v2 (CC BY 4.0) + OpenStreetMap | `data/var` |
 | A beküldött várostérkép | – | csak ellenőrzéshez: mi hol van; a rajzát nem másoljuk |
 
-Kötelező felirat a játékban: „© OpenStreetMap közreműködők, Overture Maps”.
+**TerraPrinter** (terraprinter.com, megnézve 2026-12-29): a licence szabad felhasználást enged az adatforrások megjelölésével, tömeges automatikus letöltést viszont nem. A Budapest-modell azonban ugyanabból az OpenStreetMapből készül, mint a mi térképünk, csak 4 km széles területet fed le, sík talpra, textúra, járda, tábla és úthálózat nélkül; a kézzel készített nevezetességek között nincs budapesti. Ezért nem ezt a nyomtatható modellt, hanem az eredeti forrást használjuk, az egész városra.
+
+Kötelező felirat a játékban: „© OpenStreetMap közreműködők, Overture Maps · fák: Meta/WRI (CC BY 4.0)”.
 
 ## 3. Koordináta és lépték
 - 1 egység = 1 méter, **mindenütt ugyanaz a lépték**, nincs torzítás. Középpont: a Lánchíd pesti hídfője. x = kelet, z = dél.

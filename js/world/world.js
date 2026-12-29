@@ -17,12 +17,16 @@ import { campusArea, campusRoofs, campusSolids, campusStrip, emitEntrance, emitG
 import { PARKS, placeBuildings, emitBuilding } from './buildings.js';
 import { RealHouses } from './valos.js';
 import { listLandmarks, listRealLandmarks, emitLandmark, emitBridge, emitPortal } from './landmarks.js';
-import { lampGeometry, scatterTrees, scatterLamps } from './props.js';
+import { lampGeometry, postGeometry, scatterTrees, scatterLamps } from './props.js';
 import { planYard } from './houses.js';
 import { planStreet } from './utcakep.js';
+import { Cover } from './talaj.js';
+import { City, T as LT } from './varos.js';
+import { planCourts, parkSpots } from './palyak.js';
 import { Flora } from './flora.js';
 import { Signals } from './signals.js';
 import { TramTracks, Drape } from './villamos.js';
+import { Rails } from './vasut.js';
 import { RoadFaults } from './uthiba.js';
 import { Islands } from './sziget.js';
 import { emitQuay } from './rakpart.js';
@@ -55,7 +59,7 @@ export class World {
     const geo = (this.geo = BP ? new BpGeo() : new Geography());
     await step(0.25, 'Úthálózat…');
     const net = (this.net = BP ? new BpNet(geo) : new RoadNet(geo)); if (BP) { geo.net = net; for (const e of net.edges) if (e.tunnel) e.f0 = e.flag.slice(); }
-    this.tramLines = resolveTrams(net); if (BP) this.tram = net.tram = new TramTracks(net); if (BP && BpData.islands) { this.islands = new Islands(net.tram, geo); this.tram.flush = true; this.tram.top3 = (x, z, y) => this.islands.high(x, z, y); }
+    this.tramLines = resolveTrams(net); if (BP) { this.tram = net.tram = new TramTracks(net); this.rails = net.rails = new Rails(net); } if (BP && BpData.islands) { this.islands = new Islands(net.tram, geo); this.tram.flush = true; this.tram.top3 = (x, z, y) => this.islands.high(x, z, y); }
     const rail = (this.rail = net.rail = new Railway(net, geo));
     this.lots = placeLots(net, geo);
     const plots = this.lots.filter((l) => !l.real), real = this.lots.filter((l) => l.real); net.elevate([...plots.map((l) => ({ e: l.e, s0: l.s - l.w / 2 - 4, s1: l.s + l.w / 2 + 4 })), ...rail.flats()], rail.overs());
@@ -72,13 +76,13 @@ export class World {
     await step(0.36, 'Terep igazítása…');
     this.holes = new Set();
     if (BP) for (const l of this.lots) { const s = l.real ? campusStrip(l) : lotStrip(l), m = s.flat + 4; geo.extra.insert(s, Math.min(s.ax, s.bx) - m, Math.min(s.az, s.bz) - m, Math.max(s.ax, s.bx) + m, Math.max(s.az, s.bz) + m); }
-    if (BP) for (const s of this.tram.strips()) geo.extra.insert(s, Math.min(s.ax, s.bx) - 9, Math.min(s.az, s.bz) - 9, Math.max(s.ax, s.bx) + 9, Math.max(s.az, s.bz) + 9);
+    if (BP) for (const s of [...this.tram.strips(), ...this.rails.strips()]) geo.extra.insert(s, Math.min(s.ax, s.bx) - 9, Math.min(s.az, s.bz) - 9, Math.max(s.ax, s.bx) + 9, Math.max(s.az, s.bz) + 9);
     else { geo.carve([...net.strips(), ...rail.strips(), ...this.lots.map(lotStrip)]); for (const e of net.edges) if (e.tunnel) this._holes(e); }
     net.extendTunnels();
     await step(0.48, 'Városok, házak…');
     this.landmarks = BP ? listRealLandmarks(net, geo, this.lots) : listLandmarks(net, this.lots);
     const reserved = [...this.lots.map((l) => l.obb), ...real.flatMap(campusArea), ...this.landmarks.map((l) => l.obb), ...rail.lines.flatMap(hallAreas)];
-    this.buildings = BP ? [] : placeBuildings(net, geo, reserved).list; if (BP) this.houses = new RealHouses(this, reserved);
+    this.buildings = BP ? [] : placeBuildings(net, geo, reserved).list; if (BP) { this.houses = new RealHouses(this, reserved); this.cover = new Cover(); this.city = new City(this); }
     const add = (o) => this.solids.insert(o, o.x - o.r, o.z - o.r, o.x + o.r, o.z + o.r);
     for (const o of this.buildings) add(o);
     for (const o of this.landmarks) add(o.f === 'heroes' ? makeOBB(o.x, o.z, 4, 4, o.obb.ux, o.obb.uz) : o.obb);
@@ -93,7 +97,7 @@ export class World {
     for (const n of net.nodes) if (n.town && !n.junction) this._townPts.insert(n, n.x - 150, n.z - 150, n.x + 150, n.z + 150);
     this.flora = new Flora(this, this.scene); this.rev = 0;
     this.lotAreas = [...this.lots.map((l) => l.obb), ...this.lots.filter((l) => l.real).flatMap((l) => [...campusRoofs(l), ...l.pads, makeOBB(l.x0 + l.vx * 8, l.z0 + l.vz * 8, 8, 9, l.ux, l.uz)])];
-    this.lampGeo = lampGeometry();
+    this.lampGeo = lampGeometry(); this.postGeo = postGeometry();
     this._shared();
     this._far();
     this.signals.buildLamps(this.scene);
@@ -172,6 +176,7 @@ export class World {
       for (let i = 0; i < l.n; i++) put((l.X[i] + l.X[i + 1]) / 2, (l.Z[i] + l.Z[i + 1]) / 2, (t) => t.items.push((gb) => emitRail(gb, net, this.rail, l, i)));
       for (const k of [0, l.n]) put(l.X[k], l.Z[k], (t) => t.items.push((gb) => emitHall(gb, l, k)));
     }
+    if (this.rails) { for (const r of this.rails.list) for (let i = 0; i < r.n; i++) put((r.X[i] + r.X[i + 1]) / 2, (r.Z[i] + r.Z[i + 1]) / 2, (t) => (t.vas ||= []).push([r, i])); for (const p of this.rails.plats) put(p.x, p.z, (t) => t.items.push((gb) => this.rails.plat(gb, p))); }
     if (this.tram) for (const t0 of this.tram.list) for (let i = 0; i < t0.n; i++) put(t0.X[i], t0.Z[i], (t) => (t.rails ||= []).push([t0, i]));
     for (const c of this.rail.level) put(c.x, c.z, (t) => t.items.push((gb) => emitCrossing(gb, c)));
     if (!this.lazy) for (const n of net.nodes) put(n.x, n.z, (t) => t.nodes.push(n));
@@ -239,7 +244,7 @@ export class World {
     for (const q of this.holes) { const gi = q % NX - i0, gj = Math.floor(q / NX) - j0; if (gi >= 0 && gi < TC && gj >= 0 && gj < TC) bad.push(gj * TC + gi); }
     if (bad.length) { const s = new Set(bad), a = this.terrainIndex.array; index = new THREE.Uint16BufferAttribute(Array.from(a).filter((_, i) => !s.has(Math.floor(i / 6))), 1); }
     geo.setIndex(index); geo.computeBoundingSphere();
-    const m = new THREE.Mesh(geo, M.terrain); m.receiveShadow = true; m.matrixAutoUpdate = false;
+    const tx = this.cover && this.cover.texture(t), m = new THREE.Mesh(geo, tx ? M.terrainOf(tx) : M.terrain); if (tx) t.coverTex = [tx, m.material]; m.receiveShadow = true; m.matrixAutoUpdate = false;
     void lo;
     return m;
   }
@@ -292,6 +297,7 @@ export class World {
     if (this.islands) { // villamospálya, szigetek; a szélükön bója vagy szalagkorlát: ezeken nem lehet áthajtani
       const T = this.islands.tile(t.ix, t.iz); for (const o of T.polys) t.items.push((gb) => this.islands.emit(gb, o, (x, z) => geo.groundAt(x, z), (x, z) => net.roadClear(x, z, 0.1) && !this.islands.at(x, z))); for (const { k: kind, P } of T.lines) { if (kind) t.items.push((gb) => this.islands.emitRail(gb, P)); for (let i = 0; i < P.length - 1; i++) { const [a, ya, b] = P[i], [c, yc, d] = P[i + 1], l = Math.hypot(c - a, d - b); if (l > 0.05) this.barrier((a + c) / 2, (b + d) / 2, Math.max(0.31, l / 2), 0.07, (c - a) / l, (d - b) / l, (ya + yc) / 2, 'rail'); } } yield;
     }
+    if (this.city) { yield* this.city.prepare(t); planCourts(this, t); yield; }
     // a szomszéd csempék házai is kellenek: a fák, kerítések, táblák hozzájuk igazodnak
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { this.houses.tile(t.ix + a, t.iz + b); yield; }
     for (const n of LN) for (const h of this.signals.fit(n, this.solids)) if (h.pole && !h.wall) this.barrier(h.px, h.pz, 0.11, 0.11, 1, 0, h.y, 'pole');
@@ -311,7 +317,12 @@ export class World {
   /** Egy csempe építése apró lépésekben, hogy menet közben ne akassza meg a képet. */
   *_steps(t, q) {
     const grp = new THREE.Group(), { net } = this; let k0 = 0; t.state = 1; if (this.lazy) yield* this._prep(t);
+    if (this.cover) yield* this.cover.paint(t);
     grp.add(this._terrain(t)); yield;
+    // fák: a törzsük helye az utcabútorokhoz is kell
+    const trees = this.city ? yield* this.city.trees(t, q.trees) : scatterTrees(this, t, q.trees); if (t.plants) trees.push(...t.plants); yield;
+    if (!t.solid) for (const a of trees) if (a.k !== 5 && !(a.k === 7 && a.s < 0.6)) { const w = clamp(0.28 * a.s, 0.12, 0.5), s = makeOBB(a.x, a.z, w, w, 1, 0); s.tree = true; this.treeSolids.insert(s, a.x - 1, a.z - 1, a.x + 1, a.z + 1); }
+    if (this.city && !t.solid) yield* this.city.furniture(t);
     const gb = new GeoB();
     for (const [e, a, b] of t.strips) { emitStrip(gb, net, e, a, b, this.gaps.get(e)); if (++k0 % 8 === 0) yield; }
     for (const n of t.nodes) { yield* nodeSteps(gb, net, n); if (n.signal) this.signals.emit(gb, n, this.lazy ? this.solids : null); if (n.border) this._borderPost(gb, n); yield; }
@@ -320,42 +331,46 @@ export class World {
       if (D.x0 < t.cx - h + 14 || D.x1 > t.cx + h - 14 || D.z0 < t.cz - h + 14 || D.z1 > t.cz + h - 14) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = (a || b) && this.tileAt(t.cx + a * TILE, t.cz + b * TILE); if (!q || q === t) continue; for (const [e, s0, s1] of q.strips) { const p = net.pose(e, 1, (s0[0] + s1[0]) / 2, 0); if (near(p.x, p.z) && Math.max(Math.abs(p.x - t.cx), Math.abs(p.z - t.cz)) < h + 14) emitStrip(g2, net, e, s0, s1, this.gaps.get(e)); } for (const n of q.nodes) if (near(n.x, n.z) && Math.max(Math.abs(n.x - t.cx), Math.abs(n.z - t.cz)) < h + 30) emitNode(g2, net, n); yield; }
       D.add(g2); const top = (x, z, y) => D.at(x, z, y); for (const [r, i] of t.rails) { this.tram.emit(gb, r, i, top); if (++k0 % 6 === 0) yield; }
     }
+    if (t.vas) { // vasúti és HÉV-vágányok
+      const M = this.city.around(t.ix, t.iz, LT.MUNKA), mast = (x, z) => M.some((m) => Math.abs(m.x - x) < 42 && Math.abs(m.z - z) < 42 && Math.hypot(m.x - x, m.z - z) < 42); let n = 0;
+      for (const [r, i] of t.vas) { this.rails.emit(gb, r, i, this); if (!t.solid) { this.rails.masts(gb, r, i, this, mast); this._cell({ x: r.X[i], z: r.Z[i], emit: (g) => this.rails.fine(g, r, i) }, t); } if (++n % 14 === 0) yield; }
+    }
     for (const f of t.items) { f(gb); yield; }
     const g = gb.build(t.cx, t.cz); yield;
     if (g) { const m = new THREE.Mesh(g, M.static); m.castShadow = m.receiveShadow = true; grp.add(m); t.staticMesh = m; }
     if (this.islands) { const m = this.islands.mesh(this.islands.tile(t.ix, t.iz), t.cx, t.cz, (this.bojaMat ||= worksMaterial())); if (m) grp.add(m); yield; }
-    // fák
-    const trees = scatterTrees(this, t, q.trees); if (t.plants) trees.push(...t.plants); yield;
+    if (this.city) { const m = this.city.netMesh(t); if (m) grp.add(m); yield; }
     const o = new THREE.Object3D();
     t.trees = [];
     if (trees.length) { const im = this.flora.tile(t, trees); t.trees.push(im); grp.add(im); }
-    if (!t.solid) for (const a of trees) if (a.k !== 5 && !(a.k === 7 && a.s < 0.6)) { const s = makeOBB(a.x, a.z, 0.28 * a.s, 0.28 * a.s, 1, 0); s.tree = true; this.treeSolids.insert(s, a.x - 1, a.z - 1, a.x + 1, a.z + 1); }
     yield;
     // közvilágítás
-    const lamps = scatterLamps(this, t);
-    if (lamps.length) {
-      const poles = new THREE.InstancedMesh(this.lampGeo, M.prop, lamps.length), heads = new THREE.InstancedMesh(this.lampHeadGeo, this.lampHeadMat, lamps.length), pools = new THREE.InstancedMesh(this.poolGeo, M.pool, lamps.length), pts = [];
-      lamps.forEach((a, i) => {
-        o.scale.set(1, 1, 1); o.position.set(a.x - t.cx, a.y, a.z - t.cz); o.rotation.set(0, a.r, 0); o.updateMatrix(); poles.setMatrixAt(i, o.matrix);
-        const hx = a.x - t.cx + Math.sin(a.r) * 1.85, hz = a.z - t.cz + Math.cos(a.r) * 1.85;
-        o.position.set(hx, a.y + 7.13, hz); o.updateMatrix(); heads.setMatrixAt(i, o.matrix);
-        o.position.set(a.x - t.cx + Math.sin(a.r) * 3, a.gy, a.z - t.cz + Math.cos(a.r) * 3); o.quaternion.setFromUnitVectors(UP, _n.set(a.nx, 1, a.nz).normalize()); o.updateMatrix(); pools.setMatrixAt(i, o.matrix);
-        pts.push(hx, a.y + 7.05, hz);
-        if (t.solid) return;
-        const s = makeOBB(a.x, a.z, 0.12, 0.12, 1, 0); s.tree = true; this.treeSolids.insert(s, a.x - 1, a.z - 1, a.x + 1, a.z + 1);
-      });
-      for (const m of [poles, heads, pools]) m.computeBoundingSphere();
-      const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); pg.computeBoundingSphere();
-      const glow = new THREE.Points(pg, this.lampPts);
-      pools.renderOrder = 2; glow.renderOrder = 3;
-      t.night = [pools, glow]; pools.visible = glow.visible = U.uNight.value > 0.3;
-      grp.add(poles, heads, pools, glow);
-    }
+    const lamps = this._lamps(t); yield;
+    if (lamps.length) this._lampMeshes(t, lamps, grp);
     // parkoló autók, utcabútor
-    if (!t.street && this.carTypes) { t.street = true; t.list0 = trees; yield; const st = planStreet(this, t, this.carTypes); t.cars = st.cars; for (const q of st.items) this._cell(q, t); t.list0 = null; yield; }
+    if (!t.street && this.carTypes) { t.street = true; t.list0 = trees; yield; const st = planStreet(this, t, this.carTypes); t.cars = st.cars; if (t.spots) yield* parkSpots(this, t, this.carTypes, t.cars); for (const q of st.items) this._cell(q, t); t.list0 = null; yield; }
     t.group = grp; t.state = 2; this.live.add(t); t.solid = true; t.list = trees; this.rev++;
     grp.position.set(t.cx, 0, t.cz); grp.updateMatrixWorld(true); grp.traverse((m) => { m.matrixAutoUpdate = false; });
     this.scene.add(grp);
+  }
+
+  /** Egy csempe lámpái: a felmért lámpák, és ahol egy sincs felmérve a közelben, a számított oszlopok. */
+  _lamps(t) {
+    if (!this.city) return scatterLamps(this, t); const real = this.city.lamps(t), all = this.city.around(t.ix, t.iz, LT.LAMPA, LT.PARKLAMPA, LT.FUGGO, LT.TORONY), H = new Map(), S = 34; for (const a of all) { const k = Math.floor(a.x / S) * 1e4 + Math.floor(a.z / S); if (!H.has(k)) H.set(k, []); H.get(k).push(a); }
+    const near = (x, z) => { const i = Math.floor(x / S), j = Math.floor(z / S); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of H.get((i + a) * 1e4 + j + b) || []) if (Math.hypot(q.x - x, q.z - z) < S) return true; return false; }; return real.concat(scatterLamps(this, t).filter((l) => !near(l.x, l.z)));
+  }
+  _lampMeshes(t, lamps, grp) {
+    const o = new THREE.Object3D(), head = lamps.length, road = lamps.filter((a) => !a.k), park = lamps.filter((a) => a.k === 1), high = lamps.filter((a) => a.k === 3), pts = [], add = (geo, mat, n) => { if (!n) return null; const m = new THREE.InstancedMesh(geo, mat, n); grp.add(m); return m; };
+    const heads = add(this.lampHeadGeo, this.lampHeadMat, head), pools = add(this.poolGeo, M.pool, head), poles = add(this.lampGeo, M.prop, road.length + high.length), posts = add(this.postGeo, M.prop, park.length); let i = 0, p = 0, q = 0;
+    for (const a of lamps) {
+      const x = a.x - t.cx, z = a.z - t.cz, k = a.k || 0, s = a.s || 1, top = k === 0 ? 7.13 * s : k === 1 ? a.s - 0.28 : k === 2 ? a.s : a.s - 0.2, r = k === 0 ? 1.85 : k === 3 ? 1.85 : 0, sx = Math.sin(a.r), sz = Math.cos(a.r);
+      if (k === 0 || k === 3) { o.scale.set(1, k ? a.s / 7.4 : s, 1); o.position.set(x, a.y, z); o.rotation.set(0, a.r, 0); o.updateMatrix(); poles.setMatrixAt(p++, o.matrix); } else if (k === 1) { o.scale.set(1, a.s / 4.2, 1); o.position.set(x, a.y, z); o.rotation.set(0, a.r, 0); o.updateMatrix(); posts.setMatrixAt(q++, o.matrix); }
+      o.scale.set(k === 1 ? 1.15 : 1, k === 1 ? 5 : 1, k === 1 ? 0.5 : 1); o.position.set(x + sx * r, a.y + top, z + sz * r); o.rotation.set(0, a.r, 0); o.updateMatrix(); heads.setMatrixAt(i, o.matrix);
+      const w = k === 1 ? 0.72 : k === 3 ? 1.8 : 1; o.scale.set(w, 1, w); o.position.set(x + sx * (k === 0 ? 3 : 0), a.gy, z + sz * (k === 0 ? 3 : 0)); o.quaternion.setFromUnitVectors(UP, _n.set(a.nx, 1, a.nz).normalize()); o.updateMatrix(); pools.setMatrixAt(i++, o.matrix); pts.push(x + sx * r, a.y + top - 0.08, z + sz * r);
+      if (t.solid || k === 2) continue; const b = makeOBB(a.x, a.z, 0.12, 0.12, 1, 0); b.tree = true; this.treeSolids.insert(b, a.x - 1, a.z - 1, a.x + 1, a.z + 1);
+    }
+    for (const m of [poles, posts, heads, pools]) if (m) m.computeBoundingSphere(); const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); pg.computeBoundingSphere();
+    const glow = new THREE.Points(pg, this.lampPts); grp.add(glow); pools.renderOrder = 2; glow.renderOrder = 3; t.night = [pools, glow]; pools.visible = glow.visible = U.uNight.value > 0.3;
   }
 
   /** Távolra került csempe felszabadítása (az ütközők és a helyfoglalás megmaradnak). */
@@ -365,7 +380,7 @@ export class World {
       if (m.isInstancedMesh) m.dispose();
       else if (m.geometry) { if (m.geometry.index === this.terrainIndex) m.geometry.index = null; m.geometry.dispose(); } // a közös indextömb marad
     });
-    t.group = t.staticMesh = t.night = null; t.trees = []; t.list = null; t.state = 0; this.live.delete(t); this.rev++;
+    if (t.coverTex) { for (const x of t.coverTex) x.dispose(); t.coverTex = t.cover = null; } t.group = t.staticMesh = t.night = null; t.trees = []; t.list = null; t.state = 0; this.live.delete(t); this.rev++;
   }
 
   /** Betöltött csempék a pont r sugarú környezetében. */
@@ -375,12 +390,13 @@ export class World {
   }
   /** Nőhet-e itt fűcsomó; c: {y, h (magasság), c (szín)} */
   grassAt(x, z, c) {
-    const g = this.geo, y = g.heightAt(x, z), D = this.geo.kindAt ? (this.isCity(x, z) ? 1000 : 9000) : Math.hypot(x + 120, z), t = this.tileAt(x, z); if (!t || t.state !== 2 || y < 3 || (this.islands && this.islands.at(x, z)) || g.shoreAt(x, z) < 7 || !this.net.isClear(x, z, 1.55)) return false;
-    let park = !!this.geo.parkAt && this.geo.parkAt(x, z) > 0; for (const [px, pz, pr] of PARKS) if (Math.hypot(x - px, z - pz) < pr) park = true; if (!park && (D < 1720 || t.town) && this.net.isClear(x, z, 9) === false) return false; if (!park && x > -260 && D < 680) return false; // a települések útszéli gyepe nyírott
+    const g = this.geo, y = g.heightAt(x, z), D = this.geo.kindAt ? (this.isCity(x, z) ? 1000 : 9000) : Math.hypot(x + 120, z), t = this.tileAt(x, z); if (!t || t.state !== 2 || y < 3 || (this.islands && this.islands.at(x, z)) || g.shoreAt(x, z) < 3 || !this.net.isClear(x, z, 1.55)) return false;
+    const cv = this.cover ? this.cover.at(t, x, z) : -1; if ((cv >= 0 && cv !== 3) || (this.rails && this.rails.near(x, z, 3.1))) return false; // csak gyepen nő fű
+    let park = cv === 3 || (!!this.geo.parkAt && this.geo.parkAt(x, z) > 0); for (const [px, pz, pr] of PARKS) if (Math.hypot(x - px, z - pz) < pr) park = true; if (!park && (D < 1720 || t.town) && this.net.isClear(x, z, 9) === false) return false; if (!park && x > -260 && D < 680) return false; // a települések útszéli gyepe nyírott
     const hit = (o) => (circleOBB(x, z, 0.6, o) ? true : undefined); if (this.solids.query(x - 0.6, z - 0.6, x + 0.6, z + 0.6, hit) || this.padHash.query(x - 0.6, z - 0.6, x + 0.6, z + 0.6, hit)) return false;
     for (const o of this.lotAreas) if (Math.abs(o.x - x) < 60 && Math.abs(o.z - z) < 60 && circleOBB(x, z, 0.5, o)) return false;
-    const q = Math.round((z - WORLD.minZ) / WORLD.cell) * NX + Math.round((x - WORLD.minX) / WORLD.cell), o = this._look || (this._look = []); this._vertexLook(x, z, q, o); if (o[3] > 0.55 || o[4] > 0.4 || o[5] > 0.3) return false;
-    const urban = D < 1750 || t.town; c.y = y; c.h = urban ? 0.3 + 0.12 * noise2(x / 9, z / 9) : 0.42 + 0.4 * noise2(x / 13, z / 13); c.w = urban ? 0.5 : 0.85; const v = 0.6 + 0.22 * noise2(x / 5 + 9, z / 5); c.c = [(o[0] / 0.078) * v, (o[1] / 0.108) * v, (o[2] / 0.033) * v]; return true;
+    const q = Math.round((z - WORLD.minZ) / WORLD.cell) * NX + Math.round((x - WORLD.minX) / WORLD.cell), o = this._look || (this._look = []); this._vertexLook(x, z, q, o); if (cv !== 3 && (o[3] > 0.55 || o[4] > 0.4 || o[5] > 0.3)) return false; if (cv === 3) { o[0] = 0.088; o[1] = 0.165; o[2] = 0.04; }
+    const urban = D < 1750 || t.town || cv === 3; c.y = y; c.h = cv === 3 ? 0.17 + 0.06 * noise2(x / 9, z / 9) : urban ? 0.3 + 0.12 * noise2(x / 9, z / 9) : 0.42 + 0.4 * noise2(x / 13, z / 13); c.w = urban ? 0.5 : 0.85; const v = (cv === 3 ? 1.15 : 0.6) + 0.22 * noise2(x / 5 + 9, z / 5); c.c = [(o[0] / 0.078) * v, (o[1] / 0.108) * v, (o[2] / 0.033) * v]; return true;
   }
 
   _borderPost(gb, n) {
@@ -436,7 +452,7 @@ export class World {
     if (built < budget) this._cellScan(x, z, q.fine); return built;
   }
   /** A környék házadatainak bevárása (indulás, új helyszín előtt). */
-  async preload(x, z, r) { if (this.houses) await this.houses.preload(x, z, r); }
+  async preload(x, z, r) { if (this.houses) await Promise.all([this.houses, this.cover.packs, this.city.packs].map((p) => p.preload(x, z, r))); }
   /** Menet közbeni betöltés: képkockánként legfeljebb ennyi ezredmásodperc. */
   stream(x, z, view, q, ms, dirx = 0, dirz = 0) {
     const best = this._scan(x, z, view, dirx, dirz), near = best && Math.hypot(best.cx - x, best.cz - z) < 330, c = this._cellScan(x, z, q.fine); if (!this.job) this.job = c && !near && c.tile.state === 2 ? this._cellSteps(c) : best ? this._steps(best, q) : null;
@@ -445,7 +461,7 @@ export class World {
   }
   /** Láthatóság és részletesség frissítése; visszaadja a legsürgősebb hiányzó csempét. */
   _scan(x, z, view, dirx, dirz) {
-    let best = null, bs = Infinity; if (this.houses) this.houses.prefetch(x + dirx * 500, z + dirz * 500, view + 900);
+    let best = null, bs = Infinity; if (this.houses) for (const p of this.packs ||= [this.houses, this.cover.packs, this.city.packs]) p.prefetch(x + dirx * 500, z + dirz * 500, view + 900);
     const R = view + TILE * 0.75;
     for (const t of this.live) {
       const dx = t.cx - x, dz = t.cz - z, d = Math.hypot(dx, dz);
@@ -460,7 +476,7 @@ export class World {
       }
     }
     const i0 = Math.floor((x - R - WORLD.minX) / TILE), i1 = Math.floor((x + R - WORLD.minX) / TILE), j0 = Math.floor((z - R - WORLD.minZ) / TILE), j1 = Math.floor((z + R - WORLD.minZ) / TILE);
-    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const t = this.tiles.get(this._key(i, j)); if (!t || t.state !== 0) continue; const dx = t.cx - x, dz = t.cz - z, d = Math.hypot(dx, dz); if (d < R && !(this.houses && !this.houses.ready(i, j))) { const s = d - (dx * dirx + dz * dirz) * 0.4; if (s < bs) { bs = s; best = t; } } }
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const t = this.tiles.get(this._key(i, j)); if (!t || t.state !== 0) continue; const dx = t.cx - x, dz = t.cz - z, d = Math.hypot(dx, dz); if (d < R && !(this.packs && !this.packs.every((p) => p.ready(i, j)))) { const s = d - (dx * dirx + dz * dirz) * 0.4; if (s < bs) { bs = s; best = t; } } }
     return best;
   }
 
@@ -515,6 +531,7 @@ export class World {
     if (this.tram && out.type !== 'road') { const h = this.tram.top(x, z, y); if (h !== null) { out.y = Math.max(h, t); out.type = 'road'; return out; } }
     // vasúti pályatest: ágyazat, talpfák, hídpálya
     if (rl && Math.abs(rl.y - y) < 3) { out.y = Math.max(t, rl.y - 0.1); return out; }
+    if (this.rails) { const h = this.rails.top(x, z, y); if (h !== null) { out.y = Math.max(h, t); return out; } }
     if (geo.quay) { const e = geo.shoreAt(x, z); if (e > -1.1 && e < 13.5 && geo.quay(x, z)) { const h = geo.deckTop(x, z); if (h !== null && h > t && h - y < 1.5) { out.y = h + 0.05; return out; } } }
     if (t < -0.6) { out.type = 'water'; }
     return out;

@@ -89,7 +89,7 @@ export class BpNet extends RoadNet {
     const S = new Set(), g = this.grid; for (let j = Math.max(0, Math.floor((z - r - WORLD.minZ) / TILE)); j <= Math.min(this.gz - 1, Math.floor((z + r - WORLD.minZ) / TILE)); j++) for (let i = Math.max(0, Math.floor((x - r - WORLD.minX) / TILE)); i <= Math.min(this.gx - 1, Math.floor((x + r - WORLD.minX) / TILE)); i++) for (const e of g[j * this.gx + i] || []) if (e.x0 < x + r && e.x1 > x - r && e.z0 < z + r && e.z1 > z - r) S.add(e); return S;
   }
   /** Van-e a pont alatt másik út? (hídpillérek helyéhez) */
-  under(e, x, z, y, m = 2) { return !!this.hash.query(x - 1, z - 1, x + 1, z + 1, ({ e: q, i }) => { if (q === e || q.Y[i] > y - 3) return; const ax = q.X[i], az = q.Z[i], dx = q.X[i + 1] - ax, dz = q.Z[i + 1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(x - ax - dx * t, z - az - dz * t) < q.spec.half + m ? true : undefined; }); }
+  under(e, x, z, y, m = 2) { const v = this.rails && this.rails.near(x, z, m + 1.2); if (v && v.y < y - 3) return true; return !!this.hash.query(x - 1, z - 1, x + 1, z + 1, ({ e: q, i }) => { if (q === e || q.Y[i] > y - 3) return; const ax = q.X[i], az = q.Z[i], dx = q.X[i + 1] - ax, dz = q.Z[i + 1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(x - ax - dx * t, z - az - dz * t) < q.spec.half + m ? true : undefined; }); }
 
   /** A nagy Duna-hidak: az egymást követő élekből egy összefüggő, a híd szerkezetét hordozó vonal. */
   _bridges() {

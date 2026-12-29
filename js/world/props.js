@@ -31,11 +31,17 @@ export function lampGeometry() {
   return merge([{ g: pole, col: 0x5c6468 }, { g: arm, col: 0x5c6468 }, { g: head, col: 0x8c9498 }]);
 }
 
+/** Parki kandeláber: karcsú oszlop, tetején lámpatest. */
+export function postGeometry() {
+  const base = new THREE.CylinderGeometry(0.1, 0.15, 0.55, 8, 1, true); base.translate(0, 0.25, 0); const pole = new THREE.CylinderGeometry(0.045, 0.07, 3.3, 8, 1, true); pole.translate(0, 2.1, 0); const cap = new THREE.CylinderGeometry(0.06, 0.24, 0.16, 8); cap.translate(0, 4.16, 0); const cup = new THREE.CylinderGeometry(0.14, 0.06, 0.1, 8); cup.translate(0, 3.76, 0);
+  return merge([base, pole, cap, cup].map((g) => ({ g, col: 0x2b3433 })));
+}
+
 /** Fák egy csempén. Visszaad: {trees:[{k,x,y,z,s,r}], solids:[OBB]} */
-const CROWN = [3.7, 2.75, 1.6, 2.75, 2.05, 1, 6.3, 1]; // a koronák sugara fajonként (treegen.js)
-const wallNear = (world, x, z, r) => world.solids.query(x - r, z - r, x + r, z + r, (o) => (!o.off && circleOBB(x, z, r, o) ? true : undefined));
+export const CROWN = [3.7, 2.75, 1.6, 2.75, 2.05, 1, 6.3, 1]; // a koronák sugara fajonként (treegen.js)
+export const wallNear = (world, x, z, r) => world.solids.query(x - r, z - r, x + r, z + r, (o) => (!o.off && circleOBB(x, z, r, o) ? true : undefined));
 /** Mekkora sugarú kör fér el a házak között (legfeljebb max). */
-function freeRadius(world, x, z, max) { if (!wallNear(world, x, z, max)) return max; let a = 0, b = max; for (let i = 0; i < 5; i++) { const m = (a + b) / 2; if (wallNear(world, x, z, m)) b = m; else a = m; } return a; }
+export function freeRadius(world, x, z, max) { if (!wallNear(world, x, z, max)) return max; let a = 0, b = max; for (let i = 0; i < 5; i++) { const m = (a + b) / 2; if (wallNear(world, x, z, m)) b = m; else a = m; } return a; }
 /** Van-e a pont fölött út (felüljáró, híd) m méteren belül. */
 export function deckOver(net, x, z, y, m) {
   return net.hash.query(x - m, z - m, x + m, z + m, ({ e, i }) => { const Y = (e.Y[i] + e.Y[i + 1]) / 2; if (Y < y + 3 || Y > y + 12) return undefined; const ax = e.X[i], az = e.Z[i], dx = e.X[i + 1] - ax, dz = e.Z[i + 1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(x - ax - dx * t, z - az - dz * t) < e.spec.half + (e.spec.walk || 0) + m ? true : undefined; });

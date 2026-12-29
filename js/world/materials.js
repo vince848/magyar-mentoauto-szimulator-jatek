@@ -1,5 +1,6 @@
 // Közös anyagok és globális shader-uniformok (idő, hó, nedvesség, éjszaka).
 import * as THREE from 'three';
+import { TILE } from '../config.js';
 import { buildGrain, buildRelief, buildLayers, noiseTexture, normalFrom, glowTexture } from './textures.js';
 
 export const U = {
@@ -128,9 +129,9 @@ export function initMaterials() {
   });
 
   // ── terep ──
-  M.terrain = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'terrain', {
-    vPars: 'attribute vec3 aMask; varying vec3 vM;\n', vMain: 'vM = aMask;\n',
-    fPars: 'varying vec3 vM; uniform sampler2D uGrass, uDirt; uniform mediump sampler2DArray uLayers;\n',
+  const TER = {
+    vPars: 'attribute vec3 aMask; varying vec3 vM; varying vec2 vT;\n', vMain: `vM = aMask; vT = position.xz/${TILE}.+.5;\n`,
+    fPars: 'varying vec3 vM; varying vec2 vT; uniform sampler2D uGrass, uDirt, uCover; uniform mediump sampler2DArray uLayers;\n',
     color: /* glsl */ `
       float n1 = texture2D(uNoise, vWPos.xz*.017).r, n2 = texture2D(uNoise, vWPos.xz*.16).r, n3 = texture2D(uNoise, vWPos.xz*.9).r;
       float dist = length(vWPos-cameraPosition), nr = 1.-smoothstep(18.,120.,dist);
@@ -152,10 +153,26 @@ export function initMaterials() {
       // kövezett belvárosi tér: kockakő és nagyobb lapok foltokban, helyenként fű nélküli murva
       float pv = smoothstep(.42,.6,vM.z+(n2-.5)*.22);
       if (pv>.003) { vec3 p1 = texture(uLayers, vec3(vWPos.xz*.25, 32.)).rgb, p2 = texture(uLayers, vec3(vWPos.xz*.25, 11.)).rgb; vec2 pg = abs(fract(vWPos.xz/9.)-.5); float band = step(.455, max(pg.x,pg.y)); vec3 pc = mix(p1*vec3(.66,.645,.615), p2*vec3(.92,.89,.85), band)*(.84+.18*n1+.16*n2); col = mix(col, pc, pv); }
+      // felmért burkolatok: r aszfalt, g murva, b gyep, a lapkő; együtt: gumi (ra), homok (ga), sportburkolat (rb), virágágyás (gb), víz (rgb)
+      vec4 cv = texture2D(uCover, vT); if (cv.r+cv.g+cv.b+cv.a>.02) {
+        float w = clamp(dist*.0035,.06,.5); vec4 c = clamp((cv-.5)/(2.*w)+.5, 0., 1.), k = smoothstep(.56,.72,cv); float lum = dot(diffuseColor.rgb,vec3(.3,.6,.1));
+        vec3 lawn = vec3(.088,.165,.04)*(.72+.34*n1+.34*n2)*mix(vec3(1.),g1,nr*.8)*mix(vec3(1.),g2,.5); lawn = mix(lawn, lawn*vec3(1.4,1.1,.75), smoothstep(.55,.75,n1*.5+n2*.5)*.5);
+        vec3 grav = vec3(.29,.25,.19)*(.72+.3*n2+.18*n1)*mix(vec3(1.),d1,nr*.75), asph = vec3(.168,.167,.163)*(.8+.2*n1+.2*n2)*mix(1.,.72+.56*n3,nr);
+        vec3 pave = texture(uLayers, vec3(vWPos.xz*.5, 32.)).rgb*vec3(.74,.72,.68)*(.82+.2*n1+.16*n2);
+        float kb = max(max(smoothstep(.2,.3,cv.r)*(1.-smoothstep(.45,.55,cv.r)), smoothstep(.2,.3,cv.a)*(1.-smoothstep(.45,.55,cv.a))), 0.)*(1.-smoothstep(12.,45.,dist)); // szegélykő
+        col = mix(col, lawn, c.b); col = mix(col, grav, c.g); col = mix(col, vec3(.36,.35,.33)*(.85+.3*n3), kb*.8); col = mix(col, pave, c.a); col = mix(col, asph, c.r);
+        col = mix(col, vec3(.34,.095,.06)*(.86+.24*n2), k.r*k.a); col = mix(col, vec3(.56,.46,.31)*(.86+.26*n2)*mix(vec3(1.),d1,nr*.4), k.g*k.a); col = mix(col, vec3(.05,.17,.13)*(.88+.2*n2), k.r*k.b*(1.-k.g));
+        vec2 fc = floor(vWPos.xz*4.); float fh = h21(fc); vec3 flw = mix(vec3(.05,.11,.03), fh<.5 ? vec3(.5,.05,.07) : fh<.72 ? vec3(.6,.42,.05) : vec3(.55,.5,.55), step(.45,h21(fc+3.7))*nr); col = mix(col, flw*(.7+.6*n3), k.g*k.b*(1.-k.r));
+        float wt = k.r*k.g*k.b; col = mix(col, mix(vec3(.05,.16,.19), vec3(.3,.42,.5), pow(1.-max(normalize(cameraPosition-vWPos).y,0.),3.))*(.9+.2*n3), wt);
+      }
       col *= mix(1.,.72,uWet);
       col = mix(col, vec3(.86,.9,.95)*(.93+.1*n2), uSnow*(1.-smoothstep(.35,.6,slope))*(.88+.12*n1));
       diffuseColor.rgb = col;`,
-  });
+    emissive: 'totalEmissiveRadiance += diffuseColor.rgb*vec3(1.,.82,.6)*uNight*mix(.05,.3,uCity)*.42;',
+  }, blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true;
+  /** Terepanyag a csempe burkolattérképével; a program közös, csak a térkép más. */
+  M.terrainOf = (cover) => { const m = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'terrain', TER), f = m.onBeforeCompile; m.onBeforeCompile = (s) => { f(s); s.uniforms.uCover = { value: cover }; }; return m; };
+  M.terrain = M.terrainOf(blank);
 
   // ── víz ──
   const wn = normalFrom(noise, 5);

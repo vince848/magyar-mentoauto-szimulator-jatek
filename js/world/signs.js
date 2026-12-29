@@ -1,7 +1,8 @@
 // Valódi közlekedési táblák: oszlopra szerelt, alakhelyes lemezek közös mintaatlaszból, valamint úti cél szerinti útbaigazító táblák.
 import * as THREE from 'three';
 import { U } from './materials.js';
-import { clamp, hash2, circleOBB } from '../core/utils.js';
+import { clamp, hash2, circleOBB, SpatialHash } from '../core/utils.js';
+import { BpData } from './bpadat.js';
 
 const N = 8, CELL = 128, FONT = (n, w = 700) => `${w} ${n}px "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif`;
 const FACE = ['stop', 'yield', 'main', 'zebra', 'v30', 'v50', 'v60', 'v70', 'v90', 'v110', 'v130', 'rail', 'c3', 'c2', 'c1', 'hosp', 'fuel', 'works', 'keepR', 'nostop', 'curveL', 'curveR', 'chevR', 'chevL', 'end60', 'park', 'stopTram', 'wait', 'grey', 'white', 'narrow', 'kids', 'noentry', 'ring', 'v80', 'oneway', 'hump'];
@@ -91,11 +92,17 @@ export class RoadSigns {
         if (e.ow && a.dir === -1 && !n.fast && e.cls !== 'ramp') this._put('noentry', e, -1, e.tb + 3.4); // egyirányú utca vége: szemből tilos behajtani
         if (end < 40 || (e.ow && dir === -1)) return; if (n.rnd) { this._put('yield', e, dir, end - 5.2); this._put('ring', e, dir, end - 5.2, { h: 1.5, size: 0.8 }); return; }
         if (!n.junction) { // elsőbbség: a jelzőlámpás csomópontban is kint van a tábla
-          if (R(e) < top) this._put(!sig && e.spec.minor && hash2(n.id, i) < 0.4 ? 'stop' : 'yield', e, dir, end - (sig ? 8.5 : 5.2)); else if (low < top && !e.spec.fast) this._put('main', e, dir, end - 21);
+          if (R(e) < top) this._put(this._stop(e, dir, end, n, i, sig) ? 'stop' : 'yield', e, dir, end - (sig ? 8.5 : 5.2)); else if (low < top && !e.spec.fast) this._put('main', e, dir, end - 21);
         }
         if (!real && e.spec.walk && (n.mark ?? true) && (!e.spec.minor || hash2(n.id * 3, i) < 0.4)) { this._put('zebra', e, dir, end - 11.5); if (e.spec.half > 6) this._put('zebra', e, -dir, e.len - end + 1.5); }
       });
     }
+  }
+  /** STOP-tábla: Budapesten a felmért helyeken, az országos térképen véletlenszerűen. */
+  _stop(e, dir, end, n, i, sig) {
+    if (!BpData.signs) return !sig && e.spec.minor && hash2(n.id, i) < 0.4;
+    if (!this.known) { this.known = new SpatialHash(40); BpData.signs.forEach((L, k) => { for (const [x, z] of L) this.known.insert({ x, z, k }, x, z, x, z); }); }
+    let best = 1, bd = 13; for (const b of [2, 9, 18]) { if (end - b < 1) break; const p = this.world.net.pose(e, dir, end - b, 0); this.known.query(p.x - 13, p.z - 13, p.x + 13, p.z + 13, (q) => { const u = q.x - p.x, v = q.z - p.z, lat = Math.abs(-u * p.tz + v * p.tx), d = Math.hypot(u, v); if (lat < e.spec.half + 3 && d < bd) { bd = d; best = q.k; } }); } return best === 0;
   }
   /** Útszakasz táblái: sebesség, megállás, ívek, vasúti átjáró. */
   edge(e) {
@@ -106,7 +113,7 @@ export class RoadSigns {
       if (e.spec.fast) { if (L < 200) continue; if (e.ow || this.lazy) { this._put(v >= 125 ? 'v130' : v >= 100 ? 'v110' : v >= 75 ? 'v80' : 'v60', e, dir, t0 + 40); continue; } this._put('v' + (v >= 120 ? 130 : 110), e, dir, t0 + 60); if (L > 900) this._put('v' + (v >= 120 ? 130 : 110), e, dir, L * 0.55); }
       else if (e.cls === 'ramp') { if (L > 120) this._put('v60', e, dir, t0 + 24); }
       else if (!e.spec.minor && e.cls !== 'country') { if (L > 90) this._put(e.c === undefined ? 'v60' : FACE.includes('v' + v) ? 'v' + v : 'v50', e, dir, t0 + 30); if (L > 170) this._put('nostop', e, dir, L * 0.52); }
-      else if (e.spec.minor && L > 90 && !hump.length && hash2(e.id, dir + 4) < 0.35) this._put(hash2(e.id, 7) < 0.5 ? 'v30' : 'park', e, dir, t0 + 22);
+      else if (e.spec.minor && L > 90 && !hump.length && hash2(e.id, dir + 4) < 0.35) { if (!BpData.signs) this._put(hash2(e.id, 7) < 0.5 ? 'v30' : 'park', e, dir, t0 + 22); else if (v === 30) this._put('v30', e, dir, t0 + 22); }
       // éles ívek a nyílt pályán: sebességkorlát, veszélyt jelző tábla, terelőlapok
       if ((e.cls === 'country' || e.cls === 'highway') && L > 140) {
         const W = 5, k = (i) => { const a = Math.max(0, i - W), b = Math.min(e.n, i + W); let d = Math.atan2(e.TZ[b], e.TX[b]) - Math.atan2(e.TZ[a], e.TX[a]); d = Math.atan2(Math.sin(d), Math.cos(d)); return (d * dir) / ((b - a) * e.ds); }; let last = -1e9, run = 0;

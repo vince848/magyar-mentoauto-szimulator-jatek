@@ -1,0 +1,8 @@
+// a vasúti és HÉV-vágányok ellenőrzése az egész térképen: node vagany.mjs rész/összes – terep vagy út a sínek fölött, lebegő pálya, alacsony átjárás
+import {build} from './vilag.mjs';const [k,N]=(process.argv[2]||'0/1').split('/').map(Number),W=await build(),{net,geo,islands}=W,V=net.rails,R={pont:0,terep:0,lebeg:0,ut_felette:0,ut_alatta:0,sziget:0},H={};
+const add=(n,v,x,z)=>{R[n]++;const q=Math.round(x/25)+','+Math.round(z/25),o=(H[n]||=new Map()).get(q);if(!o||o[0]<v)H[n].set(q,[+v.toFixed(2),Math.round(x),Math.round(z)])};
+for(const t of V.list){if(t.id%N!==k)continue;for(let i=0;i<t.n;i++)for(const f of [.25,.75]){R.pont++;const x=t.X[i]+(t.X[i+1]-t.X[i])*f,z=t.Z[i]+(t.Z[i+1]-t.Z[i])*f,y=t.Y[i]+(t.Y[i+1]-t.Y[i])*f,hid=(t.F[i]|t.F[i+1])&2;
+ let g=-1e9;for(const o of [-1.5,0,1.5])g=Math.max(g,geo.groundAt(x-t.TZ[i]*o,z+t.TX[i]*o));if(g>y-.14)add('terep',g-y+.14,x,z);else if(!hid&&g<y-1.6&&geo.shoreAt(x,z)>5)add('lebeg',y-g,x,z);
+ const c=net.carriage(x,z,y,0),near=[];net.hash.query(x-1,z-1,x+1,z+1,({e,i:j})=>{if(e.flag[j]===2)return;const dx=e.X[j+1]-e.X[j],dz=e.Z[j+1]-e.Z[j],u=Math.max(0,Math.min(1,((x-e.X[j])*dx+(z-e.Z[j])*dz)/(dx*dx+dz*dz||1)));if(Math.hypot(x-e.X[j]-dx*u,z-e.Z[j]-dz*u)<e.spec.half)near.push(e.Y[j]+(e.Y[j+1]-e.Y[j])*u-y)});
+ for(const d of near){if(d>.7&&d<5)add('ut_felette',5-d,x,z);if(d<-.7&&d>-4.6)add('ut_alatta',4.6+d,x,z)}if(!c&&islands){const q=islands.at(x,z,y);if(q&&q.y>y+.05)add('sziget',q.y-y,x,z)}}}
+console.log(JSON.stringify(R));for(const n in H)console.log(n,H[n].size,JSON.stringify([...H[n].values()].sort((a,b)=>b[0]-a[0]).slice(0,16)));

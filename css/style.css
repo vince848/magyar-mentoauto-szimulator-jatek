@@ -184,7 +184,7 @@ kbd { font: 600 12px/18px var(--f); min-width: 20px; padding: 0 5px; text-align:
 @media (max-height: 520px) and (min-width: 480px) {
   .sheet { width: min(780px, 100%); gap: 14px; } .star { width: 48px; height: 48px; } .sheet h1 { font-size: 30px; }
   #nav { left: 47%; max-width: 36vw; }
-  .opts { grid-template-columns: 1fr 1fr; gap: 10px 18px; } .opt { grid-template-columns: 1fr; gap: 3px; } .seg button { font-size: 15px; gap: 5px; } .cta.big { padding: 10px 22px 10px 16px; } .cta.big b { font-size: 21px; }
+  .opts { grid-template-columns: 1fr 1fr; gap: 10px 18px; } .opt { grid-template-columns: 1fr; gap: 3px; } .seg button { font-size: 14px; gap: 5px; padding: 4px 3px; } .cta.big { padding: 10px 22px 10px 16px; } .cta.big b { font-size: 21px; }
 }
 @media (prefers-reduced-motion: reduce) { #alarm { animation: none; } #toasts div, #warn.in { animation: none; } }
 .credit { display: block; margin-top: 10px; color: var(--dim); font-size: 12px; } #big .legend #credit { display: block; font-size: 12px; } #big .legend #credit[hidden], .credit[hidden] { display: none; }

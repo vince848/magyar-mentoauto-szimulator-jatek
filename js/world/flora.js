@@ -80,7 +80,7 @@ const depthFrag = (s) => put(s, 'fragmentShader', 'map_fragment', 'vec4 fd = tex
 const nearVert = (depth) => (s) => {
   if (!depth) swap(s, 'vertexShader', 'color_vertex', 'vTint = color*instanceColor;');
   put(s, 'vertexShader', 'begin_vertex', `vec3 cB = (modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz; float shr = 1.; ${depth ? 'vTint = vec3(1.); vWN = vec3(0.,1.,0.);' : FADE + 'vWN = normalize(mat3(instanceMatrix)*normal);'}
-    float hq = max(transformed.y-1.5,0.); transformed.xz += vec2(sin(uTime*1.1+cB.x*.7),cos(uTime*.9+cB.z*.6))*hq*hq*.0016; transformed *= shr; vQ = uv; vF = 1.-smoothstep(uR,uR+8.,distance(cB.xz,uEye.xz));`);
+    float hq = max(transformed.y-1.5,0.); transformed.xz += vec2(sin(uTime*1.1+cB.x*.7),cos(uTime*.9+cB.z*.6))*hq*hq*.0016; transformed *= shr; float tS = length(instanceMatrix[0].xyz), tr = length(position.xz); transformed.xz *= mix(1./max(1.,pow(tS,.75)), 1., smoothstep(.45,1.3,tr)); vQ = uv; vF = 1.-smoothstep(uR,uR+8.,distance(cB.xz,uEye.xz));`);
 };
 /** Távoli fa: a kamera felé forduló kép; a faj sorszáma a mátrix kihasználatlan elemében utazik. */
 const farVert = (depth) => (s) => {

@@ -16,6 +16,6 @@ export async function build(){
  for(const l of real)if(l.gate)gaps.set(l.e,[1,-1].map(side=>({side,s0:l.e.len-13,s1:l.e.len+1})));
  for(const [e,L] of gaps)e.cuts=[...new Set(L.flatMap(g=>[g.s0,g.s1]))].sort((a,b)=>a-b);
  if(BPM)for(const l of LT){const s=l.real?kor.campusStrip(l):lots.lotStrip(l),m=s.flat+4;geo.extra.insert(s,Math.min(s.ax,s.bx)-m,Math.min(s.az,s.bz)-m,Math.max(s.ax,s.bx)+m,Math.max(s.az,s.bz)+m)}else geo.carve([...net.strips(),...rail.strips(),...LT.map(lots.lotStrip)]);
- if(BPM){net.tram=new TramTracks(net);for(const s of net.tram.strips())geo.extra.insert(s,Math.min(s.ax,s.bx)-9,Math.min(s.az,s.bz)-9,Math.max(s.ax,s.bx)+9,Math.max(s.az,s.bz)+9)}
+ if(BPM){net.tram=new TramTracks(net);if(!process.env.VASUTNELKUL)net.rails=new (await I('world/vasut.js')).Rails(net);for(const s of [...net.tram.strips(),...(net.rails?net.rails.strips():[])])geo.extra.insert(s,Math.min(s.ax,s.bx)-9,Math.min(s.az,s.bz)-9,Math.max(s.ax,s.bx)+9,Math.max(s.az,s.bz)+9)}
  net.extendTunnels();let islands=null;if(BPM&&!process.env.SZIGETNELKUL){const {BpData}=await I('world/bpadat.js');if(BpData.islands){islands=new (await I('world/sziget.js')).Islands(net.tram,geo);net.tram.flush=true;net.tram.top3=(x,z,y)=>islands.high(x,z,y)}}const self={geo,net,rail,islands,tram:net.tram,lots:LT,gaps};if(!process.env.NOPHY){const {World}=await I('world/world.js');self.inGap=World.prototype.inGap;self.ground=World.prototype.ground;self._area=World.prototype._area}return self;
 }
