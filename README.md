@@ -90,6 +90,8 @@ js/world/uthiba.js     kátyúk és fekvőrendőrök
 js/lib/clipper.js     sokszögek egyesítése és kivonása
 js/core/ao.js         puha sarokárnyékok (csak Magas minőségnél)
 tools/feluletek/      a fényképes felületek összeállítása (Python)
+tools/blender/        Blenderben készülő fák, fű, ablakok, ajtók, kapuk, tetőcserepek és az autók árnyékolása (Python, bpy)
+                      → img/noveny*, fakep*, gyep*, epulet*, data/novenyek.js, js/vehicles/autoarnyek.js
 js/vehicles/          mentőautó (külső, fülke, fények, törlő), 14 járműtípus, vonatok, fizika
                       (carbody.js: az autók karosszériája, carspecs.js: a 11 autótípus formája és méretei, cars.js: anyagok és kerekek,
                       cartypes.js: teherautók, buszok és a típuslista, fleet.js: fényezés, üveg, kerékforgás,
@@ -130,7 +132,8 @@ Ha akadozik, válaszd a menüben az „Alacsony” grafikát.
 
 ## Források
 
-- Lombok és talaj: [ez-tree](https://github.com/dgreenheck/ez-tree), MIT licenc, © 2024 Daniel Greenheck; a kéregképek eredetije texturecan.com és polyhaven.com.
+- Fák, levelek, fű, nyílászárók, tetőfedések: saját modellek, [Blenderrel](https://www.blender.org) számolva (`tools/blender/`).
+- Kéreg és talaj: [ez-tree](https://github.com/dgreenheck/ez-tree), MIT licenc, © 2024 Daniel Greenheck; a kéregképek eredetije texturecan.com és polyhaven.com.
 - Burkolatok, téglák, vakolatok, tetők: [ambientCG](https://ambientcg.com), CC0.
 - Navigációs hang: Piper „anna” magyar beszédmodell, CC0.
 - Sokszögműveletek: [Clipper / clipper-lib 6.4.2](https://sourceforge.net/projects/jsclipper/), Boost licenc, © Angus Johnson, Timo.

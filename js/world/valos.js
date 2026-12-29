@@ -101,8 +101,8 @@ function wallHex(b) { return b.wc ? FALAK[b.wc - 1] : b.kind === OLD || b.kind =
 
 /** A tetőszín és a hozzá való anyag. */
 function roofLook(b) {
-  if (b.tc) { const c = C(TETOK[b.tc - 1]); if (b.tc === 1) return { layer: L.TILE, col: C(pick(TILEC, b.sd * 3.7)) }; return { layer: L.TILEG, col: c.map((v) => Math.min(1, v * 1.5)) }; }
-  const r = (b.sd * 91.7) % 1; if (b.kind === OLD || b.kind === CHURCH || b.kind === PUBLIC) return r < 0.62 ? { layer: L.TILE, col: C(pick(TILEC, b.sd * 3.7)) } : { layer: L.SLATE, col: C(pick([0xffffff, 0xd8d8d8, 0xc7b8b0], r * 9)) };
+  if (b.tc) { const c = C(TETOK[b.tc - 1]); if (b.tc === 1) return { layer: L.TILE + (b.kind === OLD || b.kind === CHURCH || b.kind === PUBLIC || b.sd % 0.1 > 0.07 ? 0.2 : 0), col: C(pick(TILEC, b.sd * 3.7)) }; return { layer: L.TILEG, col: c.map((v) => Math.min(1, v * 1.5)) }; }
+  const r = (b.sd * 91.7) % 1; if (b.kind === OLD || b.kind === CHURCH || b.kind === PUBLIC) return r < 0.62 ? { layer: L.TILE + 0.2, col: C(pick(TILEC, b.sd * 3.7)) } : { layer: L.SLATE, col: C(pick([0xffffff, 0xd8d8d8, 0xc7b8b0], r * 9)) };
   return r < 0.76 ? { layer: L.TILE, col: C(pick(TILEC, b.sd * 3.7)) } : { layer: L.TILEG, col: C(pick([0x62676d, 0x7a6156, 0x565b62], r * 13)) };
 }
 
@@ -126,11 +126,13 @@ function pitched(gb, b, y, o) {
   const prof = o.prof || [[0, 0], [99, 99 * o.slope]], h = (t) => { if (t <= 0) return (t * prof[1][1]) / prof[1][0]; for (let k = 1; k < prof.length; k++) if (t <= prof[k][0]) return lerp(prof[k - 1][1], prof[k][1], (t - prof[k - 1][0]) / (prof[k][0] - prof[k - 1][0])); return prof[prof.length - 1][1]; }, stops = prof.slice(1, -1).map((q) => q[0]);
   let over = o.over || 0, S = skeleton(R, sp, -over, o.max, stops); if (!roofOk(S)) { over = 0; S = skeleton(R, sp, 0, o.max, stops); if (!roofOk(S)) return null; }
   const { layer, col } = o.look, k = 0.25, ye = y + h(-over), fc = o.fascia, wc = o.wall, base = o.y0;
+  const trim = (b.trim = { gut: [], cap: [], pipe: [], col: Math.floor(layer) === L.TILE ? [0.33, 0.135, 0.085].map((v, i) => v * (0.38 + 0.62 * col[i])) : col.map((v) => v * (layer === L.SLATE ? 0.24 : 0.42)) }); // közelről: ereszcsatorna, lefolyó, gerinc- és élcserép
   for (const f of S.faces) {
     const [p0, p1, p2, p3] = f.p, e = f.E, y0 = y + h(f.t0), y1 = y + h(f.t1), u = (p) => (p[0] * e.dx + p[1] * e.dz) * k, a = [p0[0], y0, p0[1]], c = [p1[0], y0, p1[1]], d = [p2[0], y1, p2[1]], g = [p3[0], y1, p3[1]], fold = Math.hypot(p2[0] - p3[0], p2[1] - p3[1]) < 0.03;
     if (!e.w) { const V = (p) => (p[1] - base) * k; if (fold) gb.tri(a, c, d, o.wallLay, wc, [[u(p0), V(a)], [u(p1), V(a)], [u(p2), V(d)]]); else gb.poly([a, c, d, g], [[u(p0), V(a)], [u(p1), V(a)], [u(p2), V(d)], [u(p3), V(d)]], o.wallLay, wc); continue; }
     const v0 = Math.hypot(f.t0, h(f.t0)) * Math.sign(f.t0) * k, v1 = Math.hypot(f.t1, h(f.t1)) * k; if (fold) gb.tri(a, c, d, layer, col, [[u(p0), v0], [u(p1), v0], [u(p2), v1]]); else gb.poly([a, c, d, g], [[u(p0), v0], [u(p1), v0], [u(p2), v1], [u(p3), v1]], layer, col);
-    if (over && f.t0 < -over + 1e-4) { const t = 0.16, T = (p, q) => [p[0], q, p[1]]; gb.quad(T(p0, ye - t), T(p1, ye - t), T(p1, ye), T(p0, ye), L.PLAIN, fc); const r = R[f.ri], w0 = r[f.i], w1 = r[(f.i + 1) % r.length]; gb.quad(T(w0, ye - t), T(w1, ye - t), T(p1, ye - t), T(p0, ye - t), L.WOOD, o.soffit || fc, [0, 0, Math.hypot(w1[0] - w0[0], w1[1] - w0[1]) / 4, 0.15]); }
+    { const top = S.faces.some((q) => q.E === e && Math.abs(q.t0 - f.t1) < 1e-4 && Math.hypot(q.p[0][0] - p3[0], q.p[0][1] - p3[1]) < 0.05); if (!fold && !top && !S.caps.length) trim.cap.push([g, d]); const nx = S.faces.find((q) => q !== f && q.E !== e && q.t0 === f.t0 && q.t1 === f.t1 && Math.hypot(q.p[0][0] - p1[0], q.p[0][1] - p1[1]) < 0.02); if (nx && nx.E.w && e.nx * nx.E.nz - e.nz * nx.E.nx < -0.02) trim.cap.push([c, d]); }
+    if (over && f.t0 < -over + 1e-4) { const gl = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), ox = -e.nx * 0.07, oz = -e.nz * 0.07; if (gl > 1) { trim.gut.push([[p0[0] + ox, ye - 0.05, p0[1] + oz], [p1[0] + ox, ye - 0.05, p1[1] + oz]]); if (gl > 3.5 && trim.pipe.length < 6) { const r = R[f.ri], w0 = r[f.i], q = [w0[0] + e.dx * 0.25 + ox, w0[1] + e.dz * 0.25 + oz]; trim.pipe.push([p0[0] + e.dx * (over + 0.25) + ox, p0[1] + e.dz * (over + 0.25) + oz, q[0], q[1], ye]); } } const t = 0.16, T = (p, q) => [p[0], q, p[1]]; gb.quad(T(p0, ye - t), T(p1, ye - t), T(p1, ye), T(p0, ye), L.PLAIN, fc); const r = R[f.ri], w0 = r[f.i], w1 = r[(f.i + 1) % r.length]; gb.quad(T(w0, ye - t), T(w1, ye - t), T(p1, ye - t), T(p0, ye - t), L.WOOD, o.soffit || fc, [0, 0, Math.hypot(w1[0] - w0[0], w1[1] - w0[1]) / 4, 0.15]); }
   }
   if (S.caps.length) { const out = S.caps.filter((r) => areaR(r) > 0), hol = S.caps.filter((r) => areaR(r) < 0); for (const r of out) flatRoof(gb, [r, ...hol.filter((q) => circlePoly(q[0][0], q[0][1], 0.01, [r]))], y + h(S.end), L.GRAVEL, C(0xb9b5ae)); }
   return { h: h(S.end), S, ht: h, G };
@@ -182,7 +184,13 @@ export function emitReal(gb, fine, b) {
     const bay = k === OLD ? 3.4 : lay === L.GLASS ? 3 : 3.3, n = Math.max(1, Math.round(len / bay)), H0 = y0 - ym, rows = Math.max(1, Math.round((top - H0) / fh)); if (far && top - H0 > 0.4) gb.quad(w.P(-1, H0), w.P(1, H0), w.P(1, top), w.P(-1, top), lay, col, [0, 0, n / 4, rows / 4], b.seed + i * 0.13 + ri);
     if (fin && len > 3 && (F === STREET || k !== OLD)) facadeRelief(fine, sh && !g ? { ...w, g: 4.3, fl: Math.max(0, up - 1) } : w); else if (fin && k === OLD) for (let j = 0; j <= up; j++) q.trim(A, B, 0, len, g + j * fh - 0.12, g + j * fh + 0.05, 0, 0.1, L.PLASTER, C(0xf4f0e6));
   }));
+  if (fin && b.trim) roofLine(fine, b);
   if (!far) return; roofs(gb, b, p, by + top, { k, pitch, small, col, partyC, up, lay, r1, r2, top });
+}
+/** Ereszcsatorna, lefolyócső, gerinc- és élcserép. */
+function roofLine(g, b) {
+  const t = b.trim, m = pick([[0.13, 0.085, 0.06], [0.42, 0.43, 0.44], [0.09, 0.085, 0.085], [0.3, 0.14, 0.08]], b.sd * 17.3); for (const [p, q] of t.cap) g.beam([p[0], p[1] + 0.03, p[2]], [q[0], q[1] + 0.03, q[2]], 0.075, t.col, L.PLASTER);
+  for (const [p, q] of t.gut) g.beam(p, q, 0.05, m); for (const [x, z, a, c, y] of t.pipe) { g.beam([x, y - 0.06, z], [a, y - 0.45, c], 0.04, m); g.beam([a, y - 0.43, c], [a, b.y + 0.05, c], 0.04, m); }
 }
 /** Lábazat; meredek telken a völgy felőli oldalon ablakos alsó szint. */
 function plinth(b, p, A, B, len, F, low, stone, lay, col) {

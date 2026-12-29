@@ -187,7 +187,7 @@ function detail({ o, F, M, G, lod, near, far, patch, across, line, spline, disc,
     if (near && o.vent) for (const [x0, x1, y0, y1, y2, y3, k] of [o.vent]) { const f = (a, b) => (e) => lerp(a, b, e); patch(fq(x1), fq(x0), f(y0, y1), f(y2, y3), CELL, 0.007, 16, 3); if (k) { disc(fq((x0 + x1) / 2), (y0 + y1 + y2 + y3) / 4, 0.036, REFLECTOR, 0.009); disc(fq((x0 + x1) / 2), (y0 + y1 + y2 + y3) / 4, 0.029, EYE2, 0.011); } else if (o.vent[7] !== 0) patch(fq(x1 - 0.02), fq(x0 + 0.02), f(y0 + 0.012, y1 + 0.012), f(y0 + 0.022, y1 + 0.022), o.clad ? SILVER : PIANO, 0.012, 8, 1); }
     // alsó lökhárítóélek: elöl légterelő, hátul diffúzor
     const lf = low(hl), lr = low(-hl); patch(ax[1] + R + 0.06, Q1, (e) => low(ring(lerp(ax[1] + R + 0.06, Q1, e))[1]) - 0.004, (e) => lerp(low(ax[1] + R), lf, e) + (o.lip ?? 0.035), o.clad ? PLAST : PIANO, 0.009, 14, 1); if (o.skid) across(0, 0.36, lf + 0.015, lf + 0.06, SILVER, 0.014, 6, 1);
-    patch(ax[0] - R - 0.06, Q0, (e) => low(ring(lerp(ax[0] - R - 0.06, Q0, e))[1]) - 0.004, (e) => lerp(low(ax[0] - R) + 0.05, lr + (o.dif ?? 0.13), smoothstep(0, 0.7, e)), PLAST, 0.006, 16, 3); if (o.skid) across(0, 0.4, lr + 0.02, lr + 0.065, SILVER, 0.012, 6, 1, true);
+    patch(ax[0] - R - 0.06, Q0, (e) => low(ring(lerp(ax[0] - R - 0.06, Q0, e))[1]) - 0.004, (e) => lerp(low(ax[0] - R) + 0.05, lr + (o.dif ?? 0.13), smoothstep(0, 0.7, e)), PLAST, 0.006, 16, 3); if (!o.clad) patch(ax[0] + R + 0.05, ax[1] - R - 0.05, (e) => low(lerp(ax[0] + R, ax[1] - R, e)) - 0.004, (e) => low(lerp(ax[0] + R, ax[1] - R, e)) + 0.045, PLAST, 0.007, 14, 1); if (o.skid) across(0, 0.4, lr + 0.02, lr + 0.065, SILVER, 0.012, 6, 1, true);
   }
   if (near) {
     // rendszámok

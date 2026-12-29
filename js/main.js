@@ -49,7 +49,7 @@ class Game {
     this.audio = new GameAudio(); this.input = new Input((a) => this.action(a, true)); this.hud = new Hud(this, (a) => this.action(a), this.input);
     this.hud.progress(0.04, 'Anyagok, textúrák…'); await new Promise((r) => setTimeout(r, 30));
     try { await Promise.race([Promise.all([600, 700, 800].map((w) => document.fonts.load(`${w} 40px "Barlow Semi Condensed"`, 'Őű'))), new Promise((r) => setTimeout(r, 2500))]); } catch { /* helyettesítő betűtípus */ }
-    await Promise.all([loadFlora(), loadSurfaces()]);
+    await Promise.all([loadFlora(), loadSurfaces('img/', this.opt.quality === 'low')]);
     const r = this._renderer();
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(56, 1, 0.5, 6500);
     initMaterials();

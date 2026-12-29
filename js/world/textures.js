@@ -23,12 +23,25 @@ export const W = { DOUBLE: 0, SINGLE: 1, FRENCH: 2, PANO: 3, DARK: 4, DOOR: 5, D
 
 // ── fényképes felületek (ambientCG, CC0): 4×4-es rács, img/felulet.jpg a szín, img/dombor.jpg a normál (R,G) és az érdesség (B) ──
 const PHOTO = {}, FACES = {}; let BASE = null;
-export async function loadSurfaces(base = 'img/') {
+export async function loadSurfaces(base = 'img/', small = false) {
+  await loadEpulet(base, small ? 512 : 1024);
   const get = async (n) => { const r = await fetch(base + n); if (!r.ok) throw new Error(n); const b = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' }), [c, g] = canvas(SIZE * 4, SIZE * 4); g.drawImage(b, 0, 0); return (i) => g.getImageData((i % 4) * SIZE, (i >> 2) * SIZE, SIZE, SIZE).data; };
   try { const [a, b] = await Promise.all([get('felulet.jpg'), get('dombor.jpg')]); for (let i = 0; i < 15; i++) PHOTO[i] = { c: a(i), n: b(i) }; } catch { /* marad a rajzolt felület */ }
 }
+// ── Blenderben modellezett nyílászárók és tetőfedések (tools/blender/nyilas.py): 8 réteg, 1024 képpont ──
+const EP = { c: null, n: null };
+async function loadEpulet(base, N) {
+  const img = async (n) => { const r = await fetch(base + n); if (!r.ok) throw new Error(n); return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' }); };
+  const cut = (b, S, rows, put) => { const g = canvas(S, S)[1]; for (let l = 0; l < rows * 4; l++) { g.setTransform(1, 0, 0, -1, 0, S); const q = b.width / 4; g.drawImage(b, (l % 4) * q, (l >> 2) * q, q, q, 0, 0, S, S); const p = g.getImageData(0, 0, S, S).data, o = l * S * S * 4; put(p, o); } };
+  const array = (d, S, srgb, ani) => { const t = new THREE.DataArrayTexture(d, S, S, 8); t.format = THREE.RGBAFormat; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = ani; t.needsUpdate = true; return t; };
+  try {
+    const [a, m, n] = await Promise.all([img('epulet.jpg'), img('epulet-a.jpg'), img('epulet-n.jpg')]), c = new Uint8Array(N * N * 32), M = N / 2, q = new Uint8Array(M * M * 32);
+    cut(a, N, 2, (p, o) => c.set(p, o)); cut(m, N, 1, (p, o) => { for (let i = 0; i < p.length; i += 4) c[o + i + 3] = p[i]; }); cut(n, M, 2, (p, o) => q.set(p, o)); EP.c = array(c, N, true, 8); EP.n = array(q, M, false, 4); for (const b of [a, m, n]) b.close();
+  } catch { EP.c = EP.n = null; } // marad a rajzolt ablak és cserép
+}
+export const epulet = () => EP;
 /** Melyik réteg melyik fényképből készül: [mező, ismétlés, átlagszín]. */
-const SURF = { [L.WALK]: [2, 1, [150, 148, 143]], [L.COBBLE]: [3, 1, [120, 115, 107]], [L.PAVER]: [4, 2, [176, 170, 160]], [L.STONE]: [5, 1, [176, 168, 152]], [L.ROCK]: [6, 2, [164, 152, 132]], [L.BRICKS]: [7, 2, [166, 104, 82]], [L.TILE]: [8, 1, [168, 92, 66]], [L.TILEG]: [8, 1, [176, 176, 176], 1], [L.SLATE]: [9, 1, [100, 105, 111]], [L.PLASTER]: [10, 1, [236, 234, 229]], [L.CONCRETE]: [11, 1, [172, 170, 164]], [L.GRAVEL]: [12, 1, [140, 138, 132]] };
+const SURF = { [L.WALK]: [2, 1, [150, 148, 143]], [L.COBBLE]: [3, 1, [120, 115, 107]], [L.PAVER]: [4, 2, [176, 170, 160]], [L.STONE]: [5, 1, [176, 168, 152]], [L.ROCK]: [6, 2, [164, 152, 132]], [L.BRICKS]: [7, 2, [160, 112, 93]], [L.TILE]: [8, 1, [168, 92, 66]], [L.TILEG]: [8, 1, [176, 176, 176], 1], [L.SLATE]: [9, 1, [100, 105, 111]], [L.PLASTER]: [10, 1, [236, 234, 229]], [L.CONCRETE]: [11, 1, [172, 170, 164]], [L.GRAVEL]: [12, 1, [140, 138, 132]] };
 /** Egy fényképes mező adott átlagszínre hozva. */
 function toned(i, mean, grey, gain = 1) {
   const s = PHOTO[i].c, m = [0, 0, 0], out = new Uint8ClampedArray(s.length); for (let k = 0; k < s.length; k += 4) for (let q = 0; q < 3; q++) m[q] += s[k + q]; for (let q = 0; q < 3; q++) m[q] /= s.length / 4; const mg = (m[0] + m[1] + m[2]) / 3;
@@ -49,7 +62,7 @@ function speckle(g, r, n, a, lo, hi, size = 2, w = SIZE, h = SIZE) {
 }
 function asphalt(g, r, base = 74, W = 4) {
   if (PHOTO[0]) { // a fénykép mezője 4 × 4 méter; a réteg W méter széles és 12 m hosszú
-    BASE ||= toned(0, [109, 109, 108], 0, 0.85); const w = (SIZE * 4) / W, h = SIZE / 3; for (let y = 0; y < 3; y++) for (let x = 0; x * w < SIZE; x++) g.drawImage(BASE, x * w, y * h, w, h);
+    BASE ||= toned(0, [104, 104, 104], 0, 0.5); const w = (SIZE * 4) / W, h = SIZE / 3; for (let y = 0; y < 3; y++) for (let x = 0; x * w < SIZE; x++) g.drawImage(BASE, x * w, y * h, w, h);
     if (base > 78) { g.fillStyle = 'rgba(150,150,150,.14)'; g.fillRect(0, 0, SIZE, SIZE); }
     for (let i = 0; i < 14; i++) { const x = r() * SIZE, y = r.range(90, SIZE - 90), q = r.range(40, 90), k = g.createRadialGradient(x, y, 0, x, y, q), v = r.chance(0.5) ? '52,52,54' : '140,138,134'; k.addColorStop(0, `rgba(${v},.16)`); k.addColorStop(1, `rgba(${v},0)`); g.fillStyle = k; g.fillRect(0, 0, SIZE, SIZE); }
     return;
@@ -69,8 +82,8 @@ function crack(g, r, n) {
     let x = r() * SIZE, y = r() * SIZE, a = r() * 6.28; g.strokeStyle = 'rgba(34,34,36,.3)'; g.lineWidth = 0.8;
     g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 22; k++) { a += r.range(-0.5, 0.5); x += Math.cos(a) * 6; y += Math.sin(a) * 6; g.lineTo(x, y); } g.stroke();
   }
-  for (let i = 0; i < 2; i++) { let x = r.range(0.15, 0.85) * SIZE, y = r() * SIZE * 0.5; g.strokeStyle = 'rgba(26,26,28,.5)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 24; k++) { x += r.range(-2.2, 2.2); y += 9; g.lineTo(x, y); } g.stroke(); }
-  for (let i = 0; i < 2; i++) { const w = r.range(40, 90), h = r.range(50, 130), x = r.range(0.12, 0.7) * SIZE, y = r.range(0.05, 0.6) * SIZE, v = r.int(48, 62); g.fillStyle = `rgba(${v},${v},${v + 2},.34)`; g.fillRect(x, y, w, h); g.strokeStyle = 'rgba(24,24,26,.35)'; g.lineWidth = 1.2; g.strokeRect(x, y, w, h); }
+  for (let i = 0; i < 2; i++) { let x = r.range(0.15, 0.85) * SIZE, y = r() * SIZE * 0.5; g.strokeStyle = 'rgba(30,30,32,.3)'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 24; k++) { x += r.range(-2.2, 2.2); y += 9; g.lineTo(x, y); } g.stroke(); }
+  for (let i = 0; i < 2; i++) { const w = r.range(40, 90), h = r.range(50, 130), x = r.range(0.12, 0.7) * SIZE, y = r.range(0.05, 0.6) * SIZE, v = r.int(48, 62); g.fillStyle = `rgba(${v},${v},${v + 2},.17)`; g.fillRect(x, y, w, h); g.strokeStyle = 'rgba(24,24,26,.2)'; g.lineWidth = 1; g.strokeRect(x, y, w, h); }
 }
 
 /** Útburkolat felfestéssel. A textúra szélessége = teljes útszélesség, hossza 12 m. */
@@ -153,8 +166,7 @@ function facade(g, m, r, kind) {
       g.fillStyle = '#33424f'; g.beginPath(); g.arc(x + 68, y + 39, 22, Math.PI, 0); g.fill();
       m.beginPath(); m.arc(x + 68, y + 39, 22, Math.PI, 0); m.fill();
     } else if (kind === 'brick') {
-      g.fillStyle = 'rgba(120,60,40,.22)';
-      for (let k = 0; k < 16; k++) for (let q = 0; q < 6; q++) if (r.chance(0.5)) g.fillRect(x + q * 21 + (k % 2) * 10, y + k * 8, 20, 7);
+      if (PHOTO[7]) { if (!i && !j) { const c = toned(7, [214, 170, 148], 0, 0.8); g.imageSmoothingQuality = 'high'; for (let k = 0; k < 4; k++) for (let q = 0; q < 3; q++) g.drawImage(c, (q * 256) / 3, k * 64, 256 / 3, 64); } } else { g.fillStyle = 'rgba(120,60,40,.22)'; for (let k = 0; k < 16; k++) for (let q = 0; q < 6; q++) if (r.chance(0.5)) g.fillRect(x + q * 21 + (k % 2) * 10, y + k * 8, 20, 7); }
       g.fillStyle = '#efe4d2'; g.fillRect(x, y + C - 9, C, 9);
       windowCell(g, m, x + 34, y + 28, 60, 74, { frame: '#efe4d2', fw: 8, cross: 1 });
     } else if (kind === 'modern') {

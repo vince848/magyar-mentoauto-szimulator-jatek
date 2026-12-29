@@ -395,8 +395,8 @@ export class World {
     let park = cv === 3 || (!!this.geo.parkAt && this.geo.parkAt(x, z) > 0); for (const [px, pz, pr] of PARKS) if (Math.hypot(x - px, z - pz) < pr) park = true; if (!park && (D < 1720 || t.town) && this.net.isClear(x, z, 9) === false) return false; if (!park && x > -260 && D < 680) return false; // a települések útszéli gyepe nyírott
     const hit = (o) => (circleOBB(x, z, 0.6, o) ? true : undefined); if (this.solids.query(x - 0.6, z - 0.6, x + 0.6, z + 0.6, hit) || this.padHash.query(x - 0.6, z - 0.6, x + 0.6, z + 0.6, hit)) return false;
     for (const o of this.lotAreas) if (Math.abs(o.x - x) < 60 && Math.abs(o.z - z) < 60 && circleOBB(x, z, 0.5, o)) return false;
-    const q = Math.round((z - WORLD.minZ) / WORLD.cell) * NX + Math.round((x - WORLD.minX) / WORLD.cell), o = this._look || (this._look = []); this._vertexLook(x, z, q, o); if (cv !== 3 && (o[3] > 0.55 || o[4] > 0.4 || o[5] > 0.3)) return false; if (cv === 3) { o[0] = 0.088; o[1] = 0.165; o[2] = 0.04; }
-    const urban = D < 1750 || t.town || cv === 3; c.y = y; c.h = cv === 3 ? 0.17 + 0.06 * noise2(x / 9, z / 9) : urban ? 0.3 + 0.12 * noise2(x / 9, z / 9) : 0.42 + 0.4 * noise2(x / 13, z / 13); c.w = urban ? 0.5 : 0.85; const v = (cv === 3 ? 1.15 : 0.6) + 0.22 * noise2(x / 5 + 9, z / 5); c.c = [(o[0] / 0.078) * v, (o[1] / 0.108) * v, (o[2] / 0.033) * v]; return true;
+    const q = Math.round((z - WORLD.minZ) / WORLD.cell) * NX + Math.round((x - WORLD.minX) / WORLD.cell), o = this._look || (this._look = []); this._vertexLook(x, z, q, o); if (cv !== 3 && (o[3] > 0.55 || o[4] > 0.4 || o[5] > 0.3)) return false; if (cv === 3) { o[0] = 0.108; o[1] = 0.158; o[2] = 0.045; }
+    const urban = D < 1750 || t.town || cv === 3; c.y = y; c.h = cv === 3 ? 0.13 + 0.05 * noise2(x / 9, z / 9) : urban ? 0.17 + 0.09 * noise2(x / 9, z / 9) : 0.3 + 0.24 * noise2(x / 13, z / 13); c.w = urban ? 0.55 : 0.8; const v = 0.9 + 0.25 * noise2(x / 5 + 9, z / 5); c.c = [(o[0] / 0.124) * v, (o[1] / 0.17) * v, (o[2] / 0.045) * v]; return true;
   }
 
   _borderPost(gb, n) {
