@@ -67,15 +67,17 @@ export class Rails {
   fine(gb, t, i) {
     const P = t.Q && t.Q[i]; if (!P) return; const at = (p, l, h) => [p.x - p.v * l, p.y + h, p.z + p.u * l], top = t.k === FAJ.REGI ? RUST : TOP;
     for (let k = 0; k < P.length - 1; k++) { const p = P[k], q = P[k + 1]; if (p.on) continue; for (const g of [-G, G]) { gb.quad(at(p, g - 0.036, 0), at(p, g + 0.036, 0), at(q, g + 0.036, 0), at(q, g - 0.036, 0), L.PLAIN, top, null, 0, UP); for (const s of [1, -1]) { const A = at(p, g + 0.036 * s, 0), B = at(p, g + 0.07 * s, -0.17), C = at(q, g + 0.07 * s, -0.17), D = at(q, g + 0.036 * s, 0); if (s > 0) gb.quad(A, B, C, D, L.PLAIN, RUST); else gb.quad(B, A, D, C, L.PLAIN, RUST); } } }
-    if (!this.live(t)) return; const p = P[0], q = P[P.length - 1]; gb.beam(at(p, 0, 5.55), at(q, 0, 5.55), 0.014, WIRE); gb.beam(at(p, 0, 6.6), at(q, 0, 6.6), 0.014, WIRE); gb.beam(at(p, 0, 5.55), at(p, 0, 6.6), 0.008, WIRE);
+    if (!this.live(t)) return; const p = P[0], q = P[P.length - 1]; const h = [p, q].map((v) => { const T = Math.min(6.6, this.roof(v.x, v.z, v.y) - v.y - 2.05); return [Math.min(5.55, T - 0.1), T]; }); for (const j of [0, 1]) gb.beam(at(p, 0, h[0][j]), at(q, 0, h[1][j]), 0.014, WIRE); gb.beam(at(p, 0, h[0][0]), at(p, 0, h[0][1]), 0.008, WIRE);
   }
+  /** A pont fölött átvezető legalacsonyabb út magassága (felüljáró alatt a vezeték lejjebb fut). */
+  roof(x, z, y, m = 1.5) { let r = Infinity; this.net.hash.query(x - m, z - m, x + m, z + m, ({ e, i }) => { if (e.flag[i] === 2) return; const ax = e.X[i], az = e.Z[i], u = e.X[i + 1] - ax, v = e.Z[i + 1] - az, k = clamp(((x - ax) * u + (z - az) * v) / (u * u + v * v || 1), 0, 1), h = lerp(e.Y[i], e.Y[i + 1], k); if (h > y + 4 && h < r && Math.hypot(x - ax - u * k, z - az - v * k) < e.spec.half + Math.max(e.spec.walk, e.spec.wl) + m) r = h; }); return r; }
   /** Villamosított-e a vágány: a HÉV mindig, a MÁV a személyforgalmi vonalakon. */
   live(t) { return t.k === FAJ.HEV || (t.k === FAJ.MAV && t.main); }
 
   /** Felsővezeték-oszlopok ott, ahol a felmérésben egy sincs a közelben. mast(x, z): van-e felmért oszlop. */
   masts(gb, t, i, W, mast) {
     if (!this.live(t) || Math.floor(t.S[i] / 55) === Math.floor((t.S[i] - (i ? t.S[i] - t.S[i - 1] : 99)) / 55)) return; const x = t.X[i], z = t.Z[i], y = t.Y[i], u = t.TX[i], v = t.TZ[i]; if (mast(x, z)) return;
-    for (const s of [3.2, -3.2]) { const px = x - v * s, pz = z + u * s, o = this.near(px, pz, 2.3, y); if (o) continue; const g = W.ground(px, pz, y, {}); if (g.type !== 'ground' || Math.abs(g.y - y) > 4 || this.net.onRoad(px, pz, g.y, 0.4) || this.platAt(px, pz, y) !== null) continue; const b = y - 1.4, H = y + 7.1, at = (l, h) => [x - v * l, y + h, z + u * l]; gb.beam([px, Math.min(b, g.y - 0.4), pz], [px, H, pz], 0.12, POLE); gb.beam([px, y + 6.75, pz], at(0, 6.6), 0.04, POLE); gb.beam([px, y + 5.65, pz], at(0, 5.62), 0.035, POLE); gb.beam([px, y + 5.65, pz], at(s * 0.25, 6.64), 0.025, POLE); W.barrier(px, pz, 0.13, 0.13, 1, 0, y - 0.6, 'pole'); return; }
+    for (const s of [3.2, -3.2]) { const px = x - v * s, pz = z + u * s, o = this.near(px, pz, 2.3, y); if (o || this.roof(px, pz, y, 3) < y + 12) continue; const g = W.ground(px, pz, y, {}); if (g.type !== 'ground' || Math.abs(g.y - y) > 4 || this.net.onRoad(px, pz, g.y, 0.4) || this.platAt(px, pz, y) !== null) continue; const b = y - 1.4, H = y + 7.1, at = (l, h) => [x - v * l, y + h, z + u * l]; gb.beam([px, Math.min(b, g.y - 0.4), pz], [px, H, pz], 0.12, POLE); gb.beam([px, y + 6.75, pz], at(0, 6.6), 0.04, POLE); gb.beam([px, y + 5.65, pz], at(0, 5.62), 0.035, POLE); gb.beam([px, y + 5.65, pz], at(s * 0.25, 6.64), 0.025, POLE); W.barrier(px, pz, 0.13, 0.13, 1, 0, y - 0.6, 'pole'); return; }
   }
 
   /** Peron: emelt, térköves sáv sárga biztonsági vonallal. */

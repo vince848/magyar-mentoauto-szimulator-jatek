@@ -148,3 +148,10 @@ A legsúlyosabb maradék helyek (méret@x,z, út vagy csomópont száma):
 - Hóban a lombos fák kopaszok, a fű nem lóg ki a hóból, a kék fény nem égeti ki a képet; éjjel a part fényei tükröződnek a Dunán.
 - A járókelők nem mennek át egymáson és a baleseti helyszínen: megállnak nézni vagy visszafordulnak.
 - Köd: a távoli táj színe pontosan az ég aljáéval egyezik.
+
+### Vasút és út magassága
+
+- A felmért szintek szerint mintegy 60 helyen (248 vágány–út keresztezésben) volt rossz a magasság: felüljárók (Ferdinánd híd, Kerepesi út, Gyáli út, Hungária körút, Jászberényi út) szintbeni átjárónak látszottak, vasúti hidak túl alacsonyan álltak az út fölött.
+- Most a vasút fölötti utak valódi hídon mennek át, a vasúti hidak alatt elfér a mentő és a busz, a szintbeni átjárókban a sín az úttesttel egy szintben van.
+- A felsővezeték a közúti hidak alatt lejjebb fut, oszlop nem áll a hídban.
+- Maradt: a Csepeli átjárónál két névtelen összekötő út az adat szerint szintben keresztezné a vágányt, a játékban a felüljáróhoz csatlakozva fölötte megy át; az Eötvös útnál (fogaskerekű) és a Sólyom utcánál 35–47 cm eltérés van.

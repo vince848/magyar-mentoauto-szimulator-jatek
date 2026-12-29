@@ -44,6 +44,7 @@ Kötelező felirat a játékban: „© OpenStreetMap közreműködők, Overture 
 - **Alagút:** Budavári alagút a Várhegy alatt.
 - **Körforgalom:** 14 m sugárig egy csomópont, fölötte valódi körpálya; csak az számít annak, ami tényleg kör alakú.
 - **Villamos:** a vágányok a valódi helyükön (`villamos.py`, `villamos.mjs` → `data/bp-villamos.js`); 11 járat a saját útvonalán, megállókkal, lámpákkal, a felszín alatt alagútban.
+- **Vasút és út:** 1635 felmért vasúti keresztezés (`keresztezes.py`) mondja meg, melyik van felül, vagy szintbeni-e; ehhez igazodik az út (`atjaro.mjs`) és a sín (`vasut.mjs`). Híd alatt az út fölött kb. 4,7 m, a sín fölött kb. 5 m szabad magasság marad. A térképadat nem ad magasságot, ezért a rámpák lejtése számított, nem mért.
 - **Fel- és lehajtók:** egyirányú ágak; autópályáról nem lehet balra, a szembejövő sávon át kanyarodni.
 
 ## 7. Építés rétegenként
