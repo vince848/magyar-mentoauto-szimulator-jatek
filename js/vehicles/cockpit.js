@@ -187,9 +187,12 @@ const dashAt = (x, u, off = 0) => {
 /** A tükörlapok közepe; a jobb oldali kicsit előrébb ül, hogy a vezetőülésből is rálátni. */
 export const MIR = { left: [1.175, 1.6, 1.96], right: [-1.13, 1.6, 2.06], mid: [0.02, 1.992, 1.462] };
 
+/** A fülke jármű szerint változó részei: rádió kiírása, a külső fényezés színe, kormányembléma. */
+const LOOK = { net: 'URH  ·  BUDAPEST 1', call: 'OMSZ 104', paint: 0xd8c010, star: true };
+
 export class Cockpit {
-  constructor(body) {
-    this.g = new THREE.Group(); body.add(this.g); this.body = body; this.st = '';
+  constructor(body, look = LOOK) {
+    this.look = look; this.g = new THREE.Group(); body.add(this.g); this.body = body; this.st = '';
     this._q = new THREE.Quaternion(); this._v = V(0, 0, 0); this._c = new THREE.Color();
     const P = new Parts(); this._dash(P); this._frame(P); this._doors(P); this._seats(P);
     const m = P.mesh(cabinMat()); occlude(m.geometry); this.g.add(m);
@@ -265,7 +268,7 @@ export class Cockpit {
     for (const s of [1, -1]) {
       const a = [s * 0.918, 1.3, 2.235], b = [s * 0.812, 2.44, 1.47], at = (t, dx, dz) => [lerp(a[0], b[0], t) - s * dx, lerp(a[1], b[1], t), lerp(a[2], b[2], t) - dz];
       P.beam(a, b, 0.075, 0.05, 0.02, GREY, [s, 0, 0.55]); P.beam(at(0.02, 0.012, 0.02), at(0.98, 0.012, 0.02), 0.014, 0.06, 0.006, RUB, [s, 0, 0.55]);
-      P.beam(at(0.0, -0.045, -0.005), at(1, -0.045, -0.005), 0.03, 0.03, 0.01, { c: 0xd8c010, g: 0.6, s: 0, m: 0 }, [s, 0, 0.55]);
+      P.beam(at(0.0, -0.045, -0.005), at(1, -0.045, -0.005), 0.03, 0.03, 0.01, { c: this.look.paint, g: 0.6, s: 0, m: 0 }, [s, 0, 0.55]);
       P.tube([at(0.4, 0.03, 0.02), at(0.42, 0.065, 0.045), at(0.56, 0.068, 0.047), at(0.7, 0.065, 0.045), at(0.72, 0.03, 0.02)], 0.013, GREY, 26); // kapaszkodó
       P.beam([s * 0.84, 2.37, 1.52], [s * 0.86, 2.37, 0.3], 0.09, 0.1, 0.03, GREY); P.beam([s * 0.925, 1.28, 0.44], [s * 0.86, 2.44, 0.44], 0.09, 0.2, 0.03, GREY, [1, 0, 0]);
       P.beam([s * 0.905, 1.38, 0.55], [s * 0.865, 2.33, 0.55], 0.02, 0.03, 0.008, RUB); P.beam([s * 0.862, 2.32, 0.55], [s * 0.85, 2.32, 1.55], 0.02, 0.025, 0.008, RUB);
@@ -328,7 +331,7 @@ export class Cockpit {
     this._panel(0.186, 0.098, 744, 392, frame(-0.055, 1.2065, 1.5415, 0, 0.1), (g, e, w, h) => {
       g.fillStyle = '#0b0c0e'; g.fillRect(0, 0, w, h); g.fillStyle = '#14171a'; rr(g, 92, 24, w - 116, h - 48, 10); g.fill(); g.strokeStyle = '#2b2f33'; g.lineWidth = 3; g.stroke();
       ['MIC', 'RST', '⏻', '⌂', '◂', '+', '−'].forEach((t, i) => { for (const q of [g, e]) { q.fillStyle = q === g ? '#aab2b7' : '#6f7a80'; ctr(q, i < 2 ? 17 : 28, 600); if (t === '⏻' || t === '⌂') { q.strokeStyle = q.fillStyle; q.lineWidth = 3; q.beginPath(); if (t === '⏻') { q.arc(46, 142, 11, -1, 4.14); q.moveTo(46, 126); q.lineTo(46, 142); } else { q.moveTo(33, 194); q.lineTo(46, 181); q.lineTo(59, 194); q.moveTo(37, 192); q.lineTo(37, 206); q.lineTo(55, 206); q.lineTo(55, 192); } q.stroke(); } else q.fillText(t, 46, 42 + i * 51); } });
-      for (const q of [g, e]) { q.fillStyle = q === g ? '#8fa3ad' : '#5d727d'; ctr(q, 30, 600); q.fillText('URH  ·  BUDAPEST 1', w / 2 + 40, 96); q.fillStyle = q === g ? '#dfe8ec' : '#9fb4be'; ctr(q, 92, 600); q.fillText('OMSZ 104', w / 2 + 40, 196); q.fillStyle = q === g ? '#4fc27a' : '#2f8a55'; ctr(q, 28, 600); q.fillText('KAPCSOLÓDVA', w / 2 + 40, 296); }
+      for (const q of [g, e]) { q.fillStyle = q === g ? '#8fa3ad' : '#5d727d'; ctr(q, 30, 600); q.fillText(this.look.net, w / 2 + 40, 96); q.fillStyle = q === g ? '#dfe8ec' : '#9fb4be'; ctr(q, 92, 600); q.fillText(this.look.call, w / 2 + 40, 196); q.fillStyle = q === g ? '#4fc27a' : '#2f8a55'; ctr(q, 28, 600); q.fillText('KAPCSOLÓDVA', w / 2 + 40, 296); }
     });
     this._panel(0.262, 0.033, 1048, 132, frame(-0.055, 1.109, 1.5405, 0, 0.16), (g, e, w, h) => {
       g.fillStyle = '#15171a'; g.fillRect(0, 0, w, h); for (let i = 0; i < 7; i++) { const x = 8 + i * 148; g.fillStyle = '#1f2225'; rr(g, x, 8, 140, h - 16, 10); g.fill(); for (const q of [g, e]) { q.strokeStyle = q.fillStyle = i === 3 ? '#ff3a2c' : q === g ? '#c8ced2' : '#737b80'; q.lineWidth = 5; q.lineJoin = 'round'; q.beginPath(); if (i === 3) { q.moveTo(x + 70, 34); q.lineTo(x + 102, 92); q.lineTo(x + 38, 92); q.closePath(); q.stroke(); q.beginPath(); q.moveTo(x + 70, 58); q.lineTo(x + 82, 80); q.lineTo(x + 58, 80); q.closePath(); q.stroke(); } else { ctr(q, 34, 700); q.fillText(['P', '((!))', 'A/C', '', 'OFF', 'REST', 'MAX'][i], x + 70, h / 2 + 2); } } }
@@ -421,7 +424,7 @@ export class Cockpit {
     // pajzs alakú légzsákfedél, széles oldalküllők, kettős alsó küllő
     const PAD = { ...SOFT, c: 0x424448, g: 0.22 }, s = new THREE.Shape(); s.moveTo(-0.082, 0.058); s.quadraticCurveTo(0, 0.078, 0.082, 0.058); s.bezierCurveTo(0.095, 0.03, 0.09, -0.01, 0.07, -0.045); s.quadraticCurveTo(0.055, -0.072, 0.034, -0.078); s.lineTo(-0.034, -0.078); s.quadraticCurveTo(-0.055, -0.072, -0.07, -0.045); s.bezierCurveTo(-0.09, -0.01, -0.095, 0.03, -0.082, 0.058);
     P.add(new THREE.ExtrudeGeometry(s, { depth: 0.022, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.014, bevelSegments: 5, curveSegments: 14 }), PAD, { p: [0, 0, -0.012] });
-    P.cyl(0.05, 0.06, 0.09, HARD, { p: [0, 0, 0.06], r: [PI / 2, 0] }); P.cyl(0.03, 0.031, 0.004, PIANO, { p: [0, 0.012, -0.0262], r: [PI / 2, 0] }, 32); P.ring(0.03, 0.0026, CHROME, { p: [0, 0.012, -0.0272] }, 40); for (let i = 0; i < 3; i++) P.box(0.042, 0.0085, 0.003, 0.0012, CHROME, { p: [0, 0.012, -0.0285], r: [0, 0, (i * PI) / 3 + PI / 2] });
+    P.cyl(0.05, 0.06, 0.09, HARD, { p: [0, 0, 0.06], r: [PI / 2, 0] }); P.cyl(0.03, 0.031, 0.004, PIANO, { p: [0, 0.012, -0.0262], r: [PI / 2, 0] }, 32); P.ring(0.03, 0.0026, CHROME, { p: [0, 0.012, -0.0272] }, 40); if (this.look.star) for (let i = 0; i < 3; i++) P.box(0.042, 0.0085, 0.003, 0.0012, CHROME, { p: [0, 0.012, -0.0285], r: [0, 0, (i * PI) / 3 + PI / 2] });
     // küllők: oldalt kezelőgombokkal, lent két szatén ág
     for (const q of [1, -1]) {
       const k = new THREE.Shape(); k.moveTo(0.06, 0.052); k.quadraticCurveTo(0.12, 0.05, 0.188, 0.046); k.lineTo(0.19, -0.012); k.quadraticCurveTo(0.13, -0.012, 0.062, -0.048); const e = new THREE.ExtrudeGeometry(k, { depth: 0.012, bevelEnabled: true, bevelSize: 0.005, bevelThickness: 0.006, bevelSegments: 3, curveSegments: 8 }); if (q < 0) e.scale(-1, 1, 1); P.add(e, PAD, { p: [0, 0, 0.0] });

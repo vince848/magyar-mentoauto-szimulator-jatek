@@ -34,7 +34,13 @@ export class NavScreen {
     g.fillStyle = '#fff'; g.beginPath(); g.arc(130, H - 134, 25, 0, 7); g.fill(); g.strokeStyle = '#d5202a'; g.lineWidth = 6; g.stroke(); this._text(o.limit, 130, H - 133, 26, 800, '#111', 'center');
     // alsó sáv: visszaszámláló, érkezés, távolság, beteg állapota
     this._box(14, H - 94, W - 28, 80, 22, bar);
-    if (j || o.nav.route) {
+    const own = o.m.panel && o.m.panel(); // a rendőrös játék saját alsó sávja: { a: [érték, felirat, rossz-e], b: [érték, felirat, 0–1], idle }
+    if (own && (own.a || own.b || o.nav.route)) {
+      const cell = (x, t, b, c = ink) => { this._text(t, x, H - 62, 42, 800, c); this._text(b, x, H - 31, 21, 500, dim); }, bad = night ? '#ff6b66' : '#d3201d';
+      if (own.a) cell(40, own.a[0], own.a[1], own.a[2] ? bad : ink); if (o.nav.route) { cell(own.a ? 262 : 40, `${Math.max(1, Math.round(o.nav.eta / 60))} perc`, 'várható menetidő'); cell(own.a ? 486 : 300, distText(o.nav.left), 'hátralévő út'); }
+      if (own.b) { const c = clamp(own.b[2], 0, 1); cell(690, own.b[0], own.b[1]); this._box(800, H - 70, 128, 16, 8, night ? 'rgba(255,255,255,.16)' : 'rgba(0,0,0,.12)'); if (c > 0.01) this._box(800, H - 70, Math.max(16, 128 * c), 16, 8, c > 0.5 ? '#1fa860' : c > 0.25 ? '#e79a00' : '#e5352d'); }
+    } else if (own) this._text(own.idle, W / 2, H - 53, 32, 600, dim, 'center');
+    else if (j || o.nav.route) {
       const cell = (x, t, b, c = ink) => { this._text(t, x, H - 62, 42, 800, c); this._text(b, x, H - 31, 21, 500, dim); };
       if (j) {
         const s = Math.max(0, Math.ceil(j.left)), busy = o.m.state === 'loading' || o.m.state === 'unloading', bad = night ? '#ff6b66' : '#d3201d';

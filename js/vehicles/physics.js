@@ -3,16 +3,19 @@ import { PLAYER, walkOn } from '../config.js';
 import { clamp, damp, lerp, smoothstep, wrapAngle, circleOBB, makeOBB, obbOverlap } from '../core/utils.js';
 
 const G = 9.81;
-const CIRCLES = [2.0, 0, -2.0];   // ütközőkörök a hossztengely mentén
-const CR = 1.08;
+/**
+ * Egy jármű menettulajdonságai. circles, cr: ütközőkörök a hossztengely mentén; ax, tr: a kerekek helye; acc, pw: indulási gyorsulás és teljesítmény (gyorsulás = pw / sebesség);
+ * late: nagy tempónál derül ki a teljes erő; drag: légellenállás; lat: oldalirányú tapadás; lean: mennyire dől; up, top: a váltó felkapcsolási és végsebességei.
+ */
+export const VAN = { halfL: PLAYER.halfL, halfW: PLAYER.halfW, wheelbase: PLAYER.wheelbase, reverse: PLAYER.reverse, circles: [2.0, 0, -2.0], cr: 1.08, ax: 1.9, tr: 0.8, rail: 2.7, side: 1.15, acc: 2.25, pw: 22, late: 0.66, drag: 0.00061, brake: 9.6, lat: 1.4, turn: 8.6, lean: 1, up: [0, 5, 10, 16, 23, 99], top: [0, 6.4, 12.2, 18.6, 25.5, 33] };
 
 export class Drive {
-  constructor(world) {
-    this.world = world;
+  constructor(world, spec = VAN) {
+    this.world = world; this.spec = spec;
     Object.assign(this, { x: 0, y: 0, z: 0, h: 0, v: 0, u: 0, yaw: 0, vy: 0, steer: 0, rpm: 0.8, gear: 1, slip: 0, throttle: 0, braking: false, tcs: false, tcsT: 0, time: 0 });
     Object.assign(this, { roll: 0, pitch: 0, heave: 0, rollV: 0, pitchV: 0, heaveV: 0, gPitch: 0, gRoll: 0, ax: 0 });
     this.surface = 'road'; this.near = null; this.inTunnel = false; this.empty = false; this.mods = { brake: 1, grip: 1, power: 1 }; // fejlesztések (palya.js)
-    this.obb = makeOBB(0, 0, PLAYER.halfL, PLAYER.halfW, 0, 1);
+    this.obb = makeOBB(0, 0, spec.halfL, spec.halfW, 0, 1);
     this.hits = [];          // az utolsó lépés ütközései: {speed, kind}
     this.vx = 0; this.vz = 0;
     this._g = [{}, {}, {}, {}, {}];
@@ -37,11 +40,11 @@ export class Drive {
   /** inp: {throttle 0..1, brake 0..1, steer -1..1 (+ = balra), hand} */
   step(dt, inp, grip) {
     this.hits.length = 0;
-    const off = this.surface === 'ground', M = this.mods;
+    const off = this.surface === 'ground', M = this.mods, P = this.spec;
     const mu = grip * M.grip * (off ? 0.62 : 1), av = Math.abs(this.v);
 
     // ── kormányzás: nagy sebességnél kisebb szög ──
-    const lim = clamp(Math.atan((PLAYER.wheelbase * 8.6) / Math.max(av * av, 14)), 0.03, 0.66);
+    const lim = clamp(Math.atan((P.wheelbase * P.turn) / Math.max(av * av, 14)), 0.03, 0.66);
     const want = inp.steer * lim, rate = Math.abs(want) < Math.abs(this.steer) || want * this.steer < 0 ? 14 : 8;
     this.steer = damp(this.steer, want, rate, dt);
 
@@ -51,16 +54,16 @@ export class Drive {
     this.braking = false; this.throttle = 0; this.time += dt; this.tcsT = Math.max(0, this.tcsT - dt);
     if (T > 0) {
       if (this.v < -0.6) { a = 12 * M.brake * Math.pow(mu, 0.8) * T; this.braking = true; }
-      else { a = this.empty ? 0 : this._traction(T * Math.min(2.25, 22 / Math.max(av, 1)) * (off ? 1 : lerp(0.66, 1, smoothstep(17, 29, av))) * M.power * Math.min(1, 0.4 + mu), grip * M.grip, off, 1, dt); this.throttle = this.empty ? 0 : T; } // 3,5 tonnás kisteher: 0–50 km/h kb. 11 mp; a végsebesség nem csökken, fűről havon is ki tud jönni
+      else { a = this.empty ? 0 : this._traction(T * Math.min(P.acc, P.pw / Math.max(av, 1)) * (off ? 1 : lerp(P.late, 1, smoothstep(17, 29, av))) * M.power * Math.min(1, 0.4 + mu), grip * M.grip, off, 1, dt); this.throttle = this.empty ? 0 : T; } // 3,5 tonnás kisteher: 0–50 km/h kb. 11 mp; a végsebesség nem csökken, fűről havon is ki tud jönni
     }
     if (B > 0) {
-      if (this.v > 0.6) { a -= 9.6 * M.brake * Math.pow(Math.min(1, mu), 0.8) * B; // tárcsafék + ABS: fékezés közben is kormányozható
+      if (this.v > 0.6) { a -= P.brake * M.brake * Math.pow(Math.min(1, mu), 0.8) * B; // tárcsafék + ABS: fékezés közben is kormányozható
         this.braking = true; }
-      else if (this.v > -PLAYER.reverse) if (!this.empty) { a -= this._traction(1.9 * B, grip * M.grip, off, -1, dt); this.throttle = B * 0.6; }
+      else if (this.v > -P.reverse) if (!this.empty) { a -= this._traction(1.9 * B, grip * M.grip, off, -1, dt); this.throttle = B * 0.6; }
     }
     if (inp.hand) { a -= Math.sign(this.v) * Math.min(5.4 * mu, av / dt); this.braking = true; }
     const roll = (T || B ? 0.12 : 0.55) + (off ? 1.0 + av * 0.06 : 0);
-    a -= Math.sign(this.v) * Math.min(roll + 0.00061 * av * av, av / dt);
+    a -= Math.sign(this.v) * Math.min(roll + P.drag * av * av, av / dt);
     a -= G * Math.sin(this.gPitch) * (av < 0.25 && !T && !B ? 0 : off ? 0.6 : 0.3);
     this.tcs = this.tcsT > 0;
     const v0 = this.v;
@@ -69,12 +72,12 @@ export class Drive {
     if (this.gate && this.gate.n * Math.sign(this.v) < 0) { const m = Math.sqrt(12 * Math.max(0, this.gate.d - 6.2)) + 0.4; if (Math.abs(this.v) > m) { this.v = Math.sign(this.v) * Math.max(m, Math.abs(this.v) - 15 * dt); this.braking = true; } }
     if (!T && !B && Math.abs(this.v) < 0.12) this.v = 0;
     if (inp.hand && Math.sign(v0) !== Math.sign(this.v)) this.v = 0;
-    if (this.v < -PLAYER.reverse) this.v = -PLAYER.reverse;
+    if (this.v < -P.reverse) this.v = -P.reverse;
     this.ax = damp(this.ax, (this.v - v0) / dt, 10, dt);
 
     // ── kanyarodás és oldalcsúszás ──
-    const fr = mu * G * (inp.hand ? 0.42 : 1.4);
-    let r = (this.v * Math.tan(this.steer)) / PLAYER.wheelbase;
+    const fr = mu * G * (inp.hand ? 0.42 : P.lat);
+    let r = (this.v * Math.tan(this.steer)) / P.wheelbase;
     const rMax = (mu * G * (inp.hand ? 1.7 : 1.0)) / Math.max(Math.abs(this.v), 2.5);
     r = clamp(r, -rMax, rMax);
     this.yaw = damp(this.yaw, r, inp.hand ? 6 : 16, dt);
@@ -103,7 +106,7 @@ export class Drive {
     const av = Math.abs(this.v), need = 0.34 + (off ? 1 + av * 0.06 : 0) + dir * G * Math.sin(this.gPitch) * (off ? 0.6 : 0.3); // ennyi kell, hogy emelkedőn és fűvön se ragadjon be
     const lim = lerp(3, Math.max((0.8 + av * 0.015) * (grip / 0.42), need), k);
     if (f <= lim) return f;
-    if (dir > 0 || av < PLAYER.reverse - 0.4) this.tcsT = 0.4; return lim * (1 + 0.1 * Math.sin(this.time * 26)); // a rendszer szaggatva veszi vissza a nyomatékot
+    if (dir > 0 || av < this.spec.reverse - 0.4) this.tcsT = 0.4; return lim * (1 + 0.1 * Math.sin(this.time * 26)); // a rendszer szaggatva veszi vissza a nyomatékot
   }
 
   /** 0: nem avatkozik be, 1–2: villog (2 = éppen világít) */
@@ -132,12 +135,12 @@ export class Drive {
   }
 
   _collide() {
-    const w = this.world, sh = Math.sin(this.h), ch = Math.cos(this.h), R = 6;
+    const w = this.world, sh = Math.sin(this.h), ch = Math.cos(this.h), R = 6, CR = this.spec.cr;
     const nr = this.near;
     if (nr && nr.flag && Math.abs(nr.y - this.y) < 4) this._rails();
     if (this.inTunnel) return;
     const test = (o) => {
-      for (const c of CIRCLES) {
+      for (const c of this.spec.circles) {
         const k = circleOBB(this.x + sh * c, this.z + ch * c, CR, o);
         if (!k) continue;
         this.x += k.nx * k.depth; this.z += k.nz * k.depth; this._sync();
@@ -168,8 +171,8 @@ export class Drive {
 
   /** Szalagkorlát, táblák, oszlopok, kerítések: körönként mindig a legmélyebb érintkezés számít, így a korlát illesztésein sem akad el. */
   _barriers() {
-    const w = this.world, sh = Math.sin(this.h), ch = Math.cos(this.h), R = 4;
-    for (let it = 0; it < 2; it++) for (const c of CIRCLES) {
+    const w = this.world, sh = Math.sin(this.h), ch = Math.cos(this.h), R = 4, CR = this.spec.cr;
+    for (let it = 0; it < 2; it++) for (const c of this.spec.circles) {
       const x = this.x + sh * c, z = this.z + ch * c; let best = null, kind = '';
       w.barriers.query(x - R, z - R, x + R, z + R, (o) => { if (o.hl < 0.3 || o.off || Math.abs(o.y - this.y) > 4) return; const k = circleOBB(x, z, CR, o); if (k && (!best || k.depth > best.depth)) { best = k; kind = o.kind; } });
       if (!best) continue; this.x += best.nx * best.depth; this.z += best.nz * best.depth; this._sync();
@@ -188,10 +191,10 @@ export class Drive {
   /** Hídkorlát és alagútfal. */
   _rails() {
     const w = this.world, sh = Math.sin(this.h), ch = Math.cos(this.h), p = {};
-    for (const c of [2.7, -2.7]) {
+    for (const c of [this.spec.rail, -this.spec.rail]) {
       const x = this.x + sh * c, z = this.z + ch * c, nr = w.net.nearest(x, z, 24, this.y);
       if (!nr || !nr.flag) continue;
-      const lim = nr.e.spec.half + walkOn(nr.e.spec, nr.lat) - 1.15, over = Math.abs(nr.lat) - lim;
+      const lim = nr.e.spec.half + walkOn(nr.e.spec, nr.lat) - this.spec.side, over = Math.abs(nr.lat) - lim;
       if (over <= 0 || over > 3.5) continue;
       w.net.pose(nr.e, 1, nr.s, 0, p);
       const sg = -Math.sign(nr.lat), nx = -p.tz * sg, nz = p.tx * sg;
@@ -212,14 +215,14 @@ export class Drive {
   }
 
   _align(dt, snap) {
-    const w = this.world, sh = Math.sin(this.h), ch = Math.cos(this.h), g = this._g;
+    const w = this.world, sh = Math.sin(this.h), ch = Math.cos(this.h), g = this._g, A = this.spec.ax, B = this.spec.tr;
     const at = (f, l, k) => w.ground(this.x + sh * f + ch * l, this.z + ch * f - sh * l, this.y, g[k]);
-    at(0, 0, 4); at(1.9, 0.8, 0); at(1.9, -0.8, 1); at(-1.9, 0.8, 2); at(-1.9, -0.8, 3);
+    at(0, 0, 4); at(A, B, 0); at(A, -B, 1); at(-A, B, 2); at(-A, -B, 3);
     this.surface = g[4].type; this.near = g[4].near;
     this.inTunnel = !!(this.near && this.near.flag === 2 && Math.abs(this.near.y - this.y) < 5 && Math.abs(this.near.lat) < this.near.e.spec.half + 5);
     this._faults(g, sh, ch, snap);
     const yf = (g[0].y + g[1].y) / 2, yr = (g[2].y + g[3].y) / 2, yl = (g[0].y + g[2].y) / 2, yri = (g[1].y + g[3].y) / 2;
-    const ty = (yf + yr) / 2, tp = Math.atan2(yf - yr, 3.8), tr = Math.atan2(yl - yri, 1.6);
+    const ty = (yf + yr) / 2, tp = Math.atan2(yf - yr, 2 * A), tr = Math.atan2(yl - yri, 2 * B);
     if (snap) { this.y = ty; this.gPitch = tp; this.gRoll = tr; this.vy = 0; return; }
     if (this.y > ty + 0.35) { this.vy -= G * dt; this.y = Math.max(ty, this.y + this.vy * dt); if (this.y === ty) { this.heaveV += this.vy * 0.4; if (this.vy < -4) this.hits.push({ speed: -this.vy * 0.6, kind: 'ground' }); this.vy = 0; } }
     else { const y0 = this.y; this.y = damp(this.y, ty, 16, dt); this.vy = clamp((this.y - y0) / dt, -3, 3); const bump = ty - y0; if (Math.abs(bump) > 0.04) this.heaveV -= clamp(bump, -0.2, 0.2) * 3 * Math.min(1, Math.abs(this.v) / 6); }
@@ -231,7 +234,7 @@ export class Drive {
   _faults(g, sh, ch, snap) {
     const w = this.world, W = (this._wh ||= [0, 0, 0, 0]), nr = this.near, F = w.faults && nr && !nr.flag && w.faults.list(nr.e), av = Math.abs(this.v); if (!F || !F.length) { W.fill(0); return; }
     const k = clamp(av / 9, 0, 1.8); for (let i = 0; i < 4; i++) {
-      const f = i < 2 ? 1.9 : -1.9, l = i % 2 ? -0.8 : 0.8, h = w.faults.at(nr.e, this.x + sh * f + ch * l, this.z + ch * f - sh * l), d = snap ? 0 : h - W[i]; W[i] = h; g[i].y += h; if (!d) continue;
+      const f = i < 2 ? this.spec.ax : -this.spec.ax, l = i % 2 ? -this.spec.tr : this.spec.tr, h = w.faults.at(nr.e, this.x + sh * f + ch * l, this.z + ch * f - sh * l), d = snap ? 0 : h - W[i]; W[i] = h; g[i].y += h; if (!d) continue;
       const q = d * k * (d > 0 ? 1 : h < 0 ? 0.8 : 0.35); /* felfelé keményebb az ütés */ this.heaveV += q * 9; this.pitchV += (i < 2 ? -1 : 1) * q * (h < 0 ? 9 : 6); this.rollV += (i % 2 ? -1 : 1) * q * 17;
       const hit = Math.abs(d) * k; if (hit > 0.012) { this.jolt = Math.max(this.jolt || 0, Math.min(1, hit * 12)); this.joltUp = h > 0; if (h < 0) this.yaw += (i % 2 ? -1 : 1) * hit * 0.5; this.v *= 1 - Math.min(0.02, hit * 0.25); }
     }
@@ -240,16 +243,16 @@ export class Drive {
   _springs(dt) {
     const lat = this.v * this.yaw;
     const sp = (p, v, target, k, c) => { const acc = (target - p) * k - v * c; return [p + (v + acc * dt) * dt, v + acc * dt]; };
-    [this.roll, this.rollV] = sp(this.roll, this.rollV, clamp(lat * 0.0085, -0.085, 0.085), 70, 9);
-    [this.pitch, this.pitchV] = sp(this.pitch, this.pitchV, clamp(-this.ax * 0.0062, -0.05, 0.06), 80, 10);
+    [this.roll, this.rollV] = sp(this.roll, this.rollV, clamp(lat * 0.0085 * this.spec.lean, -0.085, 0.085), 70, 9);
+    [this.pitch, this.pitchV] = sp(this.pitch, this.pitchV, clamp(-this.ax * 0.0062 * this.spec.lean, -0.05, 0.06), 80, 10);
     [this.heave, this.heaveV] = sp(this.heave, this.heaveV, 0, 120, 13);
     this.roll = clamp(this.roll, -0.16, 0.16); this.pitch = clamp(this.pitch, -0.12, 0.12); this.heave = clamp(this.heave, -0.14, 0.14);
   }
 
   _engine(dt) {
-    const av = Math.abs(this.v), up = [0, 5, 10, 16, 23, 99], g = this.gear;
+    const av = Math.abs(this.v), { up, top: tops } = this.spec, g = this.gear;
     if (av > up[g] && g < 5) this.gear++; else if (g > 1 && av < up[g - 1] - 1.8) this.gear--;
-    const top = [0, 6.4, 12.2, 18.6, 25.5, 33][this.gear], t = 0.8 + (av / top) * 3.3 * (this.throttle ? 1 : 0.94) + (this.throttle && av < 2 ? 0.7 : 0);
+    const top = tops[this.gear], t = 0.8 + (av / top) * 3.3 * (this.throttle ? 1 : 0.94) + (this.throttle && av < 2 ? 0.7 : 0);
     this.rpm = damp(this.rpm, clamp(t + (this.tcs ? 0.35 + 0.3 * Math.sin(this.time * 26) : 0), 0.8, 4.4), this.tcs ? 14 : 7, dt);
   }
 }

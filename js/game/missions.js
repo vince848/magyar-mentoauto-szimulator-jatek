@@ -39,7 +39,7 @@ export class Missions {
     Object.assign(this, { scene, world, nav, eco, hooks, traffic, career });
     this.state = 'base'; this.scope = 'vegyes'; this.score = 0; this.done = 0; this.lost = 0;
     this.job = null; this.t = 0; this.prompt = null; this.last = null;
-    try { this.best = +localStorage.getItem('mento-rekord') || 0; } catch { this.best = 0; }
+    try { this.best = +localStorage.getItem(this._key()) || 0; } catch { this.best = 0; }
     // világító zóna: gyűrű, áttetsző fényhenger, forgó szaggatott perem
     const z = (this.zone = new THREE.Group()); z.visible = false; scene.add(z);
     const mat = (o) => new THREE.MeshBasicMaterial({ transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, blending: THREE.AdditiveBlending, fog: false });
@@ -58,6 +58,7 @@ export class Missions {
     this.R = 6.5;
   }
 
+  _key() { return 'mento-rekord'; }
   _zone(x, y, z, r, kind) {
     this.zone.visible = true; this.zone.position.set(x, y + 0.1, z); this.R = r; this.zone.kind = kind;
     const c = new THREE.Color(NAV_COLORS[kind]); this.ringMat.color.copy(c); this.fillMat.color.copy(c); this.beamMat.uniforms.c.value.copy(c);
@@ -83,7 +84,7 @@ export class Missions {
     const real = !!this.world.net.spans, away = !real && Math.hypot(pl.x, pl.z) > 3400; let r = Math.random(), z = r < W[0] ? 'bp' : r < W[0] + W[1] ? 'near' : 'far';
     if (z === 'far' && tank < 0.7) z = 'near'; // félig üres tankkal nem küldenek az ország másik végébe
     if (away && this.scope !== 'budapest' && Math.random() < 0.3) z = 'local'; // ha már messze járunk, néha a környéken adódik eset
-    const list = z === 'local' ? [...Z.near, ...Z.far] : Z[z], lim = { bp: real ? [1500, 4200] : [1500, 3600], near: [2600, 6000], far: [5000, 10500], local: [1800, 5200] }[z]; let best = null, far = lim[1], near = lim[0];
+    const list = z === 'local' ? [...Z.near, ...Z.far] : Z[z], lim = { bp: real ? [1500, 4200] : [1500, 3600], near: [2600, 6000], far: [5000, 10500], local: [1800, 5200], ...this.reach }[z]; let best = null, far = lim[1], near = lim[0];
     for (let k = 0, n = 0; k < (real ? 6000 : 700) && n < (real ? 7 : 26); k++) {
       if (k && k % (real ? 1500 : 90) === 0) { far *= 1.35; near *= 0.85; } // a térkép széléről is legyen mindig találat
       const e = pick(list); if (real && (Math.abs(e.x0 - pl.x) > far || Math.abs(e.z0 - pl.z) > far || (Math.hypot(e.x0 - 1000, e.z0) > 6500 && Math.random() < 0.6))) continue; const i = 2 + ((Math.random() * (e.n - 3)) | 0), s = i * e.ds; if (e.works || e.flag[i] || s < e.ta + 14 || s > e.len - e.tb - 14) continue;
@@ -110,7 +111,7 @@ export class Missions {
     const { net } = this.world, need = NEED[j.scene] || 6, side = e.spec.half + (e.spec.walk ? 1.5 : 2.2), out = (s) => { const f = j.dir === 1 ? s : e.len - s, i = Math.round(s / e.ds); return f < e.ta + 20 || e.len - f < e.tb + need + 4 || e.flag[i] || (this.world.gaps.get(e) || []).some((g) => s > g.s0 - 6 && s < g.s1 + 6); };
     for (let k = 1; k < 60; k++) { const s = j.s + (k & 1 ? 1 : -1) * Math.ceil(k / 2) * 1.5; if (s < 1 || s > e.len - 1 || out(s) || this._tight(e, s, j.dir)) continue;
       const f = j.dir === 1 ? s : e.len - s, L = e.spec.lanes, z = net.pose(e, j.dir, f, L[L.length - 1]), p = net.pose(e, j.dir, f, side); Object.assign(j, { s, x: z.x, y: z.y, z: z.z, px: p.x, pz: p.z, py: this.world.ground(p.x, p.z, p.y).y, hd: Math.atan2(z.tx, z.tz) });
-      Object.assign(this.nav.target, { s, x: z.x, y: z.y, z: z.z }); this.nav.replan(pl); this._zone(z.x, z.y, z.z, 6.5, 'patient'); this._actors(); return; }
+      Object.assign(this.nav.target, { s, x: z.x, y: z.y, z: z.z }); this.nav.replan(pl); this._zone(z.x, z.y, z.z, 6.5, this.zone.kind); this._actors(); return; }
   }
 
   alarm(pl) {
@@ -239,5 +240,5 @@ export class Missions {
       this.state = 'done'; this.nav.clear(); this.job = null; this.hooks.event('delivered', this.last);
     }
   }
-  _save() { if (this.score > this.best) { this.best = this.score; try { localStorage.setItem('mento-rekord', String(this.best)); } catch { /* nincs tárhely */ } } }
+  _save() { if (this.score > this.best) { this.best = this.score; try { localStorage.setItem(this._key(), String(this.best)); } catch { /* nincs tárhely */ } } }
 }

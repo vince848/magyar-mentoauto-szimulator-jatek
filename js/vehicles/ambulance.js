@@ -43,7 +43,7 @@ export class Ambulance {
   constructor(scene) {
     this.root = new THREE.Group();   // helyzet + irány
     this.body = new THREE.Group();   // rugózás (dőlés, bólintás)
-    this.root.add(this.body);
+    this.root.add(this.body); this.inner = this.body; // inner: a fülke csoportja (másik kocsinál külön méretezhető)
     scene.add(this.root);
     this.siren = false; this.beacons = false; this.wiper = 0; this.head = false; this.ind = 0; this.blink = false; this.indT = 0; this.indTurn = 0; // ind: −1 bal, 1 jobb irányjelző
     this.wipePhase = 0; this.wipeAng = A0;
@@ -95,7 +95,7 @@ export class Ambulance {
     // helyi keret: X = jobbra (a vezetőből nézve), Y = felfelé a síkban, Z = befelé
     const f = (this.ws = new THREE.Group()), qy = (WS.y1 - WS.y0) / WSL, qz = (WS.z1 - WS.z0) / WSL;
     const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, qy, qz), new THREE.Vector3(-1, 0, 0).cross(new THREE.Vector3(0, qy, qz)));
-    f.quaternion.setFromRotationMatrix(m); f.position.set(0, WS.y0, WS.z0); this.body.add(f);
+    f.quaternion.setFromRotationMatrix(m); f.position.set(0, WS.y0, WS.z0); this.inner.add(f);
     const g = new THREE.BufferGeometry(), b = 0.89, t = 0.79;
     g.setAttribute('position', new THREE.Float32BufferAttribute([-b, 0, 0, b, 0, 0, t, WSL, 0, -t, WSL, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals();
     this.glassOut = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ color: 0x0c1418, roughness: 0.06, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 1.6 }));
@@ -116,8 +116,8 @@ export class Ambulance {
   }
 
   _interior() {
-    const c = (this.inside = new Cockpit(this.body)); this.cab = c.g; this.navMat = c.navMat; this.ws.add(c.frit);
-    this.mirrors = new Mirrors(this.body, c.mirrorMats, MIR);
+    const c = (this.inside = new Cockpit(this.inner, this.look)); this.cab = c.g; this.navMat = c.navMat; this.ws.add(c.frit);
+    this.mirrors = new Mirrors(this.body, c.mirrorMats, MIR, this.views);
   }
   setNavTexture(tex) { this.navMat.map = tex; this.navMat.color.set(0xffffff); this.navMat.needsUpdate = true; }
 

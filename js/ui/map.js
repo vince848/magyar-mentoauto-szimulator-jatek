@@ -96,13 +96,15 @@ export class MapView {
       for (const [zone, lim, size] of [[undefined, 0, 13], ['near', 0.09, 12.5], ['bp', 0.2, 12.5]]) if (zoom >= lim) for (const t of TOWNS) if (t.zone === zone) name(t.name, t.c[0], t.c[1], size, 600);
     }
     if (this.real && o.big && s / u > 0.13) this._names(g, T, vis, P, s, u, w, h);
-    for (const l of this.world.hospitals) {
+    if (this.posts) for (const l of this.posts) { const p = edge(P(l.x, l.z), false); if (p) this._shield(g, p[0], p[1], (o.big ? 8 : 9) * u); }
+    else for (const l of this.world.hospitals) {
       const p = edge(P(l.zx, l.zz), false); if (!p) continue; const q = (o.big ? 7.5 : 8.5) * u;
       g.fillStyle = '#fff'; g.beginPath(); g.roundRect(p[0] - q, p[1] - q, q * 2, q * 2, 4 * u); g.fill(); g.fillStyle = '#d6232b'; g.fillRect(p[0] - q * 0.2, p[1] - q * 0.68, q * 0.4, q * 1.36); g.fillRect(p[0] - q * 0.68, p[1] - q * 0.2, q * 1.36, q * 0.4);
     }
     if (!o.big || s / u > 0.11) for (const l of this.services ||= this.world.lots.filter((q) => q.type === 'service')) { const p = edge(P(l.zx, l.zz), false); if (p) this._pin(g, p[0], p[1], (o.big ? 7 : 8.5) * u, '#f08a1d', 'kut'); }
     for (const a of o.alerts || []) { const p = edge(P(a.x, a.z), false); if (p) this._pin(g, p[0], p[1] - 4 * u, 11 * u, { dugo: '#e5352d', boja: '#f59a1b', sav: '#f59a1b', baleset: '#c4161f', defekt: '#f59a1b', lezaras: '#c4161f', vonat: '#33405a' }[a.kind], a.kind, true); }
-    const st = this.world.station, sp = edge(P(st.zx, st.zz), false);
+    const st = this.world.station, sp = this.posts ? null : edge(P(st.zx, st.zz), false);
+    for (const a of o.marks || []) { const p = edge(P(a.x, a.z), a.keep); if (!p) continue; g.fillStyle = a.col; g.strokeStyle = '#fff'; g.lineWidth = 2 * u; g.beginPath(); g.arc(p[0], p[1], 6 * u, 0, 7); g.fill(); g.stroke(); }
     if (sp) { const q = 8.5 * u; g.fillStyle = '#1fa45b'; g.beginPath(); g.roundRect(sp[0] - q, sp[1] - q, q * 2, q * 2, 4 * u); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(sp[0], sp[1] - q * 0.7); g.lineTo(sp[0] + q * 0.7, sp[1]); g.lineTo(sp[0] + q * 0.45, sp[1]); g.lineTo(sp[0] + q * 0.45, sp[1] + q * 0.62); g.lineTo(sp[0] - q * 0.45, sp[1] + q * 0.62); g.lineTo(sp[0] - q * 0.45, sp[1]); g.lineTo(sp[0] - q * 0.7, sp[1]); g.fill(); }
     if (o.target) {
       const p = edge(P(o.target.x, o.target.z), true), r = (6 + Math.sin(performance.now() / 260) * 1.6) * u;
@@ -132,6 +134,8 @@ export class MapView {
       g.save(); g.translate(p[0], p[1]); g.rotate(a); g.strokeText(e.name, 0, 0); g.fillText(e.name, 0, 0); g.restore(); if (++n > 130) break;
     }
   }
+  /** Kapitányság: kék pajzs. */
+  _shield(g, x, y, r) { for (const [k, c] of [[1.22, '#fff'], [1, '#1b56b5']]) { const q = r * k; g.fillStyle = c; g.beginPath(); g.moveTo(x - q, y - q * 0.85); g.quadraticCurveTo(x, y - q * 1.25, x + q, y - q * 0.85); g.quadraticCurveTo(x + q, y + q * 0.6, x, y + q * 1.2); g.quadraticCurveTo(x - q, y + q * 0.6, x - q, y - q * 0.85); g.fill(); } g.fillStyle = '#fff'; g.font = `800 ${r * 1.25}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('R', x, y + r * 0.02); }
   /** Kerek jelölő egyszerű ábrával. */
   _pin(g, x, y, r, col, kind, tail) {
     g.save(); g.translate(x, y); g.fillStyle = '#fff'; if (tail) { g.beginPath(); g.moveTo(-r * 0.6, r * 0.75); g.lineTo(0, r * 1.75); g.lineTo(r * 0.6, r * 0.75); g.fill(); } g.beginPath(); g.arc(0, 0, r * 1.18, 0, 7); g.fill(); g.fillStyle = col; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();

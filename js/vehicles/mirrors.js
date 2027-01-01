@@ -12,14 +12,15 @@ const VIEWS = {
 
 export class Mirrors {
   /** parent: a karosszéria csoportja; mats: { left, right, mid } tükörlapok anyaga; at: a tükörlapok helye a kocsiban. */
-  constructor(parent, mats, at) {
+  constructor(parent, mats, at, views = VIEWS) {
+    this.views = views;
     this.mats = mats; this.v = {}; this.n = 0; this._f = new THREE.Frustum(); this._m = new THREE.Matrix4(); this._s = new THREE.Sphere(new THREE.Vector3(), 0.24); this.parent = parent; this.at = at;
-    for (const k in VIEWS) { const o = VIEWS[k], c = new THREE.PerspectiveCamera((2 * Math.atan(Math.tan((o.hf * Math.PI) / 360) / o.asp) * 180) / Math.PI, o.asp, 0.12, 420); c.position.set(...o.p); c.rotation.set(o.pitch, o.yaw, 0, 'YXZ'); parent.add(c); this.v[k] = { cam: c, rt: null }; }
+    for (const k in views) { const o = views[k], c = new THREE.PerspectiveCamera((2 * Math.atan(Math.tan((o.hf * Math.PI) / 360) / o.asp) * 180) / Math.PI, o.asp, 0.12, 420); c.position.set(...o.p); c.rotation.set(o.pitch, o.yaw, 0, 'YXZ'); parent.add(c); this.v[k] = { cam: c, rt: null }; }
   }
   /** size: az oldalsó tükrök képének szélessége képpontban; 0: nincs tükörkép. */
   resize(size, samples) {
     for (const k in this.v) {
-      const v = this.v[k], o = VIEWS[k], w = k === 'mid' ? size * 2 : size, m = this.mats[k]; if (v.rt) { v.rt.dispose(); v.rt = null; }
+      const v = this.v[k], o = this.views[k], w = k === 'mid' ? size * 2 : size, m = this.mats[k]; if (v.rt) { v.rt.dispose(); v.rt = null; }
       if (size) v.rt = new THREE.WebGLRenderTarget(w, Math.round(w / o.asp), { type: THREE.HalfFloatType, samples }); m.map = v.rt ? v.rt.texture : null; m.color.set(v.rt ? 0xffffff : 0x55606a); m.needsUpdate = true;
     }
     this.on = !!size; this.fresh = 3;

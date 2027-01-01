@@ -31,7 +31,7 @@ export class CameraRig {
     }
     const low = service && (service.at === 'tunnel' || service.at === 'wash'); this.low = damp(this.low || 0, low ? 1 : 0, 3, dt);
     if (cockpit) {
-      const e = this._v.copy(EYE); e.x += clamp(d.v * d.yaw * 0.006, -0.05, 0.05); e.z -= clamp(d.ax * 0.006, -0.05, 0.05);
+      const e = this._v.copy(amb.eye || EYE); e.x += clamp(d.v * d.yaw * 0.006, -0.05, 0.05); e.z -= clamp(d.ax * 0.006, -0.05, 0.05);
       amb.body.updateWorldMatrix(true, false);
       const fov = clamp(Math.atan(1.13 / asp) * 114.6, 64, 78) + (asp < 1.2 ? 0 : sp * 0.1), lim = this.maxLook(Math.tan((fov * Math.PI) / 360) * asp);
       const m = Math.abs(this.mx), k = clamp((m - 0.14) / 0.8, 0, 1), to = -Math.sign(this.mx) * k * (0.45 + 0.55 * k) * lim; this.look = damp(this.look, to, 7, dt); this.lx = clamp(this.lx, -lim, lim);
@@ -42,14 +42,14 @@ export class CameraRig {
       this._set(fov, 0.28); // a látómezőbe mindkét külső tükör beleférjen
     } else {
            this.h = this.h + wrapAngle(d.h - this.h) * (1 - Math.exp(-(2.6 + sp * 0.09) * dt));
-      const a = this.h + this.lx + Math.PI, D = (11.8 + sp * 0.06) * (asp < 0.9 ? 1.3 : 1), H = 4.7 + this.ly * 7, ty = d.y + 1.95;
+      const a = this.h + this.lx + Math.PI, k0 = amb.dist || 1, D = (11.8 * k0 + sp * 0.06) * (asp < 0.9 ? 1.3 : 1), H = 4.7 * k0 + this.ly * 7, ty = d.y + 1.95 * k0;
       this.y = this.y === null ? ty : damp(this.y, ty, 10, dt);
       const tun = d.inTunnel, fx = d.x + Math.sin(d.h) * 1.2, fz = d.z + Math.cos(d.h) * 1.2;
       // épületek kikerülése: közelebb húzódik
       let k = 1; const S = Math.sin(a), C = Math.cos(a);
       if (!tun) for (; k > 0.3; k -= 0.07) { const x = fx + S * D * k, z = fz + C * D * k; if (!this.world.solids.query(x - 1, z - 1, x + 1, z + 1, (o) => (!o.cone && circleOBB(x, z, 0.7, o) ? true : undefined))) break; }
       this.dist = k < this.dist ? damp(this.dist, k, 14, dt) : damp(this.dist, k, 2.2, dt);
-      const r = D * this.dist, x = fx + S * r, z = fz + C * r; let y = this.y + (H - 1.95 + 0.0) * lerp(1.25, 1, this.dist);
+      const r = D * this.dist, x = fx + S * r, z = fz + C * r; let y = this.y + (H - 1.95 * k0) * lerp(1.25, 1, this.dist);
       const g = this.world.ground(x, z, d.y, this._g || (this._g = {})); y = Math.max(y, g.y + 0.9); if (tun) y = Math.min(y, d.y + 4.4); if (this.low > 0.01) y = lerp(y, Math.min(y, d.y + 2.7), this.low);
       c.position.set(x + Math.cos(a) * sx, y + sy, z - Math.sin(a) * sx);
       c.lookAt(this._w.set(d.x + Math.sin(d.h) * 4.2, this.y - 0.55, d.z + Math.cos(d.h) * 4.2));
@@ -57,8 +57,8 @@ export class CameraRig {
     }
     c.updateMatrixWorld();
   }
-  menu(dt, lot, d) {
-    this.t += dt; const c = this.cam, a = (lot.out ?? Math.atan2(-lot.vx, -lot.vz)) + 0.55 + Math.sin(this.t * 0.09) * 0.42, wide = c.aspect > 1.15;
+  menu(dt, out, d) {
+    this.t += dt; const c = this.cam, a = out + 0.55 + Math.sin(this.t * 0.09) * 0.42, wide = c.aspect > 1.15;
     c.position.set(d.x + Math.sin(a) * 13.5, d.y + 3.0 + Math.sin(this.t * 0.13) * 0.5, d.z + Math.cos(a) * 13.5);
     // a kocsi a képernyő jobb felére kerül, hogy a menü ne takarja
     const s = wide ? 3.7 : 0; c.lookAt(this._w.set(d.x - Math.cos(a) * s, d.y + (wide ? 1.9 : 0.4), d.z + Math.sin(a) * s)); this._set(48, 0.5); c.updateMatrixWorld();

@@ -2,7 +2,6 @@
 import { QUALITY, WEATHER } from '../config.js';
 import { ALERTS, NAV_COLORS, distText } from '../game/navigation.js';
 import { ft } from '../game/economy.js';
-import { NEED_RANK, RANKS, RANK_PAY, UPGRADES } from '../game/palya.js';
 import { MapView } from './map.js';
 import { NavScreen } from './navscreen.js';
 import { tcsIcon, clamp, lerp } from '../core/utils.js';
@@ -22,8 +21,10 @@ export const OPTIONS = {
   quality: { label: 'Grafika', items: Object.entries(QUALITY).map(([k, q]) => [k, q.label]) },
 };
 
+export { $, css, mmss, esc, icon };
 export class Hud {
   constructor(game, onAction, input) {
+    this.T = this._texts(); this.max = 140;
     this.game = game; this.onAction = onAction; this.cache = {}; this.mt = 0; this.nt = 0;
     for (const b of document.querySelectorAll('[data-act]')) b.addEventListener('click', () => { onAction(b.dataset.act); if (b.closest('#hud')) b.blur(); });
     for (const b of document.querySelectorAll('[data-hold]')) input.bind(b, b.dataset.hold);
@@ -32,6 +33,12 @@ export class Hud {
     this._options($('opts'), ['time', 'weather', 'scope', 'quality']); this._options($('weatherPop'), ['time', 'weather']);
     this._bigMap(); $('mapName').textContent = BP ? 'Budapest' : 'Magyarország'; $('credit').hidden = $('credit2').hidden = !BP; $('tagline').textContent = BP ? 'Budapest valódi, 1:1 méretarányú úthálózatán' : 'Budapest és egy kicsinyített Magyarország útjain';
   }
+  // ───────── ezeket cseréli le a másik játék ─────────
+  _texts() { return { start: 'Szolgálat kezdése', from: 'Indulás a Központi Mentőállomásról' }; }
+  _free(m) { return m.state === 'base' || m.state === 'toBase' || m.state === 'done'; }
+  _promptIcon() { return '#i-stretcher'; }
+  _working(G) { return G.busy; }
+  _busyText(m) { return m.state === 'loading' ? 'A sérült beemelése…' : 'Betegátadás a sürgősségin…'; }
   _options(root, keys) {
     for (const k of keys) {
       const o = OPTIONS[k], d = document.createElement('div'); d.className = 'opt'; d.innerHTML = `<span>${o.label}</span><div class="seg" role="radiogroup" aria-label="${o.label}"></div>`;
@@ -59,7 +66,7 @@ export class Hud {
   /** Képernyők: 'menu' | 'play' | 'pause' | 'map' */
   screen(s, playing) {
     this.show('menu', (s === 'menu' || s === 'pause') && !this.game.garage); this.show('hud', s === 'play'); this.show('big', s === 'map'); this.show('resetBtn', s === 'pause');
-    this.text('startText', playing ? 'Folytatás' : 'Szolgálat kezdése'); this.text('startSub', playing ? 'Vissza a volán mögé' : 'Indulás a Központi Mentőállomásról');
+    this.text('startText', playing ? 'Folytatás' : this.T.start); this.text('startSub', playing ? 'Vissza a volán mögé' : this.T.from);
     if (s !== 'play') $('weatherPop').hidden = true;
     if (s === 'map') this.bigOpen();
   }
@@ -69,15 +76,15 @@ export class Hud {
   /** Garázs: rang, összesítés és a vehető fejlesztések. */
   garage(on, G) {
     const el = $('garage'); el.hidden = !on; this.show('menu', !on && (G.state === 'menu' || G.state === 'pause')); if (!on) return;
-    const c = G.career, s = c.stat, p = c.progress, busy = !!G.missions.job, was = document.activeElement?.dataset?.buy, top = el.scrollTop, num = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
-    const stat = [['Ellátott beteg', num(s.done)], ['Elhunyt', num(s.lost)], ['Sorozat (legjobb)', `${s.run} (${s.best})`], ['Megtett út', num(Math.round(s.m / 1000)) + '\u00a0km'], ['Összes fuvardíj', ft(s.earned)]];
+    const c = G.career, { ranks: RANKS, needRank: NEED_RANK, rankPay: RANK_PAY, upgrades: UPGRADES, per } = c.cfg, s = c.stat, p = c.progress, busy = !!G.missions.job, was = document.activeElement?.dataset?.buy, top = el.scrollTop, num = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
+    const stat = [...c.cfg.stats(s).map(([a, b]) => [a, num(b)]), ['Megtett út', num(Math.round(s.m / 1000)) + '\u00a0km'], [c.cfg.pay, ft(s.earned)]];
     const card = (u) => {
-      const l = c.level[u.id], o = c.offer(u.id), note = o.max ? 'Teljesen kiépítve' : busy ? 'Riasztás közben nem szerelhető' : o.why || (o.miss ? `Még ${ft(o.miss)} hiányzik` : `Következő: ${u.gain[l]}`);
+      const l = c.level[u.id], o = c.offer(u.id), note = o.max ? 'Teljesen kiépítve' : busy ? c.cfg.busy : o.why || (o.miss ? `Még ${ft(o.miss)} hiányzik` : `Következő: ${u.gain[l]}`);
       return `<li><svg class="ico"><use href="#${u.icon}"/></svg><div><h3>${u.name}</h3><p>${l ? `Most ${u.gain[l - 1]}` : u.text}</p></div><span class="pips" role="img" aria-label="${l}. fokozat a háromból">${[0, 1, 2].map((i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span>
         <small>${note}</small>${o.max ? '<b class="full">Kész</b>' : `<button class="btn" type="button" data-buy="${u.id}"${o.ok && !busy ? '' : ' disabled'}>${ft(o.price)}</button>`}</li>`;
     };
     el.innerHTML = `<div class="inner"><header><h2>Garázs</h2><b class="cash${G.eco.money < 0 ? ' neg' : ''}">${ft(G.eco.money)}</b><button class="btn" type="button" data-close>Bezárás <kbd>U</kbd></button></header>
-      <section class="rank"><div><span>Rangod</span><strong>${esc(c.rankName)}</strong></div><div><div class="meter"><i style="width:${Math.round(p.k * 100)}%"></i></div><p>${p.next ? `Még ${num(p.left)} pont a következőig: ${esc(p.next)}` : 'Elérted a legmagasabb rangot'}. ${c.bonus ? `Rangpótlék: +${ft(c.bonus)} fuvaronként.` : `Minden új rang +${ft(RANK_PAY)} fuvaronként.`}</p></div></section>
+      <section class="rank"><div><span>Rangod</span><strong>${esc(c.rankName)}</strong></div><div><div class="meter"><i style="width:${Math.round(p.k * 100)}%"></i></div><p>${p.next ? `Még ${num(p.left)} pont a következőig: ${esc(p.next)}` : 'Elérted a legmagasabb rangot'}. ${c.bonus ? `Rangpótlék: +${ft(c.bonus)} ${per}.` : `Minden új rang +${ft(RANK_PAY)} ${per}.`}</p></div></section>
       <ul class="ups">${UPGRADES.map(card).join('')}</ul><p class="tip">A 2. fokozathoz ${RANKS[NEED_RANK[1]].name}, a 3. fokozathoz ${RANKS[NEED_RANK[2]].name} rang kell.</p>
       <dl class="stats">${stat.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl></div>`;
     el.querySelector('[data-close]').onclick = () => this.onAction('garage'); for (const b of el.querySelectorAll('[data-buy]')) b.onclick = () => G.buy(b.dataset.buy);
@@ -121,7 +128,7 @@ export class Hud {
   }
 
   drawGauge(kmh, rpm, gear, limit, ind, blink, tcs) {
-    const g = this.gauge, C = 180, a0 = Math.PI * 0.76, a1 = Math.PI * 2.24, max = 140, F = '"Barlow Semi Condensed","Arial Narrow",Arial,sans-serif'; g.clearRect(0, 0, 360, 360);
+    const g = this.gauge, C = 180, a0 = Math.PI * 0.76, a1 = Math.PI * 2.24, max = this.max, F = '"Barlow Semi Condensed","Arial Narrow",Arial,sans-serif'; g.clearRect(0, 0, 360, 360);
     g.fillStyle = 'rgba(11,18,19,.66)'; g.beginPath(); g.arc(C, C, 176, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 2; g.stroke();
     const A = (v) => lerp(a0, a1, clamp(v / max, 0, 1)); g.lineCap = 'butt'; g.lineWidth = 13;
     g.strokeStyle = 'rgba(255,255,255,.14)'; g.beginPath(); g.arc(C, C, 153, a0, a1); g.stroke();
@@ -141,12 +148,12 @@ export class Hud {
     this.press('beacons', amb.beacons); this.press('siren', amb.siren); this.press('lights', amb.head); this.press('wiper', amb.wiper > 0); this.press('voice', nav.voice); this.press('mute', !G.audio.muted);
     this.set('sIcon', G.audio.muted ? '#i-mute' : '#i-sound', (e, v) => e.setAttribute('href', v));
     this.text('wiperLabel', ['Ablaktörlő', 'Törlő lassú', 'Törlő gyors'][amb.wiper]); this.text('camLabel', G.cockpit ? 'Külső nézet' : 'Vezetőfülke'); this.text('toneLabel', G.toneLabel);
-    const sv = G.service, free = (m.state === 'base' || m.state === 'toBase' || m.state === 'done') && !sv.job && !sv.prompt; this.show('alarm', free && $('result').hidden);
+    const sv = G.service, free = this._free(m) && !sv.job && !sv.prompt; this.show('alarm', free && $('result').hidden);
     const p = m.prompt || sv.prompt; this.show('prompt', !!p);
-    if (p) { this.text('promptText', p.ready ? p.text : p.wait || 'Állj meg a zónában'); this.set('promptIcon', p.kind === 'fuel' || p.kind === 'spare' ? '#i-fuel' : p.kind === 'wash' ? '#i-wash' : '#i-stretcher', (e, v) => e.setAttribute('href', v)); this.text('promptSub', p.ready ? 'Nyomd meg az X gombot' : p.text); this.set('prompt', p.ready, (e, v) => e.classList.toggle('wait', !v)); }
-    const busy = m.state === 'loading' || m.state === 'unloading', sj = sv.job; this.show('progress', busy || !!sj);
+    if (p) { this.text('promptText', p.ready ? p.text : p.wait || 'Állj meg a zónában'); this.set('promptIcon', p.kind === 'fuel' || p.kind === 'spare' ? '#i-fuel' : p.kind === 'wash' ? '#i-wash' : this._promptIcon(p), (e, v) => e.setAttribute('href', v)); this.text('promptSub', p.ready ? 'Nyomd meg az X gombot' : p.text); this.set('prompt', p.ready, (e, v) => e.classList.toggle('wait', !v)); }
+    const busy = this._working(G), sj = sv.job; this.show('progress', busy || !!sj);
     if (sj) { const e = $('progress'); e.firstElementChild.textContent = sj.kind === 'wash' ? 'Mosás…' : `Tankolás… ${Math.round(G.eco.fuel * 100)}%`; e.lastElementChild.firstElementChild.style.width = Math.round((sv.progress || 0) * 100) + '%'; }
-    if (busy) { const e = $('progress'); e.firstElementChild.textContent = m.state === 'loading' ? 'A sérült beemelése…' : 'Betegátadás a sürgősségin…'; e.lastElementChild.firstElementChild.style.width = Math.round((m.progress || 0) * 100) + '%'; }
+    if (busy) { const e = $('progress'); e.firstElementChild.textContent = this._busyText(m); e.lastElementChild.firstElementChild.style.width = Math.round((m.progress || 0) * 100) + '%'; }
     this.drawGauge(kmh, d.rpm, d.v < -0.3 ? 'R' : kmh < 0.6 ? 'N' : d.gear, (d.near ? d.near.e.spec.speed : 14) * 3.6, amb.ind, amb.blink, d.tcsLamp); this.press('indL', amb.ind < 0 && amb.blink); this.press('indR', amb.ind > 0 && amb.blink);
     if ((this.mt -= dt) <= 0) {
       this.mt = 0.066; const c = this.mini, k = Math.min(2, window.devicePixelRatio || 1), w = Math.round(c.clientWidth * k), h = Math.round(c.clientHeight * k);
@@ -161,7 +168,7 @@ export class Hud {
     this.set('cab', G.cockpit, (e, v) => document.body.classList.toggle('cab', v));
   }
   _navOpt(G, scale, unit, ay) {
-    const { drive: d, nav } = G; return { cx: d.x, cz: d.z, scale, rot: d.h + Math.PI, ay, unit, player: d, route: nav.route, routeI: nav.i, target: nav.target, color: nav.target ? css(NAV_COLORS[nav.target.kind]) : '#fff', night: G.opt.time === 'ejszaka', alerts: nav.alerts };
+    const { drive: d, nav } = G; return { cx: d.x, cz: d.z, scale, rot: d.h + Math.PI, ay, unit, player: d, route: nav.route, routeI: nav.i, target: nav.target, color: nav.target ? css(NAV_COLORS[nav.target.kind]) : '#fff', night: G.opt.time === 'ejszaka', alerts: nav.alerts, marks: G.marks };
   }
 
   result(r, on) {
@@ -185,7 +192,7 @@ export class Hud {
   drawBig(G) {
     const c = $('bigMap'), k = Math.min(2, window.devicePixelRatio || 1), w = Math.round(c.clientWidth * k), h = Math.round(c.clientHeight * k); if (!w) return; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     const b = this.big; b.s = (BP ? Math.min(c.clientWidth, c.clientHeight * 1.2) / 32000 : Math.min(c.clientWidth / 14800, c.clientHeight / 11000)) * b.z; const nav = G.nav;
-    this.map.draw(c.getContext('2d'), w, h, { cx: b.cx, cz: b.cz, scale: b.s * k, unit: k, big: true, labels: true, player: G.drive, route: nav.route, routeI: nav.i, target: nav.target, color: nav.target ? css(NAV_COLORS[nav.target.kind]) : '#fff', night: G.opt.time === 'ejszaka' });
+    this.map.draw(c.getContext('2d'), w, h, { cx: b.cx, cz: b.cz, scale: b.s * k, unit: k, big: true, labels: true, player: G.drive, route: nav.route, routeI: nav.i, target: nav.target, color: nav.target ? css(NAV_COLORS[nav.target.kind]) : '#fff', night: G.opt.time === 'ejszaka', marks: G.marks });
   }
 }
 export { distText };

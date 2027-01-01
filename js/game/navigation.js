@@ -1,7 +1,7 @@
 // Navigáció: útvonaltervezés, kanyarutasítások képernyőn és beszélve, figyelmeztetések (dugó, lezárás, vonat).
 import { clamp, lerp } from '../core/utils.js';
 
-export const NAV_COLORS = { patient: 0xffb300, hospital: 0xf0453a, base: 0x1fb36b, fuel: 0xf08a1d, wash: 0x1c9fd8 };
+export const NAV_COLORS = { patient: 0xffb300, hospital: 0xf0453a, base: 0x1fb36b, fuel: 0xf08a1d, wash: 0x1c9fd8, eset: 0xf0453a, gyanus: 0xffb300, ors: 0x2f6fe0 };
 /** A tervező elméleti menetideje és a mentő valós (lassabb, forgalmas) tempója közti szorzó. */
 const PACE = 1.55;
 
@@ -9,7 +9,7 @@ const roundM = (d) => (d > 1000 ? Math.round(d / 100) * 100 : d > 200 ? Math.rou
 export const distText = (d) => { d = roundM(d); return d >= 1000 ? (d / 1000).toFixed(1).replace('.', ',') + ' km' : d + ' m'; };
 const STEPS = [[1000, 'Egy kilométer'], [800, 'Nyolcszáz méter'], [500, 'Ötszáz méter'], [400, 'Négyszáz méter'], [300, 'Háromszáz méter'], [200, 'Kétszáz méter'], [100, 'Száz méter'], [50, 'Ötven méter']];
 const KM = ['', 'egy', 'két', 'három', 'négy', 'öt'];
-const PLACE = { patient: ['a sérülthöz', 'A sérült'], hospital: ['a kórházhoz', 'A kórház'], base: ['az állomásra', 'Az állomás'], fuel: ['a benzinkúthoz', 'A benzinkút'], wash: ['az autómosóhoz', 'Az autómosó'] };
+const PLACE = { patient: ['a sérülthöz', 'A sérült'], hospital: ['a kórházhoz', 'A kórház'], base: ['az állomásra', 'Az állomás'], fuel: ['a benzinkúthoz', 'A benzinkút'], wash: ['az autómosóhoz', 'Az autómosó'], eset: ['a helyszínre', 'A helyszín'], gyanus: ['a gyanús autóhoz', 'A gyanús autó'], ors: ['a kapitányságra', 'A kapitányság'] };
 export const ALERTS = { dugo: { text: 'Dugó', say: 'Vigyázz, dugó van előtted.' }, boja: { text: 'Lezárt sáv', say: 'Vigyázz, lezárás előtted. A villamospálya le van bójázva.' }, sav: { text: 'Sávlezárás', say: 'Vigyázz, lezárt sáv előtted.' }, baleset: { text: 'Baleset', say: 'Vigyázz, baleset előtted.' }, defekt: { text: 'Lerobbant jármű', say: 'Vigyázz, álló jármű előtted.' }, vonat: { text: 'Vasúti átjáró', say: 'Vigyázz, vasúti átjáró előtted.' } };
 
 export class Navigation {
@@ -68,7 +68,7 @@ export class Navigation {
   /** Kijelző: {icon, big (távolság), main (teendő), sub (utca), then (az utána jövő kanyar ikonja), dist} */
   _text(me, left, next, then, toEnd) {
     const kind = this.target.kind;
-    if (toEnd < 22) return { icon: 'cel', big: 'Megérkeztél', main: { patient: 'Állj meg a sérült mellett', hospital: 'Állj meg a sürgősségi előtt', base: 'Állj be a helyedre', fuel: 'Állj a kútoszlop mellé', wash: 'Gurulj be a mosóba' }[kind], sub: this.target.name, dist: toEnd };
+    if (toEnd < 22) return { icon: 'cel', big: 'Megérkeztél', main: { patient: 'Állj meg a sérült mellett', hospital: 'Állj meg a sürgősségi előtt', base: 'Állj be a helyedre', fuel: 'Állj a kútoszlop mellé', wash: 'Gurulj be a mosóba', eset: 'Állj meg a helyszínen', gyanus: 'Itt van a közelben', ors: 'Állj meg a kapitányság előtt' }[kind], sub: this.target.name, dist: toEnd };
     if (next) {
       const d = Math.max(0, next.d - me.d), k = Navigation.kindOf(next.ang);
       if (d < 900) return { icon: k.icon, big: d < 14 ? 'Most' : distText(d), main: k.text, sub: next.name, then: then && then.d - next.d < 110 ? Navigation.kindOf(then.ang).icon : '', dist: d };

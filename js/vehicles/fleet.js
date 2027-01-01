@@ -1,5 +1,6 @@
 // A forgalmi járművek példányosított kirajzolása: típusonként három részletesség, közös anyag, forgó kerekek.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { localInstances, toOrigin } from '../world/origin.js';
 import { wheelGeometry } from './cars.js';
 import { vehicleTypes } from './cartypes.js';
@@ -223,6 +224,8 @@ export const wheelBlur = (rate, rim) => clamp((Math.abs(rate) / 60 / SECTOR[rim]
 /** Egy képkocka alatt látható elfordulás: sosem fordul többet, mint amennyit a szem még előre forgásnak lát. */
 export const wheelTurn = (d, rim) => clamp(d, -0.4 * SECTOR[rim], 0.4 * SECTOR[rim]);
 
+const indexed = (g) => (g.index ? g : g.setIndex([...Array(g.attributes.position.count).keys()]));
+
 const NEAR = 40, MID = 125;
 export class Fleet {
   constructor(scene, max) {
@@ -236,13 +239,15 @@ export class Fleet {
     };
     const arny = this.arny = (k, l, g) => { const n = g.attributes.position.count, s = ARNYEK[k] ? atob(ARNYEK[k][l]) : '', a = new Uint8Array(n).fill(255); if (s.length === n) for (let i = 0; i < n; i++) a[i] = s.charCodeAt(i); g.setAttribute('aAo', new THREE.BufferAttribute(a, 1, true)); return g; };
     for (const k in this.types) { const t = this.types[k], n = t.big ? 26 : k === 'super' ? 20 : 120; this.im[k] = [0, 1, 2].map((lod) => mk(arny(k, lod, t.make(lod)), lod === 0 ? Math.min(n, 46) : n, lod < 2, this.mat, t)); }
-    this.wheels = {}; for (const k of ['alloy', 'multi', 'cover', 'truck']) this.wheels[k] = [mk(wheelGeometry(k), 320, true, wm), mk(wheelGeometry(k, true), 1000, true, wm)];
+    this._mk = mk; this.wheels = {}; for (const k of ['alloy', 'multi', 'cover', 'truck']) this.wheels[k] = [mk(wheelGeometry(k), 320, true, wm), mk(wheelGeometry(k, true), 1000, true, wm)];
     // árnyékfoltok a kocsik alatt
     const sg = new THREE.PlaneGeometry(1, 1); sg.rotateX(-Math.PI / 2);
     this.ao = localInstances(new THREE.InstancedMesh(sg, new THREE.MeshBasicMaterial({ map: shadowTexture(), color: 0x000000, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), max + 260)); this.ao.instanceMatrix.setUsage(D); this.ao.count = 0; this.ao.frustumCulled = false; this.ao.renderOrder = 1; this.ao.cap = max + 260; scene.add(this.ao);
     this.all = [...Object.values(this.im).flat(), ...Object.values(this.wheels).flat()];
     this._m = new THREE.Matrix4(); this._b = new THREE.Matrix4(); this._w = new THREE.Matrix4(); this._e = new THREE.Euler(0, 0, 0, 'YXZ'); this._q = new THREE.Quaternion(); this._p = new THREE.Vector3(); this._s = new THREE.Vector3(1, 1, 1); this._c = new THREE.Color(); this._cols = new Map();
   }
+  /** Új járműtípus saját anyaggal (például rendőrautó). t: mint a cartypes.js típusai; plus(lod): rászerelt alkatrészek (fényhíd); from: melyik típus előre számolt árnyékait használja; n: hány darab lehet egyszerre. */
+  extend(k, t, mat, from, plus, n = 8) { this.types[k] = t; this.im[k] = [0, 1, 2].map((l) => this._mk(mergeGeometries([this.arny(from, l, t.make(l)), this.arny('', l, plus(l))].map(indexed)), n, l < 2, mat, t)); this.all.push(...this.im[k]); }
   _rgb(hex) { let c = this._cols.get(hex); if (!c) this._cols.set(hex, (c = new THREE.Color(hex))); return c; }
   begin() { for (const m of this.all) { m.count = 0; toOrigin(m); } this.ao.count = 0; toOrigin(this.ao); }
   /**

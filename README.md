@@ -2,6 +2,18 @@
 
 Böngészőben futó 3D-s játék Three.js alapon, build lépés nélkül. Budapest valódi, 1:1 méretarányú úthálózatán (4900 km út, 9 Duna-híd) vagy egy kicsinyített Magyarország útjain kell a sérültekhez, majd egy távolabbi kórházba érni, közben a pénzre, az üzemanyagra és az autó tisztaságára is figyelni.
 
+Ugyanezen a térképen fut egy másik játék is: a **112 – Rendőrautó-szimulátor** (`rendor.html`).
+
+## Rendőrös játék
+
+Járőrautóval kell kiszúrni és megállítani a gyanús autókat. A menükből át lehet lépni egyik játékból a másikba; a pénz, a rang és a beállítások külön tárolódnak.
+
+- **Gyanús autók:** gyorshajtó, piroson áthajtó, kacsázó, kivilágítatlan vagy körözött. Az előtted haladó autó rendszáma, sebessége és szabálytalansága a bal felső kártyán látszik, `I` a rendszám lekérdezése.
+- **Megállítás:** `X`. Az autó félrehúzódik és megáll. Állj mögé, majd `X`: igazoltatás. `1` szonda, `2` csomagtartó, `3` elengeded, `4` bírság, `5` elfogás. A rossz döntés pontlevonás.
+- **Üldözés:** aki menekül, azt követni kell, és beszorítani vagy összetörni az autóját. `N` először erősítést, utána szögesszárat kér. Ha 20 másodpercig messze jár, elszökik.
+- **Riasztás:** `N` járőrözés közben (rablás, autólopás, cserbenhagyás, ittas vezető, verekedés, közúti baleset).
+- **Előállítás:** az elfogottat a legközelebbi kapitányságra kell vinni, vagy `N`-nel átadható egy másik járőrnek.
+
 ## Indítás
 
 ES modulokat használ, ezért helyi webszerver kell hozzá (fájlként megnyitva a böngésző letiltja):
@@ -67,7 +79,11 @@ Minden kapcsoló egérrel is kattintható, érintőképernyőn külön pedálok 
 ```
 index.html            felület, ikonok, importmap
 css/style.css         áttetsző kezelőfelület, mobilnézet
-js/main.js            játékhurok, állapotok, beállítások
+rendor.html, css/rendor.css   a rendőrös játék oldala (az index.html-ből készült másolat) és stílusa
+js/main.js            a mentős játék indítása
+js/jatek.js           a két játék közös alapja: játékhurok, állapotok, beállítások
+js/rendor/            rendőrös játék: járőrözés (jaror.js), menekülő és erősítő sofőrök (vezeto.js), rendőrautó, rendszámok, kezelőfelület
+audio/rendor.mp3      a rádió beszélt hangja
 js/config.js          időjárás, minőség, alapértékek
 js/terkep.js          a választott térkép (Budapest 1:1 vagy ország)
 data/                 Budapest úthálózata és domborzata, tömörítve
