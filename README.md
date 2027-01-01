@@ -2,7 +2,7 @@
 
 Böngészőben futó 3D-s játék Three.js alapon, build lépés nélkül. Budapest valódi, 1:1 méretarányú úthálózatán (4900 km út, 9 Duna-híd) vagy egy kicsinyített Magyarország útjain kell a sérültekhez, majd egy távolabbi kórházba érni, közben a pénzre, az üzemanyagra és az autó tisztaságára is figyelni.
 
-Ugyanezen a térképen fut egy másik játék is: a **112 – Rendőrautó-szimulátor** (`rendor.html`).
+Ugyanezen a térképen fut egy másik játék is: a **112 – Rendőrautó-szimulátor** (`rendor.html`). Ott az **O** gombbal autós üldözést lehet indítani: a menekülő elé kell állni, és 15 másodpercig feltartani. Üldözés közben az **N** gombbal kérhető rendőrautó, motoros rendőr (lezárja az utakat) vagy szögesszár.
 
 ## Rendőrös játék
 
@@ -82,7 +82,7 @@ css/style.css         áttetsző kezelőfelület, mobilnézet
 rendor.html, css/rendor.css   a rendőrös játék oldala (az index.html-ből készült másolat) és stílusa
 js/main.js            a mentős játék indítása
 js/jatek.js           a két játék közös alapja: játékhurok, állapotok, beállítások
-js/rendor/            rendőrös játék: járőrözés (jaror.js), menekülő és erősítő sofőrök (vezeto.js), rendőrautó, rendszámok, kezelőfelület
+js/rendor/            rendőrös játék: járőrözés (jaror.js), menekülő és erősítő sofőrök (vezeto.js), motoros rendőrök útzárral (utzar.js), rendőrautó és belső tere (rendorauto.js, fulke.js), rendszámok, kezelőfelület
 audio/rendor.mp3      a rádió beszélt hangja
 js/config.js          időjárás, minőség, alapértékek
 js/terkep.js          a választott térkép (Budapest 1:1 vagy ország)

@@ -8,19 +8,15 @@ import { U } from '../world/materials.js';
 import { tcsIcon, clamp, damp, lerp, smoothstep } from '../core/utils.js';
 
 const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z);
-const font = (px, w = 700) => `${w} ${px}px "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif`;
+export const font = (px, w = 700) => `${w} ${px}px "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif`;
 
 // ───────────────────────── anyag ─────────────────────────
 const VERT = /* glsl */ `
 attribute vec3 aM; varying vec3 vP, vN, vC, vM; varying vec2 vU; uniform mat4 uL;
 void main(){ vec4 p = uL*vec4(position,1.); vP = p.xyz; vN = mat3(uL)*normal; vC = color; vM = aM; vU = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`;
-const FRAG = /* glsl */ `
-uniform vec3 uSun, uSunC, uSky, uGnd, uEye, uGlowC; uniform float uGlow; uniform sampler2D uNoise, uGrain;
-#ifdef CMAP
-uniform sampler2D map, gmap;
-#endif
-varying vec3 vP, vN, vC, vM; varying vec2 vU;
-const vec3 WB = vec3(0.,1.33,2.265), WU = vec3(0.,.8189,-.5740), WN = vec3(0.,.5740,.8189);
+/** A furgonfülke a fényszámításhoz: ablakok, kijelzők, a vezető szeme, a takarás térrácsa. Más kocsi saját leírást adhat (setCabin). */
+const VAN = {
+  win: `const vec3 WB = vec3(0.,1.33,2.265), WU = vec3(0.,.8189,-.5740), WN = vec3(0.,.5740,.8189);
 const vec4 W[5] = vec4[5](vec4(-.52,1.9,1.87,.2), vec4(0.,1.9,1.87,.2), vec4(.52,1.9,1.87,.2), vec4(.9,1.84,1.2,.24), vec4(-.9,1.84,1.2,.24));
 float seg(float v, float a, float b, float s){ return smoothstep(a-s,a+s,v)*(1.-smoothstep(b-s,b+s,v)); }
 // kilát-e a p pontból d irányban valamelyik ablakon?
@@ -29,7 +25,18 @@ float win(vec3 p, vec3 d, float s){
   if (q>.02) { float t = dot(WB-p,WN)/q; if (t>0.) { vec3 h = p+d*t-WB; float y = dot(h,WU); v = seg(y,.03,1.27,s)*(1.-smoothstep(-s,s,abs(h.x)-mix(.87,.77,y/1.307))); } }
   if (abs(d.x)>.02) { float t = (sign(d.x)*.9-p.x)/d.x; if (t>0.) { vec3 h = p+d*t; v = max(v, seg(h.y,1.41,2.27,s)*seg(h.z,.62,mix(2.04,1.5,clamp((h.y-1.41)/.86,0.,1.)),s)); } }
   return v;
-}
+}`,
+  low: 'vec2(.55,1.3)', glow: 'vec2(1.6,1.16)', lit: ['vec3(.43,1.4,1.58)', 'vec3(-.05,1.44,1.54)'], shade: 'vec4(1.66,1.72,1.1,1.2)', eye: [0.43, 1.79, 0.62], box: [0.026, -1.05, 0.36, -0.35, 82, 84, 104],
+};
+let CAB = VAN;
+export function setCabin(c) { CAB = c; SH.uEye.value.set(...c.eye); }
+const frag = (v) => /* glsl */ `
+uniform vec3 uSun, uSunC, uSky, uGnd, uEye, uGlowC; uniform float uGlow; uniform sampler2D uNoise, uGrain;
+#ifdef CMAP
+uniform sampler2D map, gmap;
+#endif
+varying vec3 vP, vN, vC, vM; varying vec2 vU;
+${v.win}
 vec3 sky(vec3 d){ return mix(uGnd,uSky,smoothstep(-.16,.14,d.y)); }
 void main(){
   vec3 n = normalize(vN), v = normalize(uEye-vP); if (dot(n,v)<0.) n = -n;
@@ -61,15 +68,15 @@ void main(){
     E += sky(l)*W[i].w*cw*max(dot(nn,l)*.72+.28,0.)/(d2+.16);
   }
 #endif
-  float low = smoothstep(.55,1.3,vP.y);
+  float low = smoothstep(${v.low}.x,${v.low}.y,vP.y);
   E = E*mix(.42,1.,low)+(uSky*.15+uGnd*.13+uSunC*.028)*(.72+.28*nn.y)*mix(.6,1.,low);
   // hangulatfény: éjjel a műszerfal és az ajtók alja halványan dereng
-  { float dl = vP.z-1.6, dy = vP.y-1.16; E += uGlowC*vec3(.75,1.,1.25)*(.045+.075/(1.+9.*dl*dl+14.*dy*dy)); }
+  { float dl = vP.z-${v.glow}.x, dy = vP.y-${v.glow}.y; E += uGlowC*vec3(.75,1.,1.25)*(.045+.075/(1.+9.*dl*dl+14.*dy*dy)); }
   // a kijelzők derengése
-  vec3 k = vec3(.43,1.4,1.58)-vP; float kd = dot(k,k); E += uGlowC*.05*max(dot(nn,k*inversesqrt(kd))*.7+.3,0.)/(kd+.06);
-  k = vec3(-.05,1.44,1.54)-vP; kd = dot(k,k); E += uGlowC*.06*max(dot(nn,k*inversesqrt(kd))*.7+.3,0.)/(kd+.06);
+  vec3 k = ${v.lit[0]}-vP; float kd = dot(k,k); E += uGlowC*.05*max(dot(nn,k*inversesqrt(kd))*.7+.3,0.)/(kd+.06);
+  k = ${v.lit[1]}-vP; kd = dot(k,k); E += uGlowC*.06*max(dot(nn,k*inversesqrt(kd))*.7+.3,0.)/(kd+.06);
   // napfény az üvegen át
-  float sv = win(vP+n*.006,uSun,.008)*(1.-smoothstep(1.66,1.72,vP.z)*(1.-smoothstep(1.1,1.2,vP.y))); E += uSunC*sv*max(dot(nn,uSun),0.);
+  float sv = win(vP+n*.006,uSun,.008)*(1.-smoothstep(${v.shade}.x,${v.shade}.y,vP.z)*(1.-smoothstep(${v.shade}.z,${v.shade}.w,vP.y))); E += uSunC*sv*max(dot(nn,uSun),0.);
   vec3 col = alb*E;
   // tükröződés
   vec3 r = reflect(-v,nn); float gl = vM.x, f = pow(1.-max(dot(nn,v),0.),5.), wv = vM.x*vM.x<.12 ? .5 : win(vP,r,mix(.3,.02,gl));
@@ -100,8 +107,8 @@ function grain() {
 }
 const I4 = new THREE.Matrix4();
 const MATS = [];
-function cabinMat(uL = I4, map = null, gmap = null) {
-  const m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, vertexColors: true, side: THREE.DoubleSide, defines: map ? { CMAP: 1 } : {}, uniforms: { ...SH, uNoise: U.uNoise, uGrain: { value: grain() }, uL: { value: uL }, map: { value: map }, gmap: { value: gmap } } }); MATS.push(m); return m;
+export function cabinMat(uL = I4, map = null, gmap = null) {
+  const m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag(CAB), vertexColors: true, side: THREE.DoubleSide, defines: map ? { CMAP: 1 } : {}, uniforms: { ...SH, uNoise: U.uNoise, uGrain: { value: grain() }, uL: { value: uL }, map: { value: map }, gmap: { value: gmap } } }); MATS.push(m); return m;
 }
 
 // ───────────────────────── alkatrész-gyűjtő ─────────────────────────
@@ -111,9 +118,10 @@ const SOFT = { c: 0x4a4c50, g: 0.3, s: 1, m: 0 }, HARD = { c: 0x5a5c5f, g: 0.38,
 const CHROME = { c: 0xc9ced1, g: 0.85, s: 0, m: 1 }, SATIN = { c: 0xb4b9bc, g: 0.55, s: 0.2, m: 0.75 }, GREY = { c: 0xb2b3b0, g: 0.2, s: 0.8, m: 0 }, CLOTH = { c: 0xb4b5b0, g: 0.05, s: 1.6, m: 0 }, SEAT = { c: 0x222325, g: 0.4, s: 1.2, m: 0 }, RUB = { c: 0x17191b, g: 0.25, s: 0.4, m: 0 };
 const STITCH = { c: 0xd8452c, g: 0.1, s: 0, m: 0 }; // a varrás a mentő pirosa
 const GLOW = { c: 0x4aa8ff, g: 0, s: -1, m: 0 };
+export const MAT = { SOFT, HARD, DARK, PIANO, CHROME, SATIN, GREY, CLOTH, SEAT, RUB, GLOW };
 const LIGHT = { c: 0xa8a59d, g: 0.18, s: 1, m: 0 }, LEATHER = { c: 0x3a3a3b, g: 0.3, s: 1.2, m: 0 }, WHITE = { c: 0xe8e8e4, g: 0.2, s: 0.2, m: 0 };
 
-class Parts {
+export class Parts {
   constructor() { this.list = []; }
   /** o: {p: hely, r: [x,y,z] fok nélkül (YXZ), q: kvaternió} */
   add(g, mat, o = {}) {
@@ -148,7 +156,7 @@ class Parts {
 
 /** Környezeti takarás: térrács alapján a zugok, illesztések, árkok sötétebbek (betöltéskor, csúcsonként). */
 function occlude(geo) {
-  const S = 0.026, X0 = -1.05, Y0 = 0.36, Z0 = -0.35, NX = 82, NY = 84, NZ = 104, G = new Uint8Array(NX * NY * NZ), p = geo.attributes.position.array, n = geo.attributes.normal.array, c = geo.attributes.color.array;
+  const [S, X0, Y0, Z0, NX, NY, NZ] = CAB.box, [ex, ey, ez] = CAB.eye, G = new Uint8Array(NX * NY * NZ), p = geo.attributes.position.array, n = geo.attributes.normal.array, c = geo.attributes.color.array;
   const id = (x, y, z) => { const i = ((x - X0) / S) | 0, j = ((y - Y0) / S) | 0, k = ((z - Z0) / S) | 0; return i < 0 || j < 0 || k < 0 || i >= NX || j >= NY || k >= NZ ? -1 : (k * NY + j) * NX + i; };
   for (let t = 0; t < p.length; t += 9) {
     const ux = p[t + 3] - p[t], uy = p[t + 4] - p[t + 1], uz = p[t + 5] - p[t + 2], vx = p[t + 6] - p[t], vy = p[t + 7] - p[t + 1], vz = p[t + 8] - p[t + 2];
@@ -159,7 +167,7 @@ function occlude(geo) {
   const memo = new Map();
   for (let i = 0; i < p.length; i += 3) {
     let nx = n[i], ny = n[i + 1], nz = n[i + 2]; const x = p[i], y = p[i + 1], z = p[i + 2];
-    if (nx * (0.43 - x) + ny * (1.79 - y) + nz * (0.62 - z) < 0) { nx = -nx; ny = -ny; nz = -nz; }
+    if (nx * (ex - x) + ny * (ey - y) + nz * (ez - z) < 0) { nx = -nx; ny = -ny; nz = -nz; }
     const key = Math.round(x * 250) + ',' + Math.round(y * 250) + ',' + Math.round(z * 250) + ',' + Math.round(nx * 4) + ',' + Math.round(ny * 4) + ',' + Math.round(nz * 4); let o = memo.get(key);
     if (o === undefined) {
       let w = 0, h = 0; const sx = x + nx * S * 1.6, sy = y + ny * S * 1.6, sz = z + nz * S * 1.6;
@@ -171,10 +179,10 @@ function occlude(geo) {
 }
 
 /** Kerettranszformáció: helyi X a néző jobb keze felé, Y fel, Z a néző felé. */
-const frame = (x, y, z, yaw = 0, pitch = 0) => new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(-pitch, PI - yaw, 0, 'YXZ')), V(1, 1, 1));
+export const frame = (x, y, z, yaw = 0, pitch = 0) => new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(-pitch, PI - yaw, 0, 'YXZ')), V(1, 1, 1));
 
-function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d', { willReadFrequently: true })]; }
-function tex(c) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
+export function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d', { willReadFrequently: true })]; }
+export function tex(c) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 
 // ── a műszerfal keresztmetszete ──
 const PROF = [[2.29, 1.285], [2.12, 1.312], [1.94, 1.328], [1.78, 1.33], [1.67, 1.312], [1.612, 1.27], [1.592, 1.205], [1.596, 1.12], [1.622, 1.02], [1.665, 0.92], [1.73, 0.8], [1.84, 0.68], [2.05, 0.6]].map(([z, y]) => V(0, y, z));

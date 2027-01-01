@@ -2,7 +2,7 @@
 import { $, Hud, css, esc, icon, mmss } from '../ui/hud.js';
 import { NAV_COLORS, distText } from '../game/navigation.js';
 import { ft } from '../game/economy.js';
-import { describe } from './jaror.js';
+import { HOLD, LOST, describe } from './jaror.js';
 import { plateOf } from './rendszam.js';
 import { clamp } from '../core/utils.js';
 
@@ -27,10 +27,12 @@ export class PoliceHud extends Hud {
     const score = `<div class="row"><span>Pont <b>${m.score}</b></span><span>Rekord <b>${Math.max(m.best, m.score)}</b></span></div>${this._rank(G.career)}`, timer = (label, t, lim) => `<div class="timer ${t < 30 ? 'bad' : t < 60 ? 'low' : ''}"><span>${label}</span><b>${mmss(Math.ceil(t))}</b><div class="meter"><i style="width:${Math.round(clamp(t / lim, 0, 1) * 100)}%"></i></div></div>`;
     const bar = (label, v, col) => `<div class="row"><span>${label}</span><b>${Math.ceil(v)}%</b></div><div class="meter"><i style="width:${Math.ceil(v)}%;background:${col}"></i></div>`;
     if (st === 'chase' || st === 'caught') {
-      const r = m.runner, lost = Math.ceil(20 - m.lostT), k = m.canHelp; c = NAV_COLORS.hospital;
-      h = `<h2>${st === 'caught' ? 'Megállt!' : 'Üldözés'}</h2><p>${esc(cap(describe(r.src)))}, ${esc(plateOf(r.src))}</p>${m.lostT > 0 && st === 'chase' ? `<div class="timer bad"><span>Elveszíted a nyomát</span><b>${lost}</b></div>` : `<div class="row big"><span>Távolság</span><b>${Math.round((m.dist || 0) / 5) * 5} m</b></div><div class="row"><span>Sebessége</span><b>${Math.round(r.d.speed * 0.72) * 5} km/h</b></div>`}
-        ${bar('Menekülő autó', r.hp, r.hp > 50 ? 'var(--green)' : r.hp > 25 ? 'var(--yellow)' : '#ff6b66')}${m.units.length ? `<p class="ok">${icon('i-beacon')}Erősítés: ${m.units.length} járőrkocsi</p>` : ''}${m.strip ? `<p class="ok">${icon('i-warn')}Szögesszár előtte az úton</p>` : ''}${r.flat ? `<p class="ok">${icon('i-tyre')}Kilyukadt a gumija</p>` : ''}${k ? `<button class="btn help" data-help>${k === 'units' ? 'Erősítés kérése' : 'Szögesszár kérése'} <kbd>N</kbd></button>` : ''}`;
-    } else if (st === 'toScene') { c = NAV_COLORS.eset; h = `${timer('Idő a helyszínig', j.left, j.lim)}<h2>${esc(j.title)}</h2><p>${esc(cap(j.d))}</p><div class="where">${icon('i-pin')}<span>${esc(j.street)}</span></div>`; }
+      const r = m.runner, lost = Math.ceil(LOST - m.lostT); c = NAV_COLORS.hospital;
+      h = `<h2>${st === 'caught' ? 'Megállt!' : m.boxT > 0.2 ? 'Tartsd fel!' : 'Üldözés'}</h2><p>${esc(cap(describe(r.src)))}, ${esc(plateOf(r.src))}</p>${m.lostT > 0 && st === 'chase' ? `<div class="timer bad"><span>Elveszíted a nyomát</span><b>${lost}</b></div>` : `<div class="row big"><span>Távolság</span><b>${Math.round((m.dist || 0) / 5) * 5} m</b></div><div class="row"><span>Sebessége</span><b>${Math.round(r.d.speed * 0.72) * 5} km/h</b></div>`}
+        ${bar('Menekülő autó', r.hp, r.hp > 50 ? 'var(--green)' : r.hp > 25 ? 'var(--yellow)' : '#ff6b66')}${m.units.length ? `<p class="ok">${icon('i-beacon')}Erősítés: ${m.units.length} járőrkocsi</p>` : ''}${m.strip ? `<p class="ok">${icon('i-warn')}Szögesszár előtte az úton</p>` : ''}${r.flat ? `<p class="ok">${icon('i-tyre')}Kilyukadt a gumija</p>` : ''}${m.close.on ? `<p class="ok">${icon('i-road')}Az utak lezárva</p>` : ''}`;
+    } else if (st === 'les') { c = NAV_COLORS.gyanus; h = `<h2>Autós üldözés</h2><p>${esc(cap(describe(m.target)))}, ${esc(j.d)}</p><div class="plate"><i>H</i>${esc(plateOf(m.target))}</div><div class="row big"><span>Távolság</span><b>${Math.round(m.dist / 5) * 5} m</b></div><p class="${m.spot > 0.45 ? 'seen' : 'tip'}">${m.spot > 0.45 ? `${icon('i-warn')}Gyanakszik!` : 'Még nem vett észre.'}</p>`; }
+    else if (st === 'toScene' && j.pursuit) { c = NAV_COLORS.gyanus; h = `<h2>Autós üldözés</h2><p>Egy gyanús autó ${esc(j.d)}. Menj oda!</p><div class="where">${icon('i-pin')}<span>${esc(j.street)}</span></div>`; }
+    else if (st === 'toScene') { c = NAV_COLORS.eset; h = `${timer('Idő a helyszínig', j.left, j.lim)}<h2>${esc(j.title)}</h2><p>${esc(cap(j.d))}</p><div class="where">${icon('i-pin')}<span>${esc(j.street)}</span></div>`; }
     else if (st === 'hunt') { c = NAV_COLORS.gyanus; h = `<h2>${esc(j.title)}</h2><p>Keresett autó: ${esc(describe(m.target))}</p><div class="plate"><i>H</i>${esc(plateOf(m.target))}</div><div class="row big"><span>Távolság</span><b>${Math.round(m.dist / 5) * 5} m</b></div>`; }
     else if (st === 'szallit') { h = `${timer('Előállítás', m.dl, m.dl0)}<h2>Gyanúsított a kocsiban</h2><p>${esc(m.post.name)}</p><div class="where">${icon('i-pin')}<span>${esc(m.post.street)}</span></div><button class="btn help" data-help>Átadás másik járőrnek <kbd>N</kbd></button>`; }
     else if (['stop', 'walk', 'card', 'back', 'arrest'].includes(st) && m.target && m.target.type) { c = NAV_COLORS.gyanus; const t = m.target; h = `<h2>Intézkedés</h2><div class="plate"><i>H</i>${esc(plateOf(t))}</div><p>${esc(cap(describe(t)))}</p><p class="tip">${st === 'stop' ? (t.cmd && t.cmd.ok ? 'Félreállt. Állj meg mögötte.' : 'Félrehúzódik. Maradj mögötte!') : 'Igazoltatás folyamatban.'}</p>`; }
@@ -53,13 +55,21 @@ export class PoliceHud extends Hud {
       <div class="acts"><button class="btn" data-o="1"${busy || k.alc !== null ? ' disabled' : ''}>Szonda <kbd>1</kbd></button><button class="btn" data-o="2"${busy || k.trunk !== null ? ' disabled' : ''}>Csomagtartó <kbd>2</kbd></button></div><div class="acts"><button class="btn green" data-o="3"${busy ? ' disabled' : ''}>Elengedem <kbd>3</kbd></button><button class="btn yellow" data-o="4"${busy ? ' disabled' : ''}>Bírság <kbd>4</kbd></button><button class="btn red" data-o="5"${busy ? ' disabled' : ''}>Elfogás <kbd>5</kbd></button></div>`;
     if (this.cache.card !== h) { this.cache.card = h; el.innerHTML = h; for (const b of el.querySelectorAll('[data-o]')) b.onclick = () => this.onAction('opt' + b.dataset.o); } el.hidden = false;
   }
-  update(dt, G) { super.update(dt, G); this.card(G.missions); const p = G.missions.prompt; if (p && p.ready && p.sub) this.text('promptSub', p.sub); }
-  screen(s, playing) { super.screen(s, playing); if (s !== 'play') $('check').hidden = true; }
+  /** Segítségkérés: gomb és választó. */
+  aids(m) {
+    const on = m.state === 'chase'; this.show('askHelp', on && !m.pick && m.boxT <= 0.2); this.show('pursuit', !$('alarm').hidden); const el = $('help'); if (!on || !m.pick) { if (!el.hidden) el.hidden = true; this.cache.aids = ''; return; }
+    const h = `<h2>Mit kérsz?</h2>${m.aids.map((q, i) => `<button class="btn" data-k="${i + 1}"${q.ok ? '' : ' disabled'}>${icon({ units: 'i-beacon', moto: 'i-road', strip: 'i-tyre' }[q.k])}<span><b>${q.name}</b><small>${q.sub}</small></span><kbd>${i + 1}</kbd></button>`).join('')}<button class="btn x" data-k="0">Mégsem <kbd>N</kbd></button>`;
+    if (this.cache.aids !== h) { this.cache.aids = h; el.innerHTML = h; for (const b of el.querySelectorAll('[data-k]')) b.onclick = () => this.onAction(+b.dataset.k ? 'opt' + b.dataset.k : 'alarm'); } el.hidden = false;
+  }
+  update(dt, G) {
+    super.update(dt, G); this.card(G.missions); this.aids(G.missions); { const m = G.missions, e = $('progress'), on = m.state === 'chase' && m.boxT > 0.2; if (on !== !!this.hold) { this.hold = on; e.classList.toggle('hold', on); e.hidden = !on; this.cache['v:progress'] = undefined; } if (on) { e.hidden = false; e.firstElementChild.textContent = m.held ? `Tartsd fel! Még ${Math.ceil(HOLD - m.boxT)} mp` : 'Kicsúszik, állj elé!'; e.lastElementChild.firstElementChild.style.width = Math.round((m.boxT / HOLD) * 100) + '%'; } }
+    const p = G.missions.prompt; if (p && p.ready && p.sub) this.text('promptSub', p.sub); }
+  screen(s, playing) { super.screen(s, playing); if (s !== 'play') $('check').hidden = $('help').hidden = true; }
 
   result(r) {
-    const el = $('result'); if (!r) { el.hidden = true; return; } const btns = '<div class="btns"><button class="btn red">Új hívás <kbd>N</kbd></button><button class="btn">Tovább járőrözöm <kbd>Enter</kbd></button></div>';
+    const el = $('result'); if (!r) { el.hidden = true; return; } const btns = `<div class="btns"><button class="btn red">${r.pursuit ? 'Új üldözés <kbd>O</kbd>' : 'Új hívás <kbd>N</kbd>'}</button><button class="btn">Tovább járőrözöm <kbd>Enter</kbd></button></div>`;
     el.innerHTML = r.lost ? `<h2>${esc(r.title)}</h2><p>${esc(r.text)}</p>${btns}` : `<h2>${esc(r.title)}</h2><p>${esc(r.text)}</p><ul>${r.lines.map(([a, b]) => `<li class="pts"><span>${esc(a)}</span><b>${b}</b></li>`).join('')}<li class="sum"><span>Pont</span><b>${signed(r.pts)}</b></li><li class="sum"><span>Szolgálati díj</span><b>+${ft(r.pay)}</b></li><li class="${r.bal < 0 ? 'neg' : ''}"><span>Egyenleg</span><b>${ft(r.bal)}</b></li>${r.rank ? `<li class="up"><span>Előléptettek</span><b>${esc(r.rank)}</b></li>` : ''}</ul>${btns}`;
-    const [a, b] = el.querySelectorAll('button'); a.onclick = () => this.onAction('alarm'); b.onclick = () => this.onAction('enter'); el.hidden = false;
+    const [a, b] = el.querySelectorAll('button'); a.onclick = () => this.onAction(r.pursuit ? 'pursuit' : 'alarm'); b.onclick = () => this.onAction('enter'); el.hidden = false;
   }
 }
 void distText;

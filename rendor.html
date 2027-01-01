@@ -138,7 +138,11 @@
   </section>
   <div id="speed"><canvas id="gauge" width="360" height="360"></canvas></div>
 
-  <button id="alarm" class="cta" data-act="alarm" hidden><svg class="ico"><use href="#i-beacon"/></svg><span><b>Hívás fogadása</b><small>Indulás a következő esethez</small></span><kbd>N</kbd></button>
+  <div id="calls">
+    <button id="alarm" class="cta" data-act="alarm" hidden><svg class="ico"><use href="#i-beacon"/></svg><span><b>Hívás fogadása</b><small>Indulás a következő esethez</small></span><kbd>N</kbd></button>
+    <button id="pursuit" class="cta" data-act="pursuit" hidden><svg class="ico"><use href="#i-siren"/></svg><span><b>Autós üldözés</b></span><kbd>O</kbd></button>
+    <button id="askHelp" class="cta" data-act="alarm" hidden><svg class="ico"><use href="#i-beacon"/></svg><span><b>Segítség kérése</b></span><kbd>N</kbd></button>
+  </div>
   <button id="prompt" class="cta" data-act="act" hidden><svg class="ico"><use id="promptIcon" href="#i-shield"/></svg><span><b id="promptText"></b><small id="promptSub"></small></span><kbd>X</kbd></button>
   <div id="progress" class="panel" hidden><span></span><div><i></i></div></div>
 
@@ -148,6 +152,7 @@
   </div>
 </div>
 
+<section id="help" class="panel" role="dialog" aria-label="Segítség kérése" hidden></section>
 <section id="check" class="panel" role="dialog" aria-label="Igazoltatás" hidden></section>
 <div id="result" class="panel" role="dialog" aria-label="Intézkedés vége" hidden></div>
 
@@ -166,6 +171,7 @@
     <header><svg class="star"><use href="#star"/></svg><div><h1>Rendőrautó-szimulátor</h1><p id="tagline">Budapest és egy kicsinyített Magyarország útjain</p></div></header>
     <div class="opts" id="opts"></div>
     <div class="go"><button class="cta big" data-act="start"><svg class="ico"><use href="#i-beacon"/></svg><span><b id="startText">Szolgálat kezdése</b><small id="startSub">Indulás a rendőrkapitányságról</small></span></button>
+    <button class="btn red" data-act="pursuit">Autós üldözés</button>
     <button class="btn" data-act="garage">Garázs és rang <kbd>U</kbd></button>
     <a class="btn" href="./index.html">Mentős játék</a>
     <button class="btn" data-act="toRoad" id="resetBtn" hidden>Vissza az útra <kbd>T</kbd></button></div>
@@ -177,8 +183,9 @@
       <div><dt><kbd>Q</kbd><kbd>E</kbd></dt><dd>bal és jobb index</dd></div>
       <div><dt><kbd>X</kbd></dt><dd>megállítás, igazoltatás, elfogás, tankolás</dd></div>
       <div><dt><kbd>I</kbd></dt><dd>rendszám lekérdezése</dd></div>
-      <div><dt><kbd>N</kbd></dt><dd>új hívás, üldözéskor erősítés</dd></div>
-      <div><dt><kbd>1</kbd>–<kbd>5</kbd></dt><dd>döntés igazoltatáskor</dd></div>
+      <div><dt><kbd>N</kbd></dt><dd>új hívás, üldözéskor segítség kérése</dd></div>
+      <div><dt><kbd>O</kbd></dt><dd>autós üldözés</dd></div>
+      <div><dt><kbd>1</kbd>–<kbd>5</kbd></dt><dd>döntés igazoltatáskor, segítség választása</dd></div>
       <div><dt><kbd>C</kbd></dt><dd>külső vagy belső nézet</dd></div>
       <div><dt><kbd class="w">Egér</kbd></dt><dd>nézelődés balra, jobbra</dd></div>
       <div><dt><kbd>R</kbd><kbd>L</kbd></dt><dd>ablaktörlő, fényszóró</dd></div>

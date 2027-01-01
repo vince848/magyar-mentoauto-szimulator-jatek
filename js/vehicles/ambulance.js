@@ -12,7 +12,6 @@ import { M, U } from '../world/materials.js';
 import { clamp, lerp, smoothstep } from '../core/utils.js';
 
 const col = (h) => new THREE.Color(h);
-const WSL = Math.hypot(WS.y1 - WS.y0, WS.z1 - WS.z0);
 const PIVOTS = [{ p: -0.56, len: 0.8 }, { p: 0.08, len: 0.74 }];
 const A0 = 0.07, A1 = 1.82;
 export const EYE = new THREE.Vector3(0.43, 1.79, 0.62);
@@ -50,6 +49,10 @@ export class Ambulance {
     this._shell(); this._lights(scene); this._windshield(); this._interior();
     this.setCockpit(false);
   }
+
+  /** A szélvédő síkja, fél szélessége lent és fent, a törlők tengelye; a fülke osztálya. */
+  get pane() { return { ...WS, b: 0.89, t: 0.79, pivots: PIVOTS }; }
+  get Cabin() { return Cockpit; }
 
   _shell() {
     const fine = !matchMedia('(pointer: coarse)').matches, L = vanLivery(fine ? 420 : 280), g = vanGeometry(L.uv);
@@ -93,22 +96,22 @@ export class Ambulance {
 
   _windshield() {
     // helyi keret: X = jobbra (a vezetőből nézve), Y = felfelé a síkban, Z = befelé
-    const f = (this.ws = new THREE.Group()), qy = (WS.y1 - WS.y0) / WSL, qz = (WS.z1 - WS.z0) / WSL;
+    const W = this.pane, L = Math.hypot(W.y1 - W.y0, W.z1 - W.z0), P = W.pivots, f = (this.ws = new THREE.Group()), qy = (W.y1 - W.y0) / L, qz = (W.z1 - W.z0) / L;
     const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, qy, qz), new THREE.Vector3(-1, 0, 0).cross(new THREE.Vector3(0, qy, qz)));
-    f.quaternion.setFromRotationMatrix(m); f.position.set(0, WS.y0, WS.z0); this.inner.add(f);
-    const g = new THREE.BufferGeometry(), b = 0.89, t = 0.79;
-    g.setAttribute('position', new THREE.Float32BufferAttribute([-b, 0, 0, b, 0, 0, t, WSL, 0, -t, WSL, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals();
+    f.quaternion.setFromRotationMatrix(m); f.position.set(0, W.y0, W.z0); this.inner.add(f);
+    const g = new THREE.BufferGeometry(), b = W.b, t = W.t;
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-b, 0, 0, b, 0, 0, t, L, 0, -t, L, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals();
     this.glassOut = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ color: 0x0c1418, roughness: 0.06, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 1.6 }));
     this.glassOut.position.z = -0.004; this.glassOut.visible = false;
     this.wetData = new Uint8Array(64 * 4); this.wetArr = new Float32Array(64); this.baseWet = 0;
     this.wetTex = new THREE.DataTexture(this.wetData, 64, 1); this.wetTex.magFilter = THREE.LinearFilter; this.wetTex.needsUpdate = true;
     this.dropMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, fragmentShader: DROP_FRAG, vertexShader: 'varying vec2 vQ; void main(){ vQ=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      uniforms: { uWetT: { value: this.wetTex }, uTime: U.uTime, uFrost: { value: 0 }, uLight: { value: 1 }, uFog: { value: 1 }, uPA: { value: new THREE.Vector4(PIVOTS[0].p, 0.02, PIVOTS[0].len, 0) }, uPB: { value: new THREE.Vector4(PIVOTS[1].p, 0.02, PIVOTS[1].len, 0) } },
+      uniforms: { uWetT: { value: this.wetTex }, uTime: U.uTime, uFrost: { value: 0 }, uLight: { value: 1 }, uFog: { value: 1 }, uPA: { value: new THREE.Vector4(P[0].p, 0.02, P[0].len, 0) }, uPB: { value: new THREE.Vector4(P[1].p, 0.02, P[1].len, 0) } },
     });
     this.drops = new THREE.Mesh(g, this.dropMat); this.drops.renderOrder = 8; f.add(this.drops);
     // törlőlapátok
-    this.wipers = PIVOTS.map(({ p, len }) => {
+    this.wipers = P.map(({ p, len }) => {
       const w = new THREE.Group(), k = new Tri(), B = col(0x101112);
       k.box(0, -0.012, -0.045, len * 0.62, 0.012, -0.03, B); k.box(0.1, -0.02, -0.03, len, -0.004, -0.008, B); k.box(-0.03, -0.03, -0.05, 0.03, 0.03, 0.0, B);
       const me = new THREE.Mesh(k.geo(0), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide })); w.add(me); w.position.set(p, 0.02, 0); f.add(w); return w;
@@ -116,8 +119,8 @@ export class Ambulance {
   }
 
   _interior() {
-    const c = (this.inside = new Cockpit(this.inner, this.look)); this.cab = c.g; this.navMat = c.navMat; this.ws.add(c.frit);
-    this.mirrors = new Mirrors(this.body, c.mirrorMats, MIR, this.views);
+    const c = (this.inside = new this.Cabin(this.inner, this.look)); this.cab = c.g; this.navMat = c.navMat; this.ws.add(c.frit);
+    this.mirrors = new Mirrors(this.body, c.mirrorMats, c.mir || MIR, this.views);
   }
   setNavTexture(tex) { this.navMat.map = tex; this.navMat.color.set(0xffffff); this.navMat.needsUpdate = true; }
 

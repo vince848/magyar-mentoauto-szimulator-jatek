@@ -1,8 +1,8 @@
 // A rendőrautó: fehér kombi a magyar rendőrség valódi festésével (ferde kék mező az ajtókon, elöl sárga, hátul piros csíkok), LED-es fényhíddal.
 // A karosszériát a forgalom közös rajzolója adja, így az erősítés kocsijai is ugyanígy néznek ki.
 import * as THREE from 'three';
-import { Ambulance, EYE } from '../vehicles/ambulance.js';
-import { MIR } from '../vehicles/cockpit.js';
+import { Ambulance } from '../vehicles/ambulance.js';
+import { PANE, PoliceCabin, SEAT_EYE } from './fulke.js';
 import { Geo, K } from '../vehicles/cars.js';
 import { carMaterial } from '../vehicles/fleet.js';
 import { M, U } from '../world/materials.js';
@@ -76,20 +76,17 @@ export function registerPolice(fleet) { fleet.extend('rendor', { ...fleet.types.
 export function guest(type, color, t) { return { id: 0, type, color, l: t.l, w: t.w, x: 0, y: 0, z: 0, hd: 0, pitch: 0, dive: 0, roll: 0, heave: 0, v: 0, steer: 0, odo: 0, spin: 0, blur: 0, look: 0.31, rimc: 0xb4babe, hit: 0, ind: 0, brake: false }; }
 export function follow(g, d, dt) { Object.assign(g, { x: d.x, y: d.y, z: d.z, hd: d.h, pitch: d.gPitch, dive: d.pitch, roll: d.roll + d.gRoll, heave: d.heave, v: Math.abs(d.v), steer: d.steer, brake: d.braking, hit: Math.max(0, g.hit - dt) }); g.odo += d.v * dt; }
 
-const SC = 0.8, AT = new THREE.Vector3(0.36, 1.22, -0.05); // a fülke mérete és a vezető szeme a személyautóban
-const inCar = ([x, y, z]) => [(x - EYE.x) * SC + AT.x, (y - EYE.y) * SC + AT.y, (z - EYE.z) * SC + AT.z];
-
 export class PoliceCar extends Ambulance {
-  constructor(scene) { super(scene); this.eye = AT.clone(); this.dist = 0.86; }
+  constructor(scene) { super(scene); this.eye = new THREE.Vector3(...SEAT_EYE); this.dist = 0.86; this.fov = 6; this.turn = -0.1; }
+  get pane() { return PANE; }
+  get Cabin() { return PoliceCabin; }
   /** A forgalom rajzolójához csatlakozik. */
   join(type) { this.guest = guest('rendor', 0, type); }
   _shell() {
     this.look = { net: 'EDR  ·  BUDAPEST', call: 'BRFK 107', paint: 0xd6d8d8, star: false }; this.lamps = new THREE.Vector4(); this.blue = new THREE.Vector3(); this.uDirt = { value: 0 }; this.housing = new THREE.Group();
-    this.inner = new THREE.Group(); this.inner.scale.setScalar(SC); this.inner.position.set(AT.x - EYE.x * SC, AT.y - EYE.y * SC, AT.z - EYE.z * SC); this.body.add(this.inner);
-    this.views = { left: { p: [1.0, 1.02, 0.74], yaw: -0.15, pitch: -0.05, asp: 0.52, hf: 28 }, right: { p: [-1.0, 1.02, 0.74], yaw: 0.15, pitch: -0.05, asp: 0.52, hf: 28 }, mid: { p: [0, 1.3, -2.45], yaw: 0, pitch: -0.03, asp: 4.17, hf: 42 } };
+    this.views = { left: { p: [1.0, 1.05, 0.72], yaw: -0.2, pitch: -0.06, asp: 1.518, hf: 40 }, right: { p: [-1.0, 1.05, 0.72], yaw: 0.2, pitch: -0.06, asp: 1.518, hf: 40 }, mid: { p: [0, 1.3, -2.45], yaw: 0, pitch: -0.03, asp: 4.17, hf: 42 } };
   }
   _roll() { /* a kerekeket a forgalom rajzolója forgatja */ }
-  _interior() { super._interior(); this.mirrors.at = Object.fromEntries(Object.entries(MIR).map(([k, p]) => [k, inCar(p)])); }
   _lights() {
     const spr = (x, y, z, s, c) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: M.glow, color: c, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0 })); m.position.set(x, y, z); m.scale.setScalar(s); this.body.add(m); return m; };
     this.halos = [[0.38, 1.56, -0.1, 2.1, 0], [-0.38, 1.56, -0.1, 2.1, 1], [0.25, 0.565, 2.44, 0.6, 1], [-0.25, 0.565, 2.44, 0.6, 0]].map(([x, y, z, s, grp]) => ({ m: spr(x, y, z, s, 0x3f7dff), grp }));

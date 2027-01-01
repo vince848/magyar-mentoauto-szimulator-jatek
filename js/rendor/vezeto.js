@@ -21,14 +21,14 @@ export class Bot {
   /** kind: 'menekulo' | 'jaror' */
   constructor(G, type, color, kind, spec = {}) {
     const t = G.traffic.types[type]; this.G = G; this.kind = kind; this.d = new Drive(G.world, specOf(t, spec)); this.d.mods = { brake: 1, grip: 1.06, power: 1 }; this.g = guest(type, color, t); this.g.id = 900 + ((Math.random() * 90) | 0); this.g.noCull = true;
-    this.inp = { throttle: 0, brake: 0, steer: 0, hand: false }; this.P = null; this.i = 0; this.pt = Math.random() * 0.15; this.still = 0; this.rev = 0; this.top = 38; this.want = 99; this.hp = 100; this.stop = false; this.stuck = 0; this.hit = 0; this.trail = [];
+    this.inp = { throttle: 0, brake: 0, steer: 0, hand: false }; this.P = null; this.i = 0; this.pt = Math.random() * 0.15; this.still = 0; this.rev = 0; this.top = 38; this.want = 99; this.dash = kind === 'menekulo' ? 1.85 : 1.75; this.lat = kind === 'menekulo' ? 7.4 : 6.6; this.nerve = 1; this.steps = null; this.hp = 100; this.stop = false; this.stuck = 0; this.hit = 0; this.trail = [];
     if (kind === 'jaror') this.halo = [0.38, -0.38].map((x, i) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: M.glow, color: 0x3f7dff, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0 })); s.scale.setScalar(2); G.scene.add(s); return { s, x, i }; });
   }
   place(x, y, z, h, v = 0) { const d = this.d; d.place(x, y, z, h); d.v = v; d.vx = Math.sin(h) * v; d.vz = Math.cos(h) * v; this._box(); follow(this.g, d, 0); }
   _box() { const { d } = this, o = d.obb; o.vx = d.vx; o.vz = d.vz; o.y = d.y; d.speed = Math.hypot(d.vx, d.vz); }
   dispose() { if (this.halo) for (const q of this.halo) { this.G.scene.remove(q.s); q.s.material.dispose(); } }
   /** Új útvonal: { pts: [{x, z, d}] } */
-  path(P) { this.P = P; this.i = 0; this.pt = 0; }
+  path(P, steps = null) { this.P = P; this.steps = steps; this.i = 0; this.pt = 0; }
   get left() { const P = this.P; return P && P.length ? P[P.length - 1].d - P[Math.min(this.i, P.length - 1)].d : 0; }
 
   step(h, grip) {
@@ -48,12 +48,12 @@ export class Bot {
     if ((this.pt -= dt) <= 0 || !this.pl) { this.pt = 0.15; this._plan(); }
     const { S, Y, at, dead, bar } = this.pl, me = P[this.i], v = Math.abs(D.v), off = me.d - at, n = Y.length - 1, i = Math.min(n, Math.max(1, Math.round((off + 4 + v * 0.42) / DS))), s = S[i], tx = s.x - s.uz * Y[i] * DY, tz = s.z + s.ux * Y[i] * DY;
     let e = Math.atan2(tx - D.x, tz - D.z) - D.h; e = Math.atan2(Math.sin(e), Math.cos(e)); const gr = G.weather.grip, lim = D.near ? D.near.e.spec.speed : 14;
-    let vm = Math.min(this.top, this.want, lim * 1.65 + 4); const aLat = 6.4 * gr, aBr = 5.6 * gr;
+    let vm = Math.min(this.top, this.want, lim * this.dash + 4); const aLat = this.lat * gr, aBr = 5.6 * gr;
     for (let q = this.i; q < P.length - 7 && P[q].d < me.d + 95; q += 2) { const A = P[q], B = P[q + 3], C = P[q + 6]; let t = Math.atan2(C.x - B.x, C.z - B.z) - Math.atan2(B.x - A.x, B.z - A.z); t = Math.abs(Math.atan2(Math.sin(t), Math.cos(t))); const L = Math.hypot(C.x - A.x, C.z - A.z) / 2 || 1, vc = Math.sqrt(aLat / Math.max(0.004, t / L)); vm = Math.min(vm, Math.sqrt(vc * vc + 2 * aBr * Math.max(0, A.d - me.d - 4))); }
     let sh = 0; for (let k = 1; k < Math.min(Y.length, 12); k++) sh = Math.max(sh, Math.abs(Y[k] - Y[k - 1])); if (sh >= 2) vm = Math.min(vm, 13); if (Math.abs(e) > 0.5) vm = Math.min(vm, 7); if (Math.abs(e) > 2) vm = 4;
     const gap = Math.min(dead - off - 3, bar - off); if (gap < 70) vm = Math.min(vm, Math.sqrt(2 * aBr * Math.max(0, gap)));
     // beszorult: tolatás, aztán új terv
-    this.still = D.speed < 0.5 && this.rev <= 0 && bar > 14 && this.want > 1 ? this.still + dt : 0; if (this.still > (gap < 6 || this.hit > 0.3 ? 1.3 : 3) / Math.max(0.4, gr)) { this.still = 0; this.stuck++; this.rev = 1.1 + Math.min(1.5, this.stuck * 0.3); }
+    this.still = D.speed < 0.5 && this.rev <= 0 && bar > 14 && this.want > 1 ? this.still + dt : 0; if (this.still > (gap < 6 || this.hit > 0.3 ? (this.kind === 'menekulo' ? 0.7 + (1 - this.nerve) * 3.5 : 1.3) : 3) / Math.max(0.4, gr)) { this.still = 0; this.stuck++; this.rev = 1.1 + Math.min(1.5, this.stuck * 0.3); }
     if (D.speed > 7) this.stuck = 0;
     if (this.rev > 0) { this.rev -= dt; inp.throttle = 0; inp.brake = 1; inp.hand = false; inp.steer = e > 0 ? -0.8 : 0.8; if (this.rev <= 0) this.pt = 0; return; }
     inp.hand = false; inp.steer = clamp(e * (v < 6 ? 2.3 : 3), -1, 1); const dv = vm - D.v; inp.throttle = dv > 0.2 ? Math.min(1, dv * 0.6) : 0; inp.brake = dv < -0.8 && D.v > 0.6 ? Math.min(1, -dv * (gr < 0.6 ? 0.4 : 0.3)) : 0; if (vm < 0.4 && D.v < 0.7) { inp.hand = true; inp.throttle = inp.brake = 0; }
@@ -84,14 +84,14 @@ export class Bot {
 }
 
 /** Menekülési útvonal: véletlen távoli cél, lehetőleg az üldözőtől elfelé. */
-export function escape(G, bot, from) {
-  const { net } = G.world, d = bot.d, nr = net.nearest(d.x, d.z, 60, d.y); if (!nr) return false; const E = net.edges, hx = Math.sin(d.h), hz = Math.cos(d.h); let best = null, bs = -1e9;
+export function escape(G, bot, from, back = false) {
+  const { net } = G.world, d = bot.d, nr = net.nearest(d.x, d.z, 60, d.y); if (!nr) return false; const E = net.edges, sg = back ? -1 : 1, hx = Math.sin(d.h) * sg, hz = Math.cos(d.h) * sg; let best = null, bs = -1e9;
   for (let k = 0, n = 0; k < 6000 && n < 3; k++) {
     const e = E[(Math.random() * E.length) | 0], x = e.X[e.n >> 1], z = e.Z[e.n >> 1], dx = x - d.x, dz = z - d.z, l = Math.hypot(dx, dz); if (l < 700 || l > 2300 || e.len < 50 || e.cls === 'drive' || e.shut || e.works) continue;
     const ah = (dx * hx + dz * hz) / l, aw = from ? (dx * (d.x - from.x) + dz * (d.z - from.z)) / (l * (Math.hypot(d.x - from.x, d.z - from.z) || 1)) : 0; if (ah < -0.1 && k < 4000) continue;
     n++; const r = net.route({ e: nr.e, s: nr.s }, { e, s: e.len / 2 }, hx, hz); if (!r || r.pts.length < 30 || r.len > 6500) continue; const p = r.pts[Math.min(10, r.pts.length - 1)], turn = ((p.x - d.x) * hx + (p.z - d.z) * hz) / (Math.hypot(p.x - d.x, p.z - d.z) || 1), sc = ah + aw + turn * 3 + r.len / 6000; if (sc > bs) { bs = sc; best = r; }
   }
-  if (!best) return false; bot.path(best.pts); return true;
+  if (!best) return false; bot.path(best.pts, best.steps); return true;
 }
 /** Útvonal egy ponthoz (erősítés). */
-export function routeTo(G, bot, q) { const { net } = G.world, d = bot.d, a = net.nearest(d.x, d.z, 80, d.y), b = net.nearest(q.x, q.z, 80, q.y); if (!a || !b) return false; const r = net.route({ e: a.e, s: a.s }, { e: b.e, s: b.s }, Math.sin(d.h), Math.cos(d.h)); if (!r || r.pts.length < 3) return false; bot.path(r.pts); return true; }
+export function routeTo(G, bot, q) { const { net } = G.world, d = bot.d, a = net.nearest(d.x, d.z, 80, d.y), b = net.nearest(q.x, q.z, 80, q.y); if (!a || !b) return false; const r = net.route({ e: a.e, s: a.s }, { e: b.e, s: b.s }, Math.sin(d.h), Math.cos(d.h)); if (!r || r.pts.length < 3) return false; bot.path(r.pts, r.steps); return true; }

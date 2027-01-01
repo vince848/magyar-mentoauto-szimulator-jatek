@@ -33,9 +33,9 @@ export class CameraRig {
     if (cockpit) {
       const e = this._v.copy(amb.eye || EYE); e.x += clamp(d.v * d.yaw * 0.006, -0.05, 0.05); e.z -= clamp(d.ax * 0.006, -0.05, 0.05);
       amb.body.updateWorldMatrix(true, false);
-      const fov = clamp(Math.atan(1.13 / asp) * 114.6, 64, 78) + (asp < 1.2 ? 0 : sp * 0.1), lim = this.maxLook(Math.tan((fov * Math.PI) / 360) * asp);
+      const fov = clamp(Math.atan(1.13 / asp) * 114.6, 64, 78) + (amb.fov || 0) + (asp < 1.2 ? 0 : sp * 0.1), lim = this.maxLook(Math.tan((fov * Math.PI) / 360) * asp);
       const m = Math.abs(this.mx), k = clamp((m - 0.14) / 0.8, 0, 1), to = -Math.sign(this.mx) * k * (0.45 + 0.55 * k) * lim; this.look = damp(this.look, to, 7, dt); this.lx = clamp(this.lx, -lim, lim);
-      const yaw = clamp(-0.055 + this.look + this.lx + d.steer * 0.22, -lim, lim), turn = Math.abs(yaw) / lim; e.x += Math.sin(yaw) * 0.09; e.z += turn * turn * 0.05; // a fej a nyakkal együtt mozdul
+      const yaw = clamp((amb.turn || -0.055) + this.look + this.lx + d.steer * 0.22, -lim, lim), turn = Math.abs(yaw) / lim; e.x += Math.sin(yaw) * 0.09; e.z += turn * turn * 0.05; // a fej a nyakkal együtt mozdul
       c.position.copy(amb.body.localToWorld(this._w.copy(e)));
       amb.body.getWorldQuaternion(this._q); this._e.set(-(0.19 + this.ly * 0.7), Math.PI + yaw, 0); // a kamera -Z felé néz
       c.quaternion.copy(this._q).multiply(new THREE.Quaternion().setFromEuler(this._e));
