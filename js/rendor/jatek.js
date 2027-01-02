@@ -1,6 +1,6 @@
 // A rendőrös játék: a közös játékalapra (jatek.js) épül, ugyanazon a térképen, rendőrautóval és járőrszolgálattal.
 import { Game } from '../jatek.js';
-import { Drive } from '../vehicles/physics.js';
+import { CarDrive } from '../vehicles/auto.js';
 import { Economy, ft } from '../game/economy.js';
 import { Career } from '../game/palya.js';
 import { Service } from '../game/service.js';
@@ -18,13 +18,17 @@ export class PoliceGame extends Game {
   _store() { return 'rendor-beallitasok'; }
   _voice() { return new Voice({ url: 'audio/rendor.mp3', clips: CLIPS }); }
   _hud(act) { return new PoliceHud(this, act, this.input); }
-  _vehicle() { this.drive = new Drive(this.world, CAR); this.amb = new PoliceCar(this.scene); }
+  _vehicle() { this.drive = new CarDrive(this.world, CAR); this.amb = new PoliceCar(this.scene); }
   _modes(ev) {
     registerPolice(this.traffic.fleet); this.amb.join(this.traffic.types.rendor); this.eco = new Economy('rendor-penz'); this.career = new Career(this.eco, POLICE); this.drive.mods = this.career.mods;
     this.service = new Service(this.scene, this.world, this.eco, ev); this.posts = stations(this.world); this.missions = new Patrol(this, { weather: () => this.opt.weather, ...ev }); this.plates = new Plates(this.scene, this.traffic.types); this.marks = [];
   }
   _start() { const p = this.posts[0]; return { x: p.x, y: p.y, z: p.z, h: p.h }; }
   get busy() { return this.missions.still; }
+  _fxCars() { const m = this.missions, L = [{ id: 'p', d: this.drive, w: 0.115 }]; if (m.runner) L.push({ id: 'm' + m.runner.g.id, d: m.runner.d, hp: m.runner.hp }); for (const u of m.units) L.push({ id: 'u' + u.g.id, d: u.d }); return L; }
+  /** Nagy pillanatoknál (kilökés, összetört autó, elfogás) egy lélegzetnyi lassítás. */
+  tick(dt) { if (this.slowT > 0 && this.state === 'play') { this.slowT -= dt; dt *= 0.4 + 0.6 * Math.max(0, 1 - this.slowT / 0.35); } super.tick(dt); }
+  _sounds() { const m = this.missions, r = m.runner, d = this.drive; if (!r) return { sport: true }; const x = r.d.x - d.x, z = r.d.z - d.z, l = Math.hypot(x, z) || 1; return { sport: true, rival: { dx: x, dz: z, dist: l, h: d.camH || d.h, rpm: r.d.rpm, throttle: r.d.throttle, slip: r.d.surface === 'ground' ? 0 : r.d.slip, dop: 1 - ((r.d.vx - d.vx) * x + (r.d.vz - d.vz) * z) / l / 340 } }; }
   get fragile() { return false; }
   _crash() { const m = this.missions; m.crash(); if (m.locked) this.hud.toast('Ütközés! −10 pont', 'bad'); }
   _swim() { return 'A rendőrautó nem úszik! Vissza az útra.'; }
@@ -38,7 +42,7 @@ export class PoliceGame extends Game {
     if (m.ramT) { const k = m.ramT; m.ramT = 0; if ((this.ramC || 0) <= 0) { this.ramC = 0.3; this.audio.crash(k); this.rig.shake = Math.min(1, k * 0.08); } } this.ramC = (this.ramC || 0) - dt; if (m.still) this.input.throttle = 0;
   }
   _visual(dt) {
-    super._visual(dt); const { drive: d, amb, missions: m, traffic: t } = this, g = amb.guest; follow(g, d, 0); g.odo += d.v * dt; g.color = (amb.beacons ? 0xff0000 : 0) | (Math.round(this.eco.dirt * 200) << 8); g.head = !!amb.head; g.ind = amb.ind; g.hide = this.cockpit;
+    super._visual(dt); { const m = this.missions; this.rig.focus = m.state === 'chase' && m.runner ? m.runner.d : null; } const { drive: d, amb, missions: m, traffic: t } = this, g = amb.guest; follow(g, d, 0); g.odo += d.v * dt; g.color = (amb.beacons ? 0xff0000 : 0) | (Math.round(this.eco.dirt * 200) << 8); g.head = !!amb.head; g.ind = amb.ind; g.hide = this.cockpit;
     t.guests = [g, ...(m.runner ? [m.runner.g] : []), ...m.units.map((u) => u.g), ...m.parked]; for (const q of m.parked) q.v = 0;
     const L = []; for (const c of t.cars) { const q = Math.hypot(c.x - d.x, c.z - d.z); if (q < 45 && !c.big && !c.tr) L.push([q, c]); } if (m.runner) L.push([0, m.runner.g]); this.plates.update(L.sort((a, b) => a[0] - b[0]).slice(0, 9).map((q) => q[1]));
     const M = (this.marks.length = 0, this.marks); if (m.runner) M.push({ x: m.runner.d.x, z: m.runner.d.z, col: '#e5352d', keep: true }); for (const u of m.units) M.push({ x: u.d.x, z: u.d.z, col: '#2f6fe0' }); for (const o of m.close.obbs) M.push({ x: o.x, z: o.z, col: '#35a7ff' }); if (m.target && m.target.seg && m.locked) M.push({ x: m.target.x, z: m.target.z, col: '#f0a500', keep: m.state === 'hunt' || m.state === 'les' }); if (this.cockpit && ((this.padT = (this.padT || 0) - dt) <= 0)) { this.padT = 0.2; amb.inside.terminal(this._terminal()); }
@@ -75,12 +79,13 @@ export class PoliceGame extends Game {
   event(e, d) {
     const { hud, audio, nav } = this, say = (k, t, r = 4) => nav.say([].concat(k), t, r);
     if (e === 'go') { hud.result(null); return; }
+    if (e === 'bonus') { hud.bonus(d.t, d.n, d.big); if (d.big) { this.slowT = 0.9; audio.pickup(); } return; }
     if (e === 'toBase') { hud.toast('Vissza a kapitányságra'); return; }
     if (e === 'alarm') { audio.pager(); hud.toast(`Hívás: ${d.title}, ${d.street}`, 'bad'); say(['r-hivas', 'r:' + d.title, 'u:' + d.name], `Minden egységnek! ${d.title}. ${d.street}.`); return; }
     if (e === 'pursuit') { audio.pager(); hud.toast(`Autós üldözés: ${d.street}`, 'bad'); say(['r-hivas', 'r-latta', 'u:' + d.name], `Minden egységnek! Gyanús autót láttak a közelben. ${d.street}.`); return; }
     if (e === 'found') { audio.caution(); hud.toast(`A keresett autó: ${describe(d)}, ${plateOf(d)}`, 'bad'); say('r-keresett', 'A keresett autó a közelben van.'); return; }
     if (e === 'moto') { audio.relay(true); hud.toast('A motorosok lezárják az utakat', 'good'); say('r-moto', 'Vettem, a motorosok lezárják az utakat.'); return; }
-    if (e === 'wreck') { audio.crash(7); hud.toast('Összetört az autója, már alig bír menni. Állj elé!', 'good'); say('r-roncs', 'Összetört az autója. Állj elé!'); return; }
+    if (e === 'wreck') { this.slowT = 1; audio.crash(7); hud.toast('Összetört az autója, már alig bír menni. Állj elé!', 'good'); say('r-roncs', 'Összetört az autója. Állj elé!'); return; }
     if (e === 'hurry') { hud.toast('Fél perced maradt odaérni!', 'bad'); say('felperc', 'Már csak fél perced van.', 3); return; }
     if (e === 'base') { audio.success(); hud.toast(`A kapitányságon vagy. +${d.bonus} pont`, 'good'); this._promoted(d.rank); return; }
     if (e === 'bolo') { audio.caution(); hud.toast(`Körözött autó a közelben: ${d.text}, ${d.plate}`, 'bad'); say(['r-korozes', 'k:' + colorName(d.c.color), 't:' + d.c.type, 'r-rendszam', ...[...d.plate.replace(/[ -]/g, '')].map((q) => 'b:' + q)], `Figyelem! Körözött autó a közelben: ${d.text}. Rendszám: ${spell(d.plate)}.`, 2); return; }
@@ -97,7 +102,7 @@ export class PoliceGame extends Game {
     if (e === 'units') { audio.relay(true); hud.toast(`Úton az erősítés: ${d} járőrkocsi`, 'good'); say('r-erosites', 'Vettem, küldjük az erősítést.'); return; }
     if (e === 'strip') { audio.relay(true); hud.toast('Szögesszárat fektetnek le a menekülő elé', 'good'); say('r-szeg', 'Lefektettük a szögesszárat.'); return; }
     if (e === 'flat') { audio.crash(6); hud.toast('Ráhajtott a szögesszárra, kilyukadt a gumija!', 'good'); say('r-lyuk', 'Telitalálat, kilyukadt a gumija!'); return; } if (e === 'miss') { hud.toast('Kikerülte a szögesszárat'); return; }
-    if (e === 'caught') { audio.success(); hud.toast(d.why === 'box' ? 'Feltartóztattad, megadja magát!' : 'Megállt az autója!', 'good'); if (this.missions.job && this.missions.job.pursuit) say('r-megvan', 'Megadta magát! Szép munka!'); else say('r-megallt', 'Megállt! Fogd el a tettest!'); return; }
+    if (e === 'caught') { this.slowT = 0.8; audio.success(); hud.toast(d.why === 'box' ? 'Feltartóztattad, megadja magát!' : 'Megállt az autója!', 'good'); if (this.missions.job && this.missions.job.pursuit) say('r-megvan', 'Megadta magát! Szép munka!'); else say('r-megallt', 'Megállt! Fogd el a tettest!'); return; }
     if (e === 'failed') { audio.fail(); this.amb.beacons = this.amb.siren = false; hud.result(d); say(d.title.startsWith('Későn') ? 'r-keso' : 'r-elszokott', d.title + '.'); this._serviceTip(); return; }
     if (e === 'hunt') { audio.caution(); hud.toast(`A keresett autó: ${describe(d)}, ${plateOf(d)}`, 'bad'); say('r-keresett', 'A keresett autó a közelben van.'); return; } if (e === 'gone') { hud.toast('A bejelentett autó már nincs a környéken'); return; }
     if (e === 'loaded') { this.amb.siren = false; audio.pickup(); hud.toast(`Irány: ${d.post.name}`, 'good'); say('r-eloallitas', 'A gyanúsított a kocsiban. Vidd be a kapitányságra!'); return; }

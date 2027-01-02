@@ -10,7 +10,7 @@ import { lerp } from '../core/utils.js';
 
 const BLUE = '#0c63b4', GOLD = '#d9a520', RED = '#b3202c', FONT = 'Arial, "Helvetica Neue", Helvetica, sans-serif';
 /** Személyautó menettulajdonságai (1,5 t, kb. 190 LE): 0–100 km/h nagyjából 8 mp, végsebesség 160 km/h körül. */
-export const CAR = { halfL: 2.39, halfW: 0.92, wheelbase: 2.87, reverse: 6, circles: [1.5, 0, -1.5], cr: 0.93, ax: 1.43, tr: 0.77, rail: 2.1, side: 1.0, acc: 4.7, pw: 92, late: 1, drag: 0.0011, brake: 10.2, lat: 1.5, turn: 9.3, lean: 0.8, up: [0, 9, 16, 24, 33, 99], top: [0, 11, 19, 28, 38, 50] };
+export const CAR = { halfL: 2.39, halfW: 0.92, wheelbase: 2.87, reverse: 6, circles: [1.5, 0, -1.5], cr: 0.93, ax: 1.43, tr: 0.77, rail: 2.1, side: 1.0, acc: 4.7, pw: 92, late: 1, drag: 0.0011, brake: 10.2, lat: 1.5, turn: 9.3, lean: 1, up: [0, 11, 18, 26, 35, 99], top: [0, 12.5, 20, 29, 39, 52], grip: 1.08, rear: 0.62, spin: 0.34, tc: 2.1, assist: 0.8, esp: 1.6 }; // rear: a hajtásból ennyi jut hátra; spin: mennyire perdíti meg egy lökés; assist: önkormányzás csúszáskor
 
 /** A villogó kettős villanása: [bal, jobb] a játékidőből; ugyanezt számolja az árnyaló is. */
 export const flashAt = (time) => { const f = (t) => { t = ((t % 0.72) + 0.72) % 0.72; return t < 0.05 || (t > 0.09 && t < 0.14) || (t > 0.18 && t < 0.24) ? 1 : 0; }; return [f(time), f(time - 0.36)]; };
@@ -77,7 +77,7 @@ export function guest(type, color, t) { return { id: 0, type, color, l: t.l, w: 
 export function follow(g, d, dt) { Object.assign(g, { x: d.x, y: d.y, z: d.z, hd: d.h, pitch: d.gPitch, dive: d.pitch, roll: d.roll + d.gRoll, heave: d.heave, v: Math.abs(d.v), steer: d.steer, brake: d.braking, hit: Math.max(0, g.hit - dt) }); g.odo += d.v * dt; }
 
 export class PoliceCar extends Ambulance {
-  constructor(scene) { super(scene); this.eye = new THREE.Vector3(...SEAT_EYE); this.dist = 0.86; this.fov = 6; this.turn = -0.1; }
+  constructor(scene) { super(scene); this.eye = new THREE.Vector3(...SEAT_EYE); this.dist = 0.76; this.dyn = 1; this.fov = 6; this.turn = -0.1; }
   get pane() { return PANE; }
   get Cabin() { return PoliceCabin; }
   /** A forgalom rajzolójához csatlakozik. */

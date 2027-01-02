@@ -25,7 +25,7 @@ export { $, css, mmss, esc, icon };
 export class Hud {
   constructor(game, onAction, input) {
     this.T = this._texts(); this.max = 140;
-    this.game = game; this.onAction = onAction; this.cache = {}; this.mt = 0; this.nt = 0;
+    { const e = (this.bon = document.createElement('div')); e.id = 'bonus'; $('hud').append(e); } this.game = game; this.onAction = onAction; this.cache = {}; this.mt = 0; this.nt = 0;
     for (const b of document.querySelectorAll('[data-act]')) b.addEventListener('click', () => { onAction(b.dataset.act); if (b.closest('#hud')) b.blur(); });
     for (const b of document.querySelectorAll('[data-hold]')) input.bind(b, b.dataset.hold);
     this.gauge = $('gauge').getContext('2d'); this.mini = $('miniMap'); this.mctx = this.mini.getContext('2d');
@@ -58,6 +58,8 @@ export class Hud {
   press(act, on) { const k = 'p:' + act; if (this.cache[k] !== on) { this.cache[k] = on; for (const b of document.querySelectorAll(`[data-act="${act}"]`)) b.setAttribute('aria-pressed', String(on)); } }
 
   toast(text, cls = '') { const t = $('toasts'), d = document.createElement('div'); d.textContent = text; d.className = cls; t.append(d); while (t.children.length > 3) t.firstChild.remove(); setTimeout(() => d.remove(), 2900); }
+  /** Rövid felirat a vezetésért kapott pontokról; az egymást követők összeadódnak. */
+  bonus(t, n, big) { const e = this.bon, now = performance.now(); this.bn = now - (this.bt || 0) < 3200 ? this.bn + n : n; this.bt = now; const d = document.createElement('div'); if (big) d.className = 'big'; d.innerHTML = `<b>${esc(t)}</b><span>+${this.bn}</span>`; e.replaceChildren(d); clearTimeout(this.bx); this.bx = setTimeout(() => e.replaceChildren(), 2200); }
   /** Nagy, sárga figyelmeztetés középen. */
   warn(title, text) { const e = $('warn'); $('warnTitle').textContent = title; $('warnText').textContent = text; e.hidden = false; e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); clearTimeout(this.warnT); this.warnT = setTimeout(() => (e.hidden = true), 4200); }
   progress(p, text) { $('loadBar').style.width = Math.round(p * 100) + '%'; $('loadText').textContent = text; }
@@ -176,7 +178,7 @@ export class Hud {
     const btns = '<div class="btns"><button class="btn red">Új riasztás <kbd>N</kbd></button><button class="btn">Vissza a bázisra <kbd>Enter</kbd></button></div>', bal = `<li class="${r.balance < 0 ? 'neg' : ''}"><span>Egyenleg</span><b>${ft(r.balance)}</b></li>`;
     el.innerHTML = r.dead
       ? `<h2>A sérült meghalt</h2><p>${esc(r.who)}, ${esc(r.title.toLowerCase())}. ${r.kind === 'patient' ? 'Nem értél oda időben.' : 'Nem értetek be időben a kórházba.'}</p><ul><li class="neg"><span>Levonás</span><b>${ft(r.pay)}</b></li>${bal}</ul>${btns}`
-      : `<h2>Beteg átadva</h2><p>${esc(r.hospital)}, ${mmss(r.t)} alatt</p><ul><li class="sum"><span>Fuvardíj, ${r.km.toFixed(1).replace('.', ',')} km</span><b>+${ft(r.pay)}</b></li>${r.extra ? `<li class="pts"><span>ebből rangpótlék</span><b>${ft(r.extra)}</b></li>` : ''}${bal}${r.rank ? `<li class="up"><span>Előléptettek</span><b>${esc(r.rank)}</b></li>` : ''}<li class="pts"><span>Pont: ellátás ${r.base}, idő ${r.time}, állapot ${r.cond}${r.dist ? ', táv ' + r.dist : ''}${r.pen ? ', kár −' + r.pen : ''}</span><b>+${r.sum}</b></li></ul>${btns}`;
+      : `<h2>Beteg átadva</h2><p>${esc(r.hospital)}, ${mmss(r.t)} alatt</p><ul><li class="sum"><span>Fuvardíj, ${r.km.toFixed(1).replace('.', ',')} km</span><b>+${ft(r.pay)}</b></li>${r.extra ? `<li class="pts"><span>ebből rangpótlék</span><b>${ft(r.extra)}</b></li>` : ''}${bal}${r.rank ? `<li class="up"><span>Előléptettek</span><b>${esc(r.rank)}</b></li>` : ''}<li class="pts"><span>Pont: ellátás ${r.base}, idő ${r.time}, állapot ${r.cond}${r.dist ? ', táv ' + r.dist : ''}${r.flow ? ', lendület ' + r.flow : ''}${r.pen ? ', kár −' + r.pen : ''}</span><b>+${r.sum}</b></li></ul>${btns}`;
     const [a, b] = el.querySelectorAll('button'); a.onclick = () => on('alarm'); b.onclick = () => on('toBase'); el.hidden = false;
   }
 

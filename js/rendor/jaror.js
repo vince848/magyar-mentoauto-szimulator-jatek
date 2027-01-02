@@ -4,7 +4,7 @@ import { LEG, Missions } from '../game/missions.js';
 import { buildScene, NEED } from '../game/helyszin.js';
 import { person } from '../game/people.js';
 import { S as SIG } from '../world/signals.js';
-import { Bot, bump, escape, routeTo } from './vezeto.js';
+import { Bot, bump, escape, jink, routeTo } from './vezeto.js';
 import { guest } from './rendorauto.js';
 import { Closures } from './utzar.js';
 import { newPlate, plateOf } from './rendszam.js';
@@ -158,13 +158,14 @@ export class Patrol extends Missions {
   }
   /** src: type, color, look, rimc, plate és a vezető adatai. */
   _chase(src, at, job = null) {
-    const t = this.traffic.types[src.type], r = (this.runner = new Bot(this.G, src.type, src.color, 'menekulo', { acc: t.h > 1.7 ? 3.6 : 4.5, pw: src.type === 'super' || src.type === 'coupe' ? 112 : 92 })); r.src = src; r.d.mods.grip = 1.1; Object.assign(r.g, { look: src.look, rimc: src.rimc, plate: plateOf(src), spin: src.spin || 0, id: src.id || r.g.id }); r.top = src.type === 'super' || src.type === 'coupe' ? 37 : 34; r.hp = 100; r.place(at.x, at.y, at.z, at.h, at.v || 0);
+    const t = this.traffic.types[src.type], r = (this.runner = new Bot(this.G, src.type, src.color, 'menekulo', { acc: t.h > 1.7 ? 3.6 : 4.5, pw: src.type === 'super' || src.type === 'coupe' ? 112 : 92 })); r.src = src; r.d.mods.grip = 1.1; Object.assign(r.g, { look: src.look, rimc: src.rimc, plate: plateOf(src), spin: src.spin || 0, id: src.id || r.g.id }); r.top = src.type === 'super' || src.type === 'coupe' ? 37 : 34; r.hp = 100; r.wild = true; r.dash = 2; r.lat = 8.7; r.br = 7; this.style = 0; this.pitW = this.pitC = this.tailT = this.driftT = 0; this.trT = 5; this.jinkT = 14; this.near = new WeakSet(); r.place(at.x, at.y, at.z, at.h, at.v || 0);
     this.target = src; src.fled = true; escape(this.G, r, this.G.drive); this.state = 'chase'; this.ct = 0; this.lostT = 0; this.boxT = 0; this.freeT = 0; this.pinT = 0; this.dodgeT = 6; this.helpT = -99; this.stripT = -99; this.calls = 0; this.pick = false; this.job = job || { title: 'Üldözés', d: describe(src), name: '' }; this.pen = this.pen || 0; this.zone.visible = false; this.navT = 0; this.hooks.event('chase', { src, job });
   }
   /** A részlépésekben: a menekülő és a társak mozgása, ütközések egymással és a játékossal. */
   sub(h, grip) {
-    const { runner: r, units: U } = this, P = this.G.drive; if (r) { r.step(h, grip); const k = bump(P, r.d); if (k > 0.8) { this.ramT = Math.max(this.ramT || 0, k); this._damage(k * 1.7 * this.career.mods.ram); } }
+    const { runner: r, units: U } = this, P = this.G.drive, n0 = P.hits.length; if (r) { r.step(h, grip); const k = bump(P, r.d); if (k > 0.8) { this.ramT = Math.max(this.ramT || 0, k); this._damage(k * 1.7 * this.career.mods.ram); if (k > 1.6) this.pitW = 1.4; } }
     for (const u of U) { u.step(h, grip); const k = bump(P, u.d); if (k > 1.5) this.ramT = Math.max(this.ramT || 0, k); if (r) { const q = bump(u.d, r.d); if (q > 1) this._damage(q * 1.2); } for (const v of U) if (v !== u && v.g.id > u.g.id) bump(u.d, v.d); }
+    for (let i = n0; i < P.hits.length; i++) P.hits[i].ram = true; // a menekülő meglökése nem baleset: nem jár érte pontlevonás
     for (const o of [...this.parked.map((q) => q.obb), ...this.close.obbs]) { const k = P.hitVehicle(o, true); if (k && k.speed > 1) this.ramT = Math.max(this.ramT || 0, k.speed); if (r) r.d.hitVehicle(o, true); }
   }
   _damage(n) { const r = this.runner; if (!r || r.stop) return; r.hp = Math.max(0, r.hp - n); if (r.hp <= 0 && !r.weak) { r.weak = true; this.hooks.event('wreck', r); } } // összetörve is vánszorog még, de alig bír menni
@@ -181,7 +182,21 @@ export class Patrol extends Missions {
     this.lostT = d > 340 ? this.lostT + dt : Math.max(0, this.lostT - dt * 2); if (this.lostT > LOST) { this._escaped(); return; }
     // messziről a navigáció vezet utána
     if ((this.navT -= dt) <= 0) { this.navT = 2.2; const nr = d > 95 && this.world.net.nearest(r.d.x, r.d.z, 40, r.d.y); if (nr) this.nav.setTarget({ e: nr.e, s: nr.s, x: r.d.x, y: r.d.y, z: r.d.z, kind: 'gyanus', name: nr.e.name || '' }, pl); else if (this.nav.target) this.nav.clear(); }
-    this._strip(dt);
+    this._strip(dt); this._tricks(dt, pl); this._style(dt, pl);
+  }
+  /** A menekülő húzásai: váratlan befordulás egy mellékutcába, oldalba lökés, satufék az üldöző előtt. */
+  _tricks(dt, pl) {
+    const r = this.runner, d = r && r.d; if (!r || r.weak || r.flat || this.strip || this.boxT > 0 || !r.P) return; const x = pl.x - d.x, z = pl.z - d.z, s = Math.sin(d.h), c = Math.cos(d.h), f = x * s + z * c, l = x * c - z * s;
+    if ((this.trT -= dt) <= 0) { if (Math.abs(f) < 4.2 && Math.abs(l) > 1.6 && Math.abs(l) < 3.7 && d.v > 9) { r.side = { t: 0.5, s: Math.sign(l) }; this.trT = rnd(3, 6); } else if (f < -5 && f > -12 && Math.abs(l) < 1.4 && d.v > 13 && pl.v > 12) { r.slam = 0.5; this.trT = rnd(9, 17); } }
+    if ((this.jinkT -= dt) <= 0) { if (this.dist < 60 && d.v > 9 && Math.abs(d.beta) < 0.2 && r.flick <= 0 && jink(this.G, r)) this.jinkT = rnd(11, 20); else this.jinkT = 1.2; }
+  }
+  /** Pontok a vezetésért: kilökés, rátapadás, hajszálon múló előzés, hosszú csúszás. */
+  _style(dt, pl) {
+    const r = this.runner; if (!r || this.state !== 'chase') return; const add = (t, n, big) => { this.style += n; this.hooks.event('bonus', { t, n, big }); }, sp = pl.speed; this.pitC -= dt;
+    if (this.pitW > 0) { this.pitW -= dt; if (Math.abs(r.d.beta) > 0.55 && r.d.speed > 4 && this.pitC <= 0) { this.pitW = 0; this.pitC = 6; this._damage(6); add('Kilökted!', 30, true); } }
+    if (this.dist < 15 && sp > 14 && r.d.speed > 14) { if ((this.tailT += dt) > 5) { this.tailT = 0; add('Rátapadtál', 10); } } else this.tailT = Math.max(0, this.tailT - dt);
+    if (Math.abs(pl.beta || 0) > 0.3 && sp > 8 && pl.surface !== 'ground') this.driftT += dt; else { if (this.driftT > 0.75) add('Szép csúszás', 10); this.driftT = 0; }
+    this.hurtT = pl.hits.length ? 1 : (this.hurtT || 0) - dt; if (sp > 15 && this.hurtT <= 0) { const s = Math.sin(pl.h), c = Math.cos(pl.h); for (const q of this.traffic.cars) { const x = q.x - pl.x, z = q.z - pl.z; if (Math.abs(x) > 7 || Math.abs(z) > 7 || this.near.has(q)) continue; const f = x * s + z * c, g = Math.abs(x * c - z * s) - (q.w || 1.8) / 2 - pl.spec.halfW; if (f < -1 && f > -5 && g < 0.75 && sp - q.v * (Math.sin(q.hd) * s + Math.cos(q.hd) * c) > 11) { this.near.add(q); add('Hajszál híján', 5); } } }
   }
   /** Előtte áll-e q (rendőrkocsi)? */
   _ahead(q, far) { const d = this.runner.d, x = q.x - d.x, z = q.z - d.z, f = x * Math.sin(d.h) + z * Math.cos(d.h), l = Math.abs(x * Math.cos(d.h) - z * Math.sin(d.h)); return f > 0.4 && f < far && l < 1.6 + f * 0.55; }
@@ -262,7 +277,7 @@ export class Patrol extends Missions {
     if ((this.navT -= dt) <= 0) { this.navT = 2.5; if (d > 80 && c.seg.k === 0) this.nav.setTarget({ e: c.seg.e, s: clamp(c.seg.dir === 1 ? c.seg.t0 + c.s : c.seg.e.len - c.seg.t0 - c.s, 1, c.seg.e.len - 1), x: c.x, y: c.y, z: c.z, kind: 'gyanus', name: c.seg.e.name }, pl); else if (d < 70) this.nav.clear(); }
   }
   /** Letelt a 15 másodperc: a menekülő megadta magát, a kiérkező járőrök viszik el. */
-  _won() { this.verdict = { k: 'arrest', want: 'arrest', right: true, why: 'a menekülő megadta magát' }; this.prisoner = { v: this.verdict, chase: { t: this.ct, hp: this.runner.hp, why: this.runner.why } }; this._park(); this._finish(false); }
+  _won() { this.verdict = { k: 'arrest', want: 'arrest', right: true, why: 'a menekülő megadta magát' }; this.prisoner = { v: this.verdict, chase: { t: this.ct, style: this.style, hp: this.runner.hp, why: this.runner.why } }; this._park(); this._finish(false); }
   _park() { const r = this.runner; if (!r) return; r.g.obb = r.d.obb; this.parked.push(r.g); r.dispose(); this.runner = null; }
 
   // ───────── riasztások ─────────
@@ -318,7 +333,7 @@ export class Patrol extends Missions {
   }
   /** A gyanúsított a kocsiban: irány a legközelebbi kapitányság. */
   _loaded(pl) {
-    const c = this.target, v = this.verdict; this._noThief(); this.prisoner = { v, chase: this.runner ? { t: this.ct, hp: this.runner.hp, why: this.runner.why } : null }; if (c.cmd) { c.towed = true; c.keep = true; c.sus = null; } this._park();
+    const c = this.target, v = this.verdict; this._noThief(); this.prisoner = { v, chase: this.runner ? { t: this.ct, style: this.style, hp: this.runner.hp, why: this.runner.why } : null }; if (c.cmd) { c.towed = true; c.keep = true; c.sus = null; } this._park();
     if (!v.right && v.k === 'arrest') { if (c.cmd) { c.towed = false; this._let(c); } this._reward(-80, 0, false); this.prisoner = null; this._over(); this.hooks.event('wrong', v); return; }
     const L = this.G.posts.map((p) => [Math.hypot(p.x - pl.x, p.z - pl.z), p]).sort((a, b) => a[0] - b[0]).slice(0, 3); let b = null; for (const [, p] of L) { const r = this.nav.plan(pl, p, pl.h); if (r && (!b || r.len < b.r.len)) b = { p, r }; }
     if (!b) { this._finish(false); return; } this.post = b.p; this.state = 'szallit'; this.dl = this.dl0 = Math.ceil((b.r.time * LEG.k * 0.7 + (b.r.len / 1000) * LEG.km * 0.7 + 45) / 5) * 5; this.nav.setTarget({ ...b.p, kind: 'ors', name: `${b.p.name}, ${b.p.street}` }, pl); this._zone(b.p.x, b.p.y, b.p.z, 7.5, 'ors'); this.hooks.event('loaded', { post: b.p, v });
@@ -326,7 +341,7 @@ export class Patrol extends Missions {
   /** Átadás a kapitányságon (own) vagy egy másik járőrnek; összesítés. */
   _finish(own) {
     const j = this.job, P = this.prisoner, L = []; let pts = 0, pay = 0; const add = (t, n) => { if (n) { pts += n; L.push([t, (n > 0 ? '+' : '−') + Math.abs(n)]); } };
-    if (P) { add('Elfogás', 120); if (P.chase) { add('Üldözés', 100); add('Gyors elfogás', Math.round(clamp(100 - P.chase.t * 0.35, 0, 80))); if (P.chase.hp > 50) add('Kevés kár az autóban', 40); pay += 9000; } pay += 8000; if (own) { add('Előállítás', 40 + Math.round(40 * clamp(this.dl / this.dl0, 0, 1))); pay += 4000; } }
+    if (P) { add('Elfogás', 120); if (P.chase) { add('Üldözés', 100); if (P.chase.style) add('Vezetői tudás', Math.min(150, P.chase.style)); add('Gyors elfogás', Math.round(clamp(100 - P.chase.t * 0.35, 0, 80))); if (P.chase.hp > 50) add('Kevés kár az autóban', 40); pay += 9000; } pay += 8000; if (own) { add('Előállítás', 40 + Math.round(40 * clamp(this.dl / this.dl0, 0, 1))); pay += 4000; } }
     if (j && j.sev) { add('Riasztás', 50 * j.sev); if (j.lim) add('Kiérkezés ideje', Math.round(50 * clamp(j.left / j.lim, 0, 1))); pay += 3000 * j.sev; } add('Ütközések, kár', -Math.min(150, this.pen || 0)); pts = Math.max(20, pts); pay += this.career.bonus;
     if (P) { this.career.stat.caught++; if (P.chase) this.career.stat.chase++; } this._reward(pts, pay); this.last = { title: P ? 'Elfogva' : 'Helyszín biztosítva', text: P ? `${P.v.why[0].toUpperCase() + P.v.why.slice(1)}.${own ? ` Átadva: ${this.post.name}.` : j && j.pursuit ? ' A kiérkező járőrök viszik el.' : ' Másik járőr vitte tovább.'}` : `${j.title}, ${j.street}.`, lines: L, pts, pay, pursuit: !!(j && j.pursuit), bal: this.eco.money, rank: this.rankUp };
     this.prisoner = null; this.pen = 0; this._over('done'); this.hooks.event('finished', this.last);

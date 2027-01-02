@@ -9,7 +9,7 @@ import { clamp } from '../core/utils.js';
 const cap = (s) => s[0].toUpperCase() + s.slice(1), signed = (n) => (n < 0 ? '−' : '+') + Math.abs(n);
 
 export class PoliceHud extends Hud {
-  constructor(...a) { super(...a); this.max = 180; }
+  constructor(...a) { super(...a); this.max = 200; }
   _texts() { return { start: 'Szolgálat kezdése', from: 'Indulás a rendőrkapitányságról' }; }
   _free(m) { return m.free && !(m.prompt && m.prompt.kind === 'stop'); }
   _promptIcon(p) { return { stop: '#i-beacon', id: '#i-card', arrest: '#i-cuffs', jail: '#i-shield', scene: '#i-shield' }[p.kind] || '#i-shield'; }

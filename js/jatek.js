@@ -10,6 +10,8 @@ import { loadFlora } from './world/flora.js';
 import { initMaterials, setDetail, U } from './world/materials.js';
 import { loadSurfaces } from './world/textures.js';
 import { AoPass } from './core/ao.js';
+import { Effects } from './core/hatas.js';
+import { LookPass } from './core/kep.js';
 import { Parked } from './world/utcakep.js';
 import { Walkers } from './world/jarokelok.js';
 import { World } from './world/world.js';
@@ -63,6 +65,10 @@ export class Game {
   get fragile() { return this.missions.state === 'toHospital'; }
   /** Plusz lépés a mozgás minden részlépésében (saját járművek, ütközések). */
   _sub(h, hit) { void h; void hit; }
+  /** Járműfajta és egyéb kocsik a motorhanghoz. */
+  _sounds() { return null; }
+  /** Kocsik, amelyek füstöt, port, féknyomot hagynak. */
+  _fxCars() { return (this._fc ||= [{ id: 'p', d: this.drive, w: 0.125 }]); }
   /** További mozgó akadályok a forgalomnak. */
   _extra() { return []; }
   _crash(worst) { const m = this.missions; m.crash(worst); if (m.job) this.hud.toast('Ütközés! −10 pont', 'bad'); }
@@ -82,6 +88,7 @@ export class Game {
     this._vehicle();
     this.traffic = new Traffic(this.world, this.scene, 300); this.trams = new Trams(this.world, this.scene); this.traffic.trams = this.trams; this.world.carTypes = this.traffic.types; this.parked = this.traffic.parked = new Parked(this.world); this.walkers = new Walkers(this.world, this.scene); this.trains = new Trains(this.world, this.scene);
     this.voice = this._voice(); this.nav = new Navigation(this.world.net, this.voice); this._modes({ event: (e, d) => this.event(e, d) });
+    this.fx = new Effects(this.scene, this.world);
     this.manners = new Manners((w) => { this.hud.warn(w.title, w.text); this.audio.caution(); this.nav.say([w.say], `${w.title} ${w.text}.`, 2); });
     this.rig = new CameraRig(this.camera, this.world, document.getElementById('stage')); this.hud.attach(this.world);
     this.traffic.onHorn = (x, z, t) => this.audio.carHorn(x - this.drive.x, z - this.drive.z, this.drive.h, t);
@@ -108,7 +115,7 @@ export class Game {
   // ───────── képrajzoló ─────────
   _renderer() {
     const old = this.renderer, c = document.createElement('canvas'); c.id = 'view'; c.setAttribute('aria-label', 'A játék 3D-s képe');
-    const r = new THREE.WebGLRenderer({ canvas: c, antialias: !QUALITY[this.opt.quality].bloom, powerPreference: 'high-performance' }), gl = r.getContext();
+    const r = new THREE.WebGLRenderer({ canvas: c, antialias: !QUALITY[this.opt.quality].ao, powerPreference: 'high-performance' }), gl = r.getContext();
     document.getElementById('stage').replaceChildren(c); this.renderer = r; this.sizeKey = '';
     this.direct = gl.getContextAttributes().antialias && gl.getParameter(gl.DEPTH_BITS) >= 24; // élsimított, pontos mélységű vászon: közvetlenül rajzolható
     r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.info.autoReset = false;
@@ -150,15 +157,16 @@ export class Game {
     const q = (this.q = QUALITY[this.opt.quality]); this.res = this.vk = 0; this.stuck = {}; this.trial = null; this.raised = this.noUp = false; this.weather.setShadow(q.shadow); this.world.flora.set(q.leaf, q.grass); this.traffic.target = q.cars; this.traffic.parkRange = q.parked; this.walkers.set(q.people); this.missions.scope = this.opt.scope;
     setDetail(this.opt.quality !== 'low'); this.amb.mirrors.resize(q.mirror, q.shadow ? 4 : 0); this.amb.inside.simple(this.opt.quality === 'low');
     if (this.composer) { for (const p of this.composer.passes) if (p.dispose) p.dispose(); this.composer.dispose(); this.composer = null; }
-    if (q.bloom || !this.direct) {
-      const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: q.bloom ? new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) : null }); this.composer = new EffectComposer(this.renderer, rt);
-      this.composer.addPass(new RenderPass(this.scene, this.camera)); this.bloom = null; if (q.bloom) this.composer.addPass(new AoPass(this.camera));
-      if (q.bloom) {
+    const look = q.bloom && (q.ao || !matchMedia('(pointer: coarse)').matches); // telefonon Közepes minőségnél marad a gyors, közvetlen rajzolás
+    this.look = this.ao = this.bloom = null; if (look || !this.direct) {
+      const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: q.ao ? new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) : null }); this.composer = new EffectComposer(this.renderer, rt);
+      this.composer.addPass(new RenderPass(this.scene, this.camera)); if (q.ao) { this.composer.addPass((this.ao = new AoPass(this.camera))); this.ao.W.uNoise.value = U.uNoise.value; }
+      if (look) {
         const b = (this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.32, 0.5, 1.0)), m = b.materialHighPassFilter; this.composer.addPass(b);
         // egyetlen kiugróan fényes vagy hibás képpont se tudjon az egész képen felvillanni
         m.fragmentShader = m.fragmentShader.replace('float v = luminance', 'texel = vec4(clamp(texel.rgb, 0., 6.), 1.); if (!(texel.r + texel.g + texel.b < 100.)) texel = vec4(0.); float v = luminance'); m.needsUpdate = true;
       }
-      this.composer.addPass(new OutputPass());
+      this.composer.addPass(new OutputPass()); if (look) this.composer.addPass((this.look = new LookPass()));
     }
     this._scale();
   }
@@ -250,6 +258,7 @@ export class Game {
   event(e, d) {
     const { hud, audio, nav } = this;
     if (e === 'alarm') { audio.pager(); hud.toast(`Riasztás: ${d.title}, ${d.street}`, 'bad'); nav.say(['riasztas', 'c:' + d.title, 'u:' + d.name], `Riasztás! ${d.title}. ${d.street}.`); }
+    if (e === 'bonus') { hud.bonus(d.t, d.n); return; }
     if (e === 'loading') this.input.throttle = 0;
     if (e === 'loaded') { audio.pickup(); hud.toast(`Irány: ${d.hospital}`, 'good'); nav.say(['fel', 'h:' + d.hospital], `A sérült a fedélzeten. Irány a kórház! ${d.hospital}.`); }
     if (e === 'delivered') { audio.success(); hud.result(d, (a) => this.action(a)); this.amb.siren = false; nav.say(['leadva'], 'Szép munka, a beteget átadtuk.'); this._serviceTip(); }
@@ -290,11 +299,11 @@ export class Game {
     const n = Math.max(1, Math.ceil(dt / 0.0175)), h = dt / n; let worst = 0;
     for (let i = 0; i < n; i++) {
       d.step(h, inp, w.grip); this._pl(h); const hit = (s) => (worst = Math.max(worst, s));
-      tr.collide(d, hit); this.trams.collide(d, hit); this.trains.collide(d, hit); this._sub(h, hit); for (const k of d.hits) worst = Math.max(worst, k.speed);
+      tr.collide(d, hit); this.trams.collide(d, hit); this.trains.collide(d, hit); this._sub(h, hit); for (const k of d.hits) { if (!k.ram) worst = Math.max(worst, k.speed); if (k.speed > 2.4 && (this.fxT || 0) <= 0) { this.fxT = 0.09; this.fx.impact(k, d); } }
     }
     if (worst > 1.4 && (this.hitT || 0) <= 0) { this.hitT = 0.35; audio.crash(worst); this.rig.shake = Math.min(1, worst * 0.07); if (worst > 3) this._crash(worst); this.manners.hit(worst, this.fragile); }
     if (d.jolt) { if ((this.joltT || 0) <= 0) { this.joltT = 0.12; audio.thump(d.jolt); this.rig.shake = Math.max(this.rig.shake, d.jolt * 0.55); if (d.joltUp && Math.abs(d.v) > 11 && (this.humpT || 0) <= 0) { this.humpT = 25; this.hud.toast('Fekvőrendőr! Lassíts le előtte.', 'bad'); } } d.jolt = 0; } this.joltT = (this.joltT || 0) - dt; this.humpT = (this.humpT || 0) - dt;
-    this.hitT = (this.hitT || 0) - dt; this.manners.update(dt, d, w.grip * d.mods.grip, this.fragile);
+    this.fxT = (this.fxT || 0) - dt; this.hitT = (this.hitT || 0) - dt; this.manners.update(dt, d, w.grip * d.mods.grip, this.fragile);
     if (inp.horn && !this.hornOn) tr.honk(d); this.hornOn = inp.horn;
     if ((d.surface === 'water' && d.y < -0.5) || d.y < -6) { if (!this.fading) this.hud.toast(this._swim(), 'bad'); this.reset(); }
     if (d.atBorder && (this.borderT = (this.borderT || 0) - dt) <= 0) { this.borderT = 6; this.hud.toast('Országhatár: itt véget ér a térkép'); }
@@ -348,6 +357,9 @@ export class Game {
       amb.inside.buttons({ beacons: amb.beacons, siren: amb.siren, head: amb.head, wiper: amb.wiper, horn: this.horn, tone: this.toneLabel });
     }
     if (Math.abs(w.night - this.nightSet) > 0.004) { this.nightSet = w.night; this.world.setNight(w.night); }
+    this.fx.update(dt, d, this._fxCars(), { wet: c.wet, snow: c.snow, night: w.night, city: this.city }, this.traffic.cars);
+    if (this.look) { const u = this.look.u, s = this.cockpit || this.state !== 'play' ? 0 : clamp((d.speed - 13) / 27, 0, 1); u.uS.value += (s - u.uS.value) * Math.min(1, dt * 3); u.uN.value = w.night; u.uK.value = this.cockpit ? 0.15 : 1; }
+    if (this.ao) this.ao.W.uWet.value = d.inTunnel ? 0 : c.wet;
     if (this.bloom) this.bloom.strength = 0.2 + 0.1 * w.night;
   }
 
@@ -362,7 +374,7 @@ export class Game {
     w.update(dt, this._f || (this._f = new THREE.Vector3()), this._vel || (this._vel = new THREE.Vector3()), d.inTunnel, this.cockpit); this._f.set(d.x + Math.sin(d.camH || d.h) * 45, d.y, d.z + Math.cos(d.camH || d.h) * 45); this._vel.set(d.vx, 0, d.vz);
     world.updateLabels(cam); const lights = w.night > 0.25 || w.cur.rain > 0.4 || w.cur.flakes > 0.4 || this.opt.weather === 'kod';
     this.traffic.draw(cam, this.cockpit && this.amb.mirrors.on, w.night, lights); this.walkers.draw(cam, this.cockpit && this.amb.mirrors.on); this.trams.draw(cam, this.view, w.night); this.trains.draw(cam, this.view, w.night); this.audio.train(this.trains.nearest, s === 'pause' ? 0 : this.trains.nearSpeed);
-    this.audio.update(dt, { running: s === 'play' || s === 'menu', rpm: d.rpm, throttle: d.throttle, speed: Math.abs(d.v), slip: d.slip, ground: d.surface === 'ground', snow: w.cur.snow, wet: w.cur.wet, rain: w.cur.rain, wind: w.cur.wind, siren: this.amb.siren && s === 'play', horn: this.horn && s === 'play', wash: !!this.service.job && this.service.job.kind === 'wash' && s === 'play', pump: !!this.service.job && this.service.job.kind === 'fuel' && s === 'play', cockpit: this.cockpit, tunnel: d.inTunnel, city: this.city });
+    this.audio.update(dt, { ...this._sounds(), running: s === 'play' || s === 'menu', rpm: d.rpm, throttle: d.throttle, speed: Math.abs(d.v), slip: d.slip, ground: d.surface === 'ground', snow: w.cur.snow, wet: w.cur.wet, rain: w.cur.rain, wind: w.cur.wind, siren: this.amb.siren && s === 'play', horn: this.horn && s === 'play', wash: !!this.service.job && this.service.job.kind === 'wash' && s === 'play', pump: !!this.service.job && this.service.job.kind === 'fuel' && s === 'play', cockpit: this.cockpit, tunnel: d.inTunnel, city: this.city });
     if (s === 'play') this.hud.update(dt, this); else if (s === 'map') this.hud.drawBig(this);
   }
   render() {

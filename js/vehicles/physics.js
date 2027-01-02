@@ -13,7 +13,7 @@ export class Drive {
   constructor(world, spec = VAN) {
     this.world = world; this.spec = spec;
     Object.assign(this, { x: 0, y: 0, z: 0, h: 0, v: 0, u: 0, yaw: 0, vy: 0, steer: 0, rpm: 0.8, gear: 1, slip: 0, throttle: 0, braking: false, tcs: false, tcsT: 0, time: 0 });
-    Object.assign(this, { roll: 0, pitch: 0, heave: 0, rollV: 0, pitchV: 0, heaveV: 0, gPitch: 0, gRoll: 0, ax: 0 });
+    Object.assign(this, { roll: 0, pitch: 0, heave: 0, rollV: 0, pitchV: 0, heaveV: 0, gPitch: 0, gRoll: 0, ax: 0, skF: 0, skR: 0 }); // skF, skR: mennyire csúsznak az első és a hátsó kerekek
     this.surface = 'road'; this.near = null; this.inTunnel = false; this.empty = false; this.mods = { brake: 1, grip: 1, power: 1 }; // fejlesztések (palya.js)
     this.obb = makeOBB(0, 0, spec.halfL, spec.halfW, 0, 1);
     this.hits = [];          // az utolsó lépés ütközései: {speed, kind}
@@ -48,35 +48,10 @@ export class Drive {
     const want = inp.steer * lim, rate = Math.abs(want) < Math.abs(this.steer) || want * this.steer < 0 ? 14 : 8;
     this.steer = damp(this.steer, want, rate, dt);
 
-    // ── hosszirányú erők ──
-    let a = 0;
-    const T = inp.throttle, B = inp.brake;
-    this.braking = false; this.throttle = 0; this.time += dt; this.tcsT = Math.max(0, this.tcsT - dt);
-    if (T > 0) {
-      if (this.v < -0.6) { a = 12 * M.brake * Math.pow(mu, 0.8) * T; this.braking = true; }
-      else { a = this.empty ? 0 : this._traction(T * Math.min(P.acc, P.pw / Math.max(av, 1)) * (off ? 1 : lerp(P.late, 1, smoothstep(17, 29, av))) * M.power * Math.min(1, 0.4 + mu), grip * M.grip, off, 1, dt); this.throttle = this.empty ? 0 : T; } // 3,5 tonnás kisteher: 0–50 km/h kb. 11 mp; a végsebesség nem csökken, fűről havon is ki tud jönni
-    }
-    if (B > 0) {
-      if (this.v > 0.6) { a -= P.brake * M.brake * Math.pow(Math.min(1, mu), 0.8) * B; // tárcsafék + ABS: fékezés közben is kormányozható
-        this.braking = true; }
-      else if (this.v > -P.reverse) if (!this.empty) { a -= this._traction(1.9 * B, grip * M.grip, off, -1, dt); this.throttle = B * 0.6; }
-    }
-    if (inp.hand) { a -= Math.sign(this.v) * Math.min(5.4 * mu, av / dt); this.braking = true; }
-    const roll = (T || B ? 0.12 : 0.55) + (off ? 1.0 + av * 0.06 : 0);
-    a -= Math.sign(this.v) * Math.min(roll + P.drag * av * av, av / dt);
-    a -= G * Math.sin(this.gPitch) * (av < 0.25 && !T && !B ? 0 : off ? 0.6 : 0.3);
-    this.tcs = this.tcsT > 0;
-    const v0 = this.v;
-    this.v += a * dt;
-    // országhatár előtt a kocsi magától lassít, így nem csapódik a határnak
-    if (this.gate && this.gate.n * Math.sign(this.v) < 0) { const m = Math.sqrt(12 * Math.max(0, this.gate.d - 6.2)) + 0.4; if (Math.abs(this.v) > m) { this.v = Math.sign(this.v) * Math.max(m, Math.abs(this.v) - 15 * dt); this.braking = true; } }
-    if (!T && !B && Math.abs(this.v) < 0.12) this.v = 0;
-    if (inp.hand && Math.sign(v0) !== Math.sign(this.v)) this.v = 0;
-    if (this.v < -P.reverse) this.v = -P.reverse;
-    this.ax = damp(this.ax, (this.v - v0) / dt, 10, dt);
+    const v0 = this.v; this.v += this._force(dt, inp, grip, off, mu) * dt; this._limits(dt, inp, v0);
 
     // ── kanyarodás és oldalcsúszás ──
-    const fr = mu * G * (inp.hand ? 0.42 : P.lat);
+    const B = inp.brake, fr = mu * G * (inp.hand ? 0.42 : P.lat);
     let r = (this.v * Math.tan(this.steer)) / P.wheelbase;
     const rMax = (mu * G * (inp.hand ? 1.7 : 1.0)) / Math.max(Math.abs(this.v), 2.5);
     r = clamp(r, -rMax, rMax);
@@ -89,7 +64,12 @@ export class Drive {
     const du = clamp(-u1 * 14 * dt, -fr * dt, fr * dt);
     this.u = Math.abs(u1) < Math.abs(du) ? 0 : u1 + du;
     this.slip = damp(this.slip, clamp((Math.abs(this.u) - 0.9) / 4, 0, 1) + (this.braking && av > 6 && B > 0.9 && mu < 0.9 ? 0.25 : 0) + (inp.hand && av > 3 ? 0.35 : 0), 12, dt);
+    this.skR = clamp(this.slip * 1.5 - 0.1, 0, 1); this.skF = this.skR * 0.5 + (B > 0.92 && av > 9 ? 0.3 : 0);
+    this._move(dt);
+  }
 
+  /** Elmozdulás a kiszámolt sebességgel, majd ütközések, talaj, rugók, motor. */
+  _move(dt) {
     const sh = Math.sin(this.h), ch = Math.cos(this.h);
     this.vx = sh * this.v + ch * this.u; this.vz = ch * this.v - sh * this.u;
     this.x += this.vx * dt; this.z += this.vz * dt;
@@ -100,11 +80,43 @@ export class Drive {
     this._engine(dt);
   }
 
+  /** Hosszirányú gyorsulás: gáz, fék, kézifék, gördülési és légellenállás, lejtő. */
+  _force(dt, inp, grip, off, mu) {
+    const M = this.mods, P = this.spec, av = Math.abs(this.v); let a = 0;
+    const T = inp.throttle, B = inp.brake;
+    this.braking = false; this.throttle = 0; this.time += dt; this.tcsT = Math.max(0, this.tcsT - dt);
+    if (T > 0) {
+      if (this.v < -0.6) { a = 12 * M.brake * Math.pow(mu, 0.8) * T; this.braking = true; }
+      else { a = this.empty ? 0 : this._traction(T * Math.min(P.acc, P.pw / Math.max(av, 1)) * (off ? 1 : lerp(P.late, 1, smoothstep(17, 29, av))) * M.power * Math.min(1, 0.4 + mu), grip * M.grip, off, 1, dt); this.throttle = this.empty ? 0 : T; } // 3,5 tonnás kisteher: 0–50 km/h kb. 11 mp; a végsebesség nem csökken, fűről havon is ki tud jönni
+    }
+    if (B > 0) {
+      if (this.v > 0.6) { a -= P.brake * M.brake * Math.pow(Math.min(1, mu), 0.8) * B; // tárcsafék + ABS: fékezés közben is kormányozható
+        this.braking = true; }
+      else if (this.v > -P.reverse) if (!this.empty) { a -= this._traction(1.9 * B, grip * M.grip, off, -1, dt); this.throttle = B * 0.6; }
+    }
+    if (inp.hand) { a -= Math.sign(this.v) * Math.min((P.hand || 5.4) * mu, av / dt); this.braking = true; }
+    const roll = (T || B ? 0.12 : 0.55) + (off ? 1.0 + av * 0.06 : 0);
+    a -= Math.sign(this.v) * Math.min(roll + P.drag * av * av, av / dt);
+    a -= G * Math.sin(this.gPitch) * (av < 0.25 && !T && !B ? 0 : off ? 0.6 : 0.3);
+    this.tcs = this.tcsT > 0; return a;
+  }
+
+  /** Országhatár, megállás, tolatási végsebesség. */
+  _limits(dt, inp, v0) {
+    const T = inp.throttle, B = inp.brake, P = this.spec;
+    // országhatár előtt a kocsi magától lassít, így nem csapódik a határnak
+    if (this.gate && this.gate.n * Math.sign(this.v) < 0) { const m = Math.sqrt(12 * Math.max(0, this.gate.d - 6.2)) + 0.4; if (Math.abs(this.v) > m) { this.v = Math.sign(this.v) * Math.max(m, Math.abs(this.v) - 15 * dt); this.braking = true; } }
+    if (!T && !B && Math.abs(this.v) < 0.12) this.v = 0;
+    if (inp.hand && Math.sign(v0) !== Math.sign(this.v)) this.v = 0;
+    if (this.v < -P.reverse) this.v = -P.reverse;
+    this.ax = damp(this.ax, (this.v - v0) / dt, 10, dt);
+  }
+
   /** Kipörgésgátló: havon a kerekek tapadása szab határt a húzásnak. f: a motor kért gyorsítása, dir: 1 előre, -1 hátra. */
   _traction(f, grip, off, dir, dt) {
     const k = 1 - smoothstep(0.5, 0.62, grip); if (k <= 0) return f;
     const av = Math.abs(this.v), need = 0.34 + (off ? 1 + av * 0.06 : 0) + dir * G * Math.sin(this.gPitch) * (off ? 0.6 : 0.3); // ennyi kell, hogy emelkedőn és fűvön se ragadjon be
-    const lim = lerp(3, Math.max((0.8 + av * 0.015) * (grip / 0.42), need), k);
+    const lim = lerp(3, Math.max((0.8 + av * 0.015) * (this.spec.tc || 1) * (grip / 0.42), need), k);
     if (f <= lim) return f;
     if (dir > 0 || av < this.spec.reverse - 0.4) this.tcsT = 0.4; return lim * (1 + 0.1 * Math.sin(this.time * 26)); // a rendszer szaggatva veszi vissza a nyomatékot
   }
@@ -126,11 +138,11 @@ export class Drive {
     // súrlódás a fal mentén
     const tx = -nz, tz = nx, vt = rvx * tx + rvz * tz, f = clamp(-vt * 0.12, -j * 0.3, j * 0.3);
     this.vx += tx * f; this.vz += tz * f;
-    this.yaw = clamp(this.yaw + (pz * nx - px * nz) * j * 0.09, -2.4, 2.4);
+    const S = this.spec.spin; this.yaw = S ? clamp(this.yaw + (pz * nx - px * nz) * j * (kind === 'car' ? S : S * 0.55), -3.6, 3.6) : clamp(this.yaw + (pz * nx - px * nz) * j * 0.09, -2.4, 2.4);
     const sh = Math.sin(this.h), ch = Math.cos(this.h);
     this.v = this.vx * sh + this.vz * ch; this.u = this.vx * ch - this.vz * sh;
     this.rollV += (nx * ch - nz * sh) * j * 0.12; this.pitchV += Math.abs(nx * sh + nz * ch) * j * 0.05;
-    if (-vn > 1.2) this.hits.push({ speed: -vn, kind });
+    if (-vn > 1.2) this.hits.push({ speed: -vn, kind, x: this.x + px, z: this.z + pz, nx, nz });
     return -vn;
   }
 

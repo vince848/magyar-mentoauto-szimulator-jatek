@@ -638,6 +638,7 @@ export class Traffic {
       if (!k) continue;
       const m = c.big ? 0.12 : 0.62;
       c.kx += k.nx * k.depth * (c.big ? 0.1 : 0.6); c.kz += k.nz * k.depth * (c.big ? 0.1 : 0.6);
+      if (drive.shove && !c.big) { const s = Math.sin(drive.h), q = Math.cos(drive.h), l = Math.sign((c.x - drive.x) * q - (c.z - drive.z) * s) || 1; c.kvx += s * 0.16 + q * l * 0.13; c.kvz += q * 0.16 - s * l * 0.13; } // a beszorult menekülő félretolja
       if (k.speed > 0.6) {
         c.kvx += k.nx * k.speed * m * 1.5; c.kvz += k.nz * k.speed * m * 1.5; c.kvh += clamp((k.px * k.nz - k.pz * k.nx) * -k.speed * 0.05, -1.4, 1.4); c.v *= 0.4;
         if (k.speed > 2.2) { c.hit = 5 + Math.random() * 3; this.say(c, pick(SAY.hit)); }

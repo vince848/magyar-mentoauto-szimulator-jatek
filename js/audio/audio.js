@@ -73,12 +73,20 @@ export class GameAudio {
     this.rain = this.noise(this.white, 'highpass', 1800, 0.4); this.rainRoof = this.noise(this.white, 'bandpass', 620, 0.8); this.wind = this.noise(this.brown, 'bandpass', 260, 0.8); this.city = this.noise(this.brown, 'lowpass', 180, 0.4);
   }
 
+  /** A menekülő autó motorja és gumija: távolság, irány és közeledés szerint. */
+  _rival(q) {
+    const c = this.ctx; if (!q && !this.rv) return;
+    if (!this.rv) { const g = c.createGain(), p = c.createStereoPanner ? c.createStereoPanner() : c.createGain(), lp = c.createBiquadFilter(), sh = c.createWaveShaper(), mix = c.createGain(); g.gain.value = 0; mix.gain.value = 0.8; sh.curve = this.curve(2); lp.type = 'lowpass'; lp.frequency.value = 900; const O = [[0.5, 'sawtooth', 0.5], [1, 'sawtooth', 0.6], [2, 'triangle', 0.3]].map(([m, t, a]) => { const o = c.createOscillator(), k = c.createGain(); o.type = t; o.frequency.value = 30 * m; k.gain.value = a; o.connect(k); k.connect(mix); o.start(); return { o, m }; }); mix.connect(sh); sh.connect(lp); lp.connect(g); g.connect(p); p.connect(this.out); this.rv = { g: g.gain, p: p.pan, f: lp.frequency, O, s: this.noise(this.white, 'bandpass', 1250, 6, p) }; }
+    const R = this.rv; if (!q) { this.set(R.g, 0, 0.1); this.set(R.s.g, 0, 0.1); return; } const k = 11 / (11 + q.dist), near = k * k; for (const { o, m } of R.O) this.set(o.frequency, Math.max(20, (q.rpm * 1000 / 30) * m * clamp(q.dop, 0.85, 1.15)), 0.04);
+    this.set(R.g, (0.1 + q.throttle * 0.16) * near * 1.6, 0.06); this.set(R.f, 350 + q.rpm * 260 + q.throttle * 900, 0.08); this.set(R.s.g, clamp(q.slip, 0, 1) * 0.3 * near, 0.05); if (R.p) this.set(R.p, clamp((-q.dx * Math.cos(q.h) + q.dz * Math.sin(q.h)) / (q.dist + 4), -0.85, 0.85), 0.06);
+  }
+
   update(dt, s) {
-    if (!this.ctx) return;
+    if (!this.ctx) return; const pet = s.sport ? 1 : 0; this._rival(s.running ? s.rival : null);
     const f = Math.max(18, (s.rpm * 1000) / 60 * 2 * 0.5 * 2); // négyhengeres gyújtásfrekvencia
     for (const { o, m } of this.eo) this.set(o.frequency, f * m, 0.03);
     const inn = s.cockpit ? 1 : 0;
-    this.set(this.eg, s.running ? (0.1 + s.throttle * 0.13 + s.rpm * 0.012) * lerp(1, 0.85, inn) : 0, 0.08); this.set(this.ef, 190 + s.rpm * 170 + s.throttle * 480 - inn * 90, 0.08); this.set(this.knock, 0.05 + s.throttle * 0.05, 0.1);
+    this.set(this.eg, s.running ? (0.1 + s.throttle * 0.13 + s.rpm * 0.012) * lerp(1, 0.85, inn) : 0, 0.08); this.set(this.ef, pet ? 260 + s.rpm * 270 + s.throttle * 950 - inn * 160 : 190 + s.rpm * 170 + s.throttle * 480 - inn * 90, 0.08); this.set(this.knock, pet ? 0.006 : 0.05 + s.throttle * 0.05, 0.1); // a benzines járőrkocsi élesebben szól, a dízel mentő kopog
     const sp = Math.min(1, s.speed / 36);
     this.set(this.road.g, sp * sp * 0.34 + sp * 0.07); this.set(this.road.f, 240 + sp * 900 + s.wet * 700);
     const sq = clamp(s.slip, 0, 1) * (s.ground || s.snow > 0.5 ? 0.15 : 1); this.set(this.skid.g, sq * 0.16, 0.04); this.set(this.skid2.g, sq * 0.09, 0.04); this.set(this.skid.f, 980 + s.speed * 14, 0.05); this.set(this.gravel.g, s.ground ? Math.min(0.4, s.speed * 0.03) : 0, 0.06);

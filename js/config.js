@@ -26,10 +26,10 @@ export function laneOffsets(cls, sav, half) {
 export const walkOn = (sp, sd) => (sd < 0 ? sp.wl ?? sp.walk : sp.walk);
 
 export const QUALITY = {
-  low:    { label: 'Alacsony', view: 620,  pixel: 0.8, maxPx: 1.3e6, shadow: 0,    trees: 0.75, leaf: 30, fine: 45,  grass: 0, bloom: false, mirror: 112, cars: 58, parked: 75, people: 12 },
-  medium: { label: 'Közepes',  view: 950,  pixel: 1.0, maxPx: 2.1e6, shadow: 1536, trees: 1.0, leaf: 38, fine: 100, grass: 23, bloom: false, mirror: 192, cars: 105, parked: 130, people: 32 },
-  high:   { label: 'Magas',    view: 1350, pixel: 1.5, maxPx: 3.2e6, shadow: 2048, trees: 1.15, leaf: 52, fine: 150, grass: 30, bloom: true,  mirror: 300, cars: 132, parked: 175, people: 46 },
-  ultra:  { label: 'Ultra',    view: 1800, pixel: 2.0, maxPx: 8.3e6, shadow: 4096, trees: 1.3, leaf: 80, fine: 210, grass: 34, bloom: true,  mirror: 420, cars: 145, parked: 220, people: 56 },
+  low:    { label: 'Alacsony', view: 620,  pixel: 0.8, maxPx: 1.3e6, shadow: 0,    trees: 0.75, leaf: 30, fine: 45,  grass: 0, bloom: false, ao: false, mirror: 112, cars: 58, parked: 75, people: 12 },
+  medium: { label: 'Közepes',  view: 950,  pixel: 1.0, maxPx: 2.1e6, shadow: 1536, trees: 1.0, leaf: 38, fine: 100, grass: 23, bloom: true, ao: false, mirror: 192, cars: 105, parked: 130, people: 32 },
+  high:   { label: 'Magas',    view: 1350, pixel: 1.5, maxPx: 3.2e6, shadow: 2048, trees: 1.15, leaf: 52, fine: 150, grass: 30, bloom: true, ao: true,  mirror: 300, cars: 132, parked: 175, people: 46 },
+  ultra:  { label: 'Ultra',    view: 1800, pixel: 2.0, maxPx: 8.3e6, shadow: 4096, trees: 1.3, leaf: 80, fine: 210, grass: 34, bloom: true, ao: true,  mirror: 420, cars: 145, parked: 220, people: 56 },
 };
 
 export const WEATHER = {

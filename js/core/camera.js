@@ -41,8 +41,10 @@ export class CameraRig {
       c.quaternion.copy(this._q).multiply(new THREE.Quaternion().setFromEuler(this._e));
       this._set(fov, 0.28); // a látómezőbe mindkét külső tükör beleférjen
     } else {
-           this.h = this.h + wrapAngle(d.h - this.h) * (1 - Math.exp(-(2.6 + sp * 0.09) * dt));
-      const a = this.h + this.lx + Math.PI, k0 = amb.dist || 1, D = (11.8 * k0 + sp * 0.06) * (asp < 0.9 ? 1.3 : 1), H = 4.7 * k0 + this.ly * 7, ty = d.y + 1.95 * k0;
+      // a kamera a haladás irányába fordul, gyorsításkor lemarad, fékezéskor közelebb ér, kanyarban kissé bedől és befelé néz
+      const k0 = amb.dist || 1, dyn = amb.dyn || 0.45, slide = d.v > 5 ? clamp(d.beta || 0, -0.9, 0.9) * 0.6 : 0, F = this.focus; let see = 0; if (F) { const e = wrapAngle(Math.atan2(F.x - d.x, F.z - d.z) - d.h), q = Math.hypot(F.x - d.x, F.z - d.z); see = Math.abs(e) < 1.4 && q > 8 && q < 140 ? clamp(e * 0.4, -0.3, 0.3) : 0; } this.see = damp(this.see || 0, see, 2.2, dt);
+      this.acc = damp(this.acc || 0, clamp(d.ax, -9, 6), 3.2, dt); this.lean = damp(this.lean || 0, clamp(d.v * d.yaw, -10, 10), 3.4, dt); this.h += wrapAngle(d.h + slide - this.h) * (1 - Math.exp(-(2.6 + sp * 0.09) * dt));
+      const a = this.h + this.see + this.lx + Math.PI, D = (11.8 * k0 + sp * 0.06 + this.acc * 0.16 * dyn) * (asp < 0.9 ? 1.3 : 1), H = 4.7 * k0 - Math.min(0.75, sp * 0.022) * dyn + this.ly * 7, ty = d.y + 1.95 * k0;
       this.y = this.y === null ? ty : damp(this.y, ty, 10, dt);
       const tun = d.inTunnel, fx = d.x + Math.sin(d.h) * 1.2, fz = d.z + Math.cos(d.h) * 1.2;
       // épületek kikerülése: közelebb húzódik
@@ -52,8 +54,8 @@ export class CameraRig {
       const r = D * this.dist, x = fx + S * r, z = fz + C * r; let y = this.y + (H - 1.95 * k0) * lerp(1.25, 1, this.dist);
       const g = this.world.ground(x, z, d.y, this._g || (this._g = {})); y = Math.max(y, g.y + 0.9); if (tun) y = Math.min(y, d.y + 4.4); if (this.low > 0.01) y = lerp(y, Math.min(y, d.y + 2.7), this.low);
       c.position.set(x + Math.cos(a) * sx, y + sy, z - Math.sin(a) * sx);
-      c.lookAt(this._w.set(d.x + Math.sin(d.h) * 4.2, this.y - 0.55, d.z + Math.cos(d.h) * 4.2));
-      this._set(56 + sp * 0.32, 0.8);
+      const la = 4.2, ls = this.lean * 0.05 * dyn; c.lookAt(this._w.set(d.x + Math.sin(d.h) * la + Math.cos(d.h) * ls, this.y - 0.55 * (k0 < 0.9 ? 0.4 : 1), d.z + Math.cos(d.h) * la - Math.sin(d.h) * ls)); c.rotateZ(-this.lean * 0.0036 * dyn);
+      this._set(56 + 2 * dyn + Math.min(sp, 46) * (0.3 + 0.14 * dyn), 0.8);
     }
     c.updateMatrixWorld();
   }

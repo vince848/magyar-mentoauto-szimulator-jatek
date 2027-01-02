@@ -2,7 +2,7 @@
 
 Böngészőben futó 3D-s játék Three.js alapon, build lépés nélkül. Budapest valódi, 1:1 méretarányú úthálózatán (4900 km út, 9 Duna-híd) vagy egy kicsinyített Magyarország útjain kell a sérültekhez, majd egy távolabbi kórházba érni, közben a pénzre, az üzemanyagra és az autó tisztaságára is figyelni.
 
-Ugyanezen a térképen fut egy másik játék is: a **112 – Rendőrautó-szimulátor** (`rendor.html`). Ott az **O** gombbal autós üldözést lehet indítani: a menekülő elé kell állni, és 15 másodpercig feltartani. Üldözés közben az **N** gombbal kérhető rendőrautó, motoros rendőr (lezárja az utakat) vagy szögesszár.
+Ugyanezen a térképen fut egy másik játék is: a **112 – Rendőrautó-szimulátor** (`rendor.html`). Ott az **O** gombbal autós üldözést lehet indítani: a menekülő elé kell állni, és 15 másodpercig feltartani. Üldözés közben az **N** gombbal kérhető rendőrautó, motoros rendőr (lezárja az utakat) vagy szögesszár. A menekülő kézifékkel fordul, váratlanul lekanyarodik, oldalba lök és satufékez; hátulról vagy oldalról ki lehet perdíteni. A jó vezetésért (kilökés, rátapadás, hajszálon múló előzés, csúszás) pont jár.
 
 ## Rendőrös játék
 
@@ -104,7 +104,10 @@ js/world/vasut.js      MÁV- és HÉV-vágányok, átjárók, vasúti hidak, per
 js/world/valos.js, teto.js   valódi alaprajzú épületek és tetőik
 js/world/uthiba.js     kátyúk és fekvőrendőrök
 js/lib/clipper.js     sokszögek egyesítése és kivonása
-js/core/ao.js         puha sarokárnyékok (csak Magas minőségnél)
+js/core/ao.js         puha sarokárnyékok és tükröződés a nedves úton (Magas minőségtől)
+js/core/hatas.js      gumifüst, féknyom, szikra, letört darabok, por, vízpermet, hófelhő
+js/core/kep.js        a kép utolsó simítása: színek, élesség, tempóérzet a kép szélén (Közepes minőségtől)
+js/vehicles/auto.js   személyautók mozgása: kúszási szög, súlyátterhelés, kicsúszás, kézifék
 tools/feluletek/      a fényképes felületek összeállítása (Python)
 tools/blender/        Blenderben készülő fák, fű, ablakok, ajtók, kapuk, tetőcserepek és az autók árnyékolása (Python, bpy)
                       → img/noveny*, fakep*, gyep*, epulet*, data/novenyek.js, js/vehicles/autoarnyek.js

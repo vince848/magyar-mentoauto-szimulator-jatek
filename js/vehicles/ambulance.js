@@ -149,7 +149,7 @@ export class Ambulance {
     this.flash = on;
     this.blue.set(on[0], on[1], this.beacons ? 0.12 : 0.01);
     for (const h of this.halos) h.m.material.opacity = on[h.grp] * lerp(0.75, 0.62, s.night) * day;
-    for (let i = 0; i < 2; i++) this.pl[i].intensity = on[i] * lerp(8, 62, s.night) * (1 - 0.6 * U.uSnow.value); // a hó sokkal többet ver vissza
+    for (let i = 0; i < 2; i++) this.pl[i].intensity = on[i] * lerp(7, 21, s.night) * (1 - 0.6 * U.uSnow.value); // a hó sokkal többet ver vissza
     this.spot.intensity = this.head ? lerp(12, 112, s.night) : 0;
     for (const h of this.headHalos) h.material.opacity = this.head ? lerp(0.35, 0.8, s.night) : 0;
     this._indicator(dt, s); this.lamps.set(this.head ? 1 : 0, s.brake ? 1 : 0, this.blink && this.ind < 0 ? 1.6 : 0, this.blink && this.ind > 0 ? 1.6 : 0);

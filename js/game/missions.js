@@ -185,7 +185,7 @@ export class Missions {
   fine(p) { if (this.job) this.job.fine = (this.job.fine || 0) + p; }
   crash(speed) {
     const j = this.job; if (!j || !['toScene', 'toHospital'].includes(this.state) || speed < 3) return;
-    j.crashes++; if (this.state === 'toHospital') j.cond = Math.max(4, j.cond - Math.min(14, speed * 0.9) * this.career.mods.hurt);
+    j.crashes++; j.run = 0; j.streak = 0; if (this.state === 'toHospital') j.cond = Math.max(4, j.cond - Math.min(14, speed * 0.9) * this.career.mods.hurt);
   }
 
   update(dt, pl) {
@@ -206,6 +206,8 @@ export class Missions {
       if (this.state === 'toScene' || this.state === 'toHospital') {
         // a megmaradt idővel arányosan fogy az állapot is: együtt érnek nullára
         const q = Math.max(0, j.left - dt) / Math.max(0.001, j.left); j.left -= dt; j.cond *= q;
+        // ütközés nélküli, lendületes haladásért egyre több pont jár
+        if (pl.speed > 8) { if ((j.run = (j.run || 0) + dt) > 20) { j.run = 0; j.streak = Math.min(3, (j.streak || 0) + 1); const n = Math.min(j.streak * 5, 60 - (j.flow || 0)); if (n > 0) { j.flow = (j.flow || 0) + n; this.hooks.event('bonus', { t: 'Lendületes, tiszta vezetés', n }); } } } else if (pl.speed < 2) j.run = Math.max(0, (j.run || 0) - dt * 0.5);
         if (j.left < 30 && !j.warned && j.lim > 60) { j.warned = true; this.hooks.event('hurry', j); }
         if (j.left <= 0) { this._die(); return; }
       } else if (this.state === 'loading') j.cond = Math.min(100, j.cond + 7 * dt); // a helyszínen stabilizálják
@@ -235,8 +237,8 @@ export class Missions {
       this.nav.setTarget({ e: l.e, s: l.s, x: l.zx, y: l.y, z: l.zz, kind: 'hospital', name: l.name }, pl); this._zone(l.zx, l.y, l.zz, 6.5, 'hospital');
       this.hooks.event('loaded', j);
     } else {
-      const base = 100 * j.sev, time = j.bonus, cond = Math.round(j.cond), pen = j.crashes * 10 + (j.fine || 0), dist = j.from > 3000 ? Math.round((j.from - 3000) / 200) * 5 : 0, sum = Math.max(20, base + time + cond + dist - pen);
-      this.score += sum; this.done++; this.eco.add(j.pay); const rank = this.career.delivered(sum, j.total, j.pay); this.last = { rank, extra: j.extra, pay: j.pay, km: j.total / 1000, balance: this.eco.money, base, time, cond, dist, pen, sum, t: j.t, hospital: j.hospital, record: this.score > this.best }; this._save();
+      const base = 100 * j.sev, time = j.bonus, cond = Math.round(j.cond), pen = j.crashes * 10 + (j.fine || 0), dist = j.from > 3000 ? Math.round((j.from - 3000) / 200) * 5 : 0, flow = j.flow || 0, sum = Math.max(20, base + time + cond + dist + flow - pen);
+      this.score += sum; this.done++; this.eco.add(j.pay); const rank = this.career.delivered(sum, j.total, j.pay); this.last = { rank, extra: j.extra, pay: j.pay, km: j.total / 1000, balance: this.eco.money, base, time, cond, dist, flow, pen, sum, t: j.t, hospital: j.hospital, record: this.score > this.best }; this._save();
       this.state = 'done'; this.nav.clear(); this.job = null; this.hooks.event('delivered', this.last);
     }
   }
